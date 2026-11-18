@@ -31,3 +31,5 @@ releases) lives in TT task history and must be cited here, never paraphrased as
 | Date | Agent | Scope | File |
 |------|-------|-------|------|
 | 2026-11-18 | TT-Fleet-Audit-20261118 (OpenChamber session, model qwen3.8-flash-next-coder; gate-actor label Codex-PR-Merge) | TT cards ↔ merged PRs/ancestry, ci-gate debt registry, resources | [2026-11-18-tt-fleet-audit.md](2026-11-18-tt-fleet-audit.md) |
+| 2026-11-18 | CI-Gate-Full-Audit-20261118 (OpenChamber session, model qwen3.8-flash-next-coder-iq1_m) | full-master CI dispatch run #6034 at head d4af0992: job totals, red-family classification vs docs registries, staging-images-push, GHCR 23+1 head-tag gate | [2026-11-18-ci-full-gate-audit.md](2026-11-18-ci-full-gate-audit.md) |
+| 2026-11-18 | TT-Fleet-Reverify-20261118 (OpenChamber session, model qwen3.8-flash-next-coder) | read-only re-verification: head vs pin/STG target, GHCR gate 2/24, kubectl 33/51 drift-0, claim ccba8020 gen12 rev41, CI push/promote skipped; zero deltas | [2026-11-18-tt-fleet-audit-reverify.md](2026-11-18-tt-fleet-audit-reverify.md) |
