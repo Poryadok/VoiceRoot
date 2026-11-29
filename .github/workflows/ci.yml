@@ -3568,6 +3568,14 @@ jobs:
           SPACE_BAN_TEST_DATABASE_URL: postgres://voice:voice-native-installer-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/space_over100?sslmode=disable
           CANDIDATE_SHA: ${{ github.sha }}
         run: bash ../../../scripts/ci/space_over100_proof.sh
+      - name: Run Space large307 legacy cohort and native Ban proof
+        working-directory: src/backend/space
+        env:
+          CGO_ENABLED: '0'
+          SPACE_NATIVE_ADMIN_URL: postgres://voice:voice-native-installer-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres?sslmode=disable
+          SPACE_BAN_TEST_DATABASE_URL: postgres://voice:voice-native-installer-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/space_large50?sslmode=disable
+          CANDIDATE_SHA: ${{ github.sha }}
+        run: bash ../../../scripts/ci/space_large50_proof.sh
       - name: Run Space native51 failed-capture retry pair proof
         working-directory: src/backend/space
         env:
@@ -3615,6 +3623,9 @@ jobs:
             ${{ runner.temp }}/space-over100-*-events.jsonl
             ${{ runner.temp }}/space-over100-*-receipt.json
             ${{ runner.temp }}/space-over100-cleanup.txt
+            ${{ runner.temp }}/space-large50-*-events.jsonl
+            ${{ runner.temp }}/space-large50-*-receipt.json
+            ${{ runner.temp }}/space-large50-cleanup.txt
             ${{ runner.temp }}/space-large34-events.jsonl
             ${{ runner.temp }}/space-large34-receipt.json
             ${{ runner.temp }}/space-large34-proof.json

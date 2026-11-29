@@ -63,6 +63,8 @@ DEDICATED = {
         'space-native-installer-integration',
     ('space', 'voice/backend/space/internal/store', 'TestAccountBanOver100Cohort50'):
         'space-native-installer-integration',
+    ('space', 'voice/backend/space/internal/store', 'TestAccountBanLargeCohort50'):
+        'space-native-installer-integration',
     ('space', 'voice/backend/space/internal/store', 'TestNativeObserver50DefinitionAndPreimage'):
         'space-native-installer-integration',
     ('space', 'voice/backend/space/internal/store', 'TestNativeCatalogConcurrentRowDrift'):

@@ -119,6 +119,7 @@ class GoIntegrationReceiptTests(unittest.TestCase):
         dedicated = ('dedicated', 'space-native-installer-integration')
         gap_cases = (
             ('space_retry50_required.json', store, 'TestAccountBanOver100Retry50'),
+            ('space_large50_consumer_required.json', store, 'TestAccountBanLargeCohort50'),
             ('space_native51_failed_capture_required.json', store, 'TestNative51FixtureFailedOver100Capture'),
             ('space_catalog51_calls_required.json', store, 'TestNative51Over100BanOnlyCatalogCalls'),
             ('space_legacy25_required.json', installer, 'TestProductionLegacy25PopulatedChainAndRetainedVerify'),
@@ -150,7 +151,7 @@ class GoIntegrationReceiptTests(unittest.TestCase):
         audit_module = importlib.util.module_from_spec(audit_spec)
         audit_spec.loader.exec_module(audit_module)
         required = json.loads((ROOT / 'scripts/ci/go_integration_required.json').read_text(encoding='utf-8'))
-        self.assertEqual(audit_module.audit(ROOT, required, exceptions)['unresolved'], 3)
+        self.assertEqual(audit_module.audit(ROOT, required, exceptions)['unresolved'], 2)
         jobs = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8'))['jobs']
         job = jobs['space-native-installer-integration']
         self.assertGreaterEqual(job['timeout-minutes'], 60)
@@ -165,6 +166,7 @@ class GoIntegrationReceiptTests(unittest.TestCase):
         cohort_steps = (
             ('Run Space native51 failed-capture retry pair proof', 'space_native51_retry_proof.sh', '/space_retry51?', 'space_retry51'),
             ('Run Space native51 Ban catalog-call accounting proof', 'space_native51_catalog_calls_proof.sh', '/space_catalog51?', 'space_catalog51'),
+            ('Run Space large307 legacy cohort and native Ban proof', 'space_large50_proof.sh', '/space_large50?', 'space_large50'),
         )
         for name, script_name, db_marker, prefix in cohort_steps:
             step = steps[name]
