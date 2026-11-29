@@ -3569,6 +3569,7 @@ jobs:
           CANDIDATE_SHA: ${{ github.sha }}
         run: bash ../../../scripts/ci/space_over100_proof.sh
       - name: Run Space large307 legacy cohort and native Ban proof
+        if: always()
         working-directory: src/backend/space
         env:
           CGO_ENABLED: '0'
