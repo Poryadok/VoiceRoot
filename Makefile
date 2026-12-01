@@ -15,6 +15,8 @@ ifeq ($(OS),Windows_NT)
 BASH ?= "C:/Program Files/Git/bin/bash.exe"
 GO_TEST_RUN = set CGO_ENABLED=0&& go test -mod=readonly $(GO_TEST_FLAGS)
 GO_TEST_SHORT_RUN = set CGO_ENABLED=0&& go test -mod=readonly $(GO_TEST_SHORT_FLAGS)
+# cmd.exe cannot run a sh-style VAR=value prefix; set the env with cmd's set (see GO_TEST_RUN).
+COMPOSE_APP_UP_RUN = set COMPOSE_PARALLEL_LIMIT=4&& docker compose --profile app up -d --build
 # Host gcc is often missing on Windows; run -race in Docker (parity with Linux CI).
 GATEWAY_RACE_RUN = docker run --rm -v "$(ROOT):/workspace" -w /workspace/src/backend/gateway $(GO_IMAGE) \
 	bash -c "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq libopus-dev libopusfile-dev libsoxr-dev pkg-config >/dev/null 2>&1 && CGO_ENABLED=1 go test -mod=readonly -race $(GO_TEST_FLAGS)"
@@ -23,6 +25,7 @@ BASH ?= bash
 GO_TEST_RUN = CGO_ENABLED=0 go test -mod=readonly $(GO_TEST_FLAGS)
 GO_TEST_SHORT_RUN = CGO_ENABLED=0 go test -mod=readonly $(GO_TEST_SHORT_FLAGS)
 GATEWAY_RACE_RUN = CGO_ENABLED=1 go test -mod=readonly -race $(GO_TEST_FLAGS)
+COMPOSE_APP_UP_RUN = COMPOSE_PARALLEL_LIMIT=4 docker compose --profile app up -d --build
 endif
 GO_SERVICES := analytics bot chat controlledgame federation file gameintegration gateway matchmaking messaging moderation notification realtime role search social space story subscription user voice
 # Dockerfiles with context=src/backend (sync scripts/ci/backend-docker-context.txt and ci.yml dockerctx).
@@ -116,7 +119,7 @@ compose-up:
 	docker compose up -d
 
 compose-app-up:
-	COMPOSE_PARALLEL_LIMIT=4 docker compose --profile app up -d --build
+	$(COMPOSE_APP_UP_RUN)
 
 # golang-migrate on Compose Postgres (network auto-detected). auth_db: Flyway on Auth boot by default — see migrations README.
 compose-migrate-all:
