@@ -10,7 +10,7 @@ import re
 import sys
 
 
-MAKEFILE_SHA256 = '9f9726ceee7b363c93785131d3887d5a4047d4d0ff53fdba352b104a1d5ad7b7'
+MAKEFILE_SHA256 = '6a012e5d7b0f3aef37731662c25a1ce12bb2fbaa3cd653d878152c8b5f33d460'
 WORKFLOW_SHA256 = '9b0bf587fcc76a31b9002b3c2df60bdce53fcfed3a7d7160dd9ca1098b34b524'
 SHARDS = ('policy', 'runtime', 'staging', 'proofs')
 SHARD_RECIPE_COUNTS = {'policy': 80, 'runtime': 23, 'staging': 34, 'proofs': 15}

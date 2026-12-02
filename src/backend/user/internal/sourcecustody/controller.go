@@ -51,13 +51,19 @@ type Controller struct {
 	activationUsed                 bool
 	activationPrepared             bool
 	authorizedOpen                 bool
-	supervision                    *supervisionSession
-	mu                             sync.Mutex
-	stopped                        bool
-	failed                         bool
-	active                         int
-	changed                        chan struct{}
-	failure                        chan struct{}
+	// abortedOpen records that an activation attempt was fenced while its
+	// supervision session was still live for the opening decision (captured
+	// by abortOpenLocked); the supervision owner must not recover over that
+	// fence, while an attempt aborted after revocation keeps supervised
+	// recovery. Only read or written while holding mu.
+	abortedOpen bool
+	supervision *supervisionSession
+	mu          sync.Mutex
+	stopped     bool
+	failed      bool
+	active      int
+	changed     chan struct{}
+	failure     chan struct{}
 	// Test-only synchronization; never used as an authority or production gate.
 	afterBarrier        func()
 	beforeWait          func()
