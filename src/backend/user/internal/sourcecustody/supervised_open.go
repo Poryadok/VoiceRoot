@@ -95,8 +95,9 @@ func (h *activationHandler) beginSupervision(ctx context.Context, claim OpenAtte
 		_ = c.CloseAdmission(closed)
 		_ = c.Shutdown(closed)
 		stopClose()
-		// A fenced activation attempt (abortedOpen) already closed admission and
-		// left the durable RECOVERY_REQUIRED phase for independent recovery;
+		// A fenced activation attempt (abortedOpen: the session was still live
+		// for this decision when abortOpenLocked ran) already closed admission
+		// and left the durable RECOVERY_REQUIRED phase for independent recovery;
 		// running recovery here would race the caller and hide the fence.
 		c.mu.Lock()
 		fenced := c.abortedOpen

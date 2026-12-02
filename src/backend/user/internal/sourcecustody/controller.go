@@ -51,9 +51,11 @@ type Controller struct {
 	activationUsed                 bool
 	activationPrepared             bool
 	authorizedOpen                 bool
-	// abortedOpen records that an activation attempt was durably fenced by
-	// abortOpenLocked; the supervision owner must not recover over a fence.
-	// Only read or written while holding mu.
+	// abortedOpen records that an activation attempt was fenced while its
+	// supervision session was still live for the opening decision (captured
+	// by abortOpenLocked); the supervision owner must not recover over that
+	// fence, while an attempt aborted after revocation keeps supervised
+	// recovery. Only read or written while holding mu.
 	abortedOpen bool
 	supervision *supervisionSession
 	mu          sync.Mutex
