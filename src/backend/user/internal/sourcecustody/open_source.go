@@ -153,6 +153,10 @@ func (c *Controller) OpenQualified(ctx context.Context, maintenance, source *pgx
 func (c *Controller) abortOpenLocked(admin *pgxpool.Conn, claim OpenAttestation) {
 	cleanup, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	// The fence attempt is authoritative for this activation even if the
+	// best-effort durable close below fails; its supervision owner must not
+	// complete an automatic recovery that would hide the fence.
+	c.abortedOpen = true
 	if c.leader != nil {
 		tx, err := c.leader.Begin(cleanup)
 		if err == nil {
