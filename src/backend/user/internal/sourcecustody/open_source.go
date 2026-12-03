@@ -153,6 +153,15 @@ func (c *Controller) OpenQualified(ctx context.Context, maintenance, source *pgx
 func (c *Controller) abortOpenLocked(admin *pgxpool.Conn, claim OpenAttestation) {
 	cleanup, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	// The fence marker is the discriminator for the supervision owner: it
+	// suppresses the owner's automatic recovery only when the session was
+	// still live for this exact opening decision at the moment of this
+	// abort. Live-at-abort means the owner is supervising a physical
+	// transaction that cannot begin, and its recovery would hide this
+	// fence; a session revoked before the abort settles keeps the
+	// supervised-recovery path. The marker is monotonic, so an early
+	// live-at-abort capture survives a later dead-at-abort attempt.
+	c.abortedOpen = c.abortedOpen || (c.supervision != nil && c.supervision.liveFor(claim))
 	if c.leader != nil {
 		tx, err := c.leader.Begin(cleanup)
 		if err == nil {
