@@ -559,6 +559,24 @@ func TestT51WorkerDispatchThroughPublisherSeam(t *testing.T) {
 	require.True(t, pending)
 }
 
+// gameEventClaimEvent leases the queue until the wanted event surfaces. Other
+// (older) rows in the same database may claim-and-lease alongside it, so tests
+// assert only their own event's claim instead of batch sizes.
+func gameEventClaimEvent(t *testing.T, store *Store, ctx context.Context, eventID uuid.UUID) GameEventPublicationClaim {
+	t.Helper()
+	for round := 0; round < 3; round++ {
+		claims, err := store.ClaimGameEventPublications(ctx, gameEventClaimBatch)
+		require.NoError(t, err)
+		for _, claim := range claims {
+			if claim.EventID == eventID {
+				return claim
+			}
+		}
+	}
+	t.Fatalf("event %s never became claimable", eventID)
+	return GameEventPublicationClaim{}
+}
+
 func TestT51RetryableAndBlockedOutcomesReschedule(t *testing.T) {
 	ctx := context.Background()
 	f := newGameEventFixture(t, ctx)
@@ -576,11 +594,9 @@ func TestT51RetryableAndBlockedOutcomesReschedule(t *testing.T) {
 		t.Run(item.name, func(t *testing.T) {
 			eventID := uuid.New()
 			f.accept(t, ctx, eventID)
-			claims, err := f.store.ClaimGameEventPublications(ctx, gameEventClaimBatch)
-			require.NoError(t, err)
-			require.Len(t, claims, 1)
+			claim := gameEventClaimEvent(t, f.store, ctx, eventID)
 			require.NoError(t, f.store.CompleteGameEventPublication(ctx, f.appID, f.envID, eventID,
-				claims[0].LeaseToken, GameEventPublicationResult{GRPCCode: item.code, RetryHint: item.hint}))
+				claim.LeaseToken, GameEventPublicationResult{GRPCCode: item.code, RetryHint: item.hint}))
 			status, _, _, pending := gameEventOperationState(t, f.store.Pool, ctx, eventID)
 			require.Equal(t, "queued", status)
 			require.True(t, pending)
@@ -614,16 +630,14 @@ func TestT51TerminalOutcomeMapping(t *testing.T) {
 		t.Run(item.code, func(t *testing.T) {
 			eventID := uuid.New()
 			f.accept(t, ctx, eventID)
-			claims, err := f.store.ClaimGameEventPublications(ctx, gameEventClaimBatch)
-			require.NoError(t, err)
-			require.Len(t, claims, 1)
+			claim := gameEventClaimEvent(t, f.store, ctx, eventID)
 			code := item.code
 			result := GameEventPublicationResult{GRPCCode: code}
 			if code == "OK_UNDECLARED_COMBINATION" {
 				result = GameEventPublicationResult{GRPCCode: "OK", Expired: true, MessageID: uuid.New()}
 			}
 			require.NoError(t, f.store.CompleteGameEventPublication(ctx, f.appID, f.envID, eventID,
-				claims[0].LeaseToken, result))
+				claim.LeaseToken, result))
 			status, messageID, _, pending := gameEventOperationState(t, f.store.Pool, ctx, eventID)
 			require.Equal(t, item.status, status)
 			require.Nil(t, messageID)
@@ -653,6 +667,44 @@ func TestT51StaleLeaseCompleteKeepsRowAndErrors(t *testing.T) {
 	require.Equal(t, "processing", status)
 	require.Nil(t, messageID)
 	require.True(t, pending)
+}
+
+// Exact retries must keep returning the saved operation (and its terminal
+// status) even after installation/binding authority was revoked afterwards;
+// only credentials are revalidated for replays, never recipient liveness.
+func TestT51ReplaySurvivesAuthorityRevoke(t *testing.T) {
+	ctx := context.Background()
+	f := newGameEventFixture(t, ctx)
+	eventID := uuid.New()
+	body := f.canonicalBody(t, eventID, "", false, "")
+	firstNonce := uuid.New()
+	intake, err := f.store.AcceptGameEvent(ctx, f.principal,
+		f.ingressFor(t, eventID, body, firstNonce, gameEventTestNow, eventID.String()))
+	require.NoError(t, err)
+	claims, err := f.store.ClaimGameEventPublications(ctx, gameEventClaimBatch)
+	require.NoError(t, err)
+	require.Len(t, claims, 1)
+	messageID := uuid.New()
+	require.NoError(t, f.store.CompleteGameEventPublication(ctx, f.appID, f.envID, eventID,
+		claims[0].LeaseToken, GameEventPublicationResult{GRPCCode: "OK", Published: true, MessageID: messageID}))
+
+	// Authority disappears after publication; the game server's transport
+	// retry (fresh nonce, same event/hash) must still see the succeeded receipt.
+	_, err = f.store.Pool.Exec(ctx, `UPDATE installations SET status='revoked' WHERE id=$1`, f.installationID)
+	require.NoError(t, err)
+	replay, err := f.store.AcceptGameEvent(ctx, f.principal,
+		f.ingressFor(t, eventID, body, uuid.New(), gameEventTestNow, eventID.String()))
+	require.NoError(t, err)
+	require.True(t, replay.Replayed)
+	require.Equal(t, intake.OperationID, replay.OperationID)
+	require.Equal(t, "succeeded", replay.Status)
+
+	// A NEW event under the same revoked installation is still denied.
+	fresh := uuid.New()
+	_, err = f.store.AcceptGameEvent(ctx, f.principal,
+		f.ingressFor(t, fresh, f.canonicalBody(t, fresh, "", false, ""), uuid.New(),
+			gameEventTestNow, fresh.String()))
+	require.ErrorIs(t, err, ErrGameEventAuthority)
 }
 
 func TestT51PublicationDecisionMappingIsPureAndFrozen(t *testing.T) {

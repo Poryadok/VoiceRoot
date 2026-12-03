@@ -57,7 +57,6 @@ var (
 	ErrGameEventNonceReuse   = errors.New("game event nonce was reused with a different event")
 	ErrGameEventStoreUnwired = errors.New("game event store is not configured")
 	ErrGameEventStateCorrupt = errors.New("game event stored state is inconsistent")
-	ErrGameEventLeaseLost    = errors.New("game event publication lease was lost")
 )
 
 // GameEventIngress carries the exact authenticated envelope bytes to the
@@ -619,6 +618,45 @@ func (s *Store) AcceptGameEvent(ctx context.Context, principal ServicePrincipal,
 		return GameEventIntake{}, ErrGameEventAuthority
 	}
 
+	// A stored event replays with its current status even after authority was
+	// revoked afterwards: the contract revalidates only credentials for saved
+	// operations, never recipient liveness. Exact retries must not lose the
+	// delivery evidence recorded by a committed publication.
+	stored, found, err := gameEventPeekOperation(ctx, tx, principal.ApplicationID, principal.EnvironmentID, eventID)
+	if err != nil {
+		return GameEventIntake{}, err
+	}
+	if found {
+		if !hmacEqualBytes(stored.payloadHash, bodyHash[:]) {
+			return GameEventIntake{}, ErrGameEventIdConflict
+		}
+		tag, err := tx.Exec(ctx, `INSERT INTO game_event_nonce_replays
+			(credential_id, nonce, event_id, payload_hash, retain_until)
+			VALUES ($1,$2,$3,$4,to_timestamp($5::double precision) + interval '300 seconds')
+			ON CONFLICT (credential_id, nonce) DO NOTHING`,
+			principal.CredentialID, nonceID, eventID, bodyHash[:], timestampSeconds)
+		if err != nil {
+			return GameEventIntake{}, fmt.Errorf("record game event replay nonce: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			var prior gameEventNonceRow
+			err = tx.QueryRow(ctx, `SELECT event_id, payload_hash FROM game_event_nonce_replays
+				WHERE credential_id=$1 AND nonce=$2`, principal.CredentialID, nonceID).
+				Scan(&prior.eventID, &prior.payloadHash)
+			if err != nil {
+				return GameEventIntake{}, fmt.Errorf("read game event replay nonce: %w", err)
+			}
+			if prior.eventID != eventID || !hmacEqualBytes(prior.payloadHash, bodyHash[:]) {
+				return GameEventIntake{}, ErrGameEventNonceReuse
+			}
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return GameEventIntake{}, fmt.Errorf("commit game event replay: %w", err)
+		}
+		return GameEventIntake{Replayed: true, OperationID: stored.operationID, EventID: eventID,
+			Status: stored.status, PayloadHash: hex.EncodeToString(bodyHash[:])}, nil
+	}
+
 	var botID *uuid.UUID
 	var installationApp, installationEnv uuid.UUID
 	var installationStatus string
@@ -758,7 +796,7 @@ func (s *Store) AcceptGameEvent(ctx context.Context, principal ServicePrincipal,
 			Status: stored.status, PayloadHash: hex.EncodeToString(bodyHash[:])}, nil
 	}
 
-	stored, found, err := gameEventPeekOperation(ctx, tx, principal.ApplicationID, principal.EnvironmentID, eventID)
+	stored, found, err = gameEventPeekOperation(ctx, tx, principal.ApplicationID, principal.EnvironmentID, eventID)
 	if err != nil {
 		return GameEventIntake{}, err
 	}
@@ -1071,13 +1109,13 @@ func (s *Store) ClaimGameEventPublications(ctx context.Context, batch int) ([]Ga
 		}
 		leaseToken := uuid.New()
 		err = tx.QueryRow(ctx, `UPDATE game_event_publication_outbox
-			SET lease_token=$4, lease_expires_at=clock_timestamp()+$5::interval,
+			SET lease_token=$4, lease_expires_at=clock_timestamp()+make_interval(secs=>$5/1000.0),
 				attempts=attempts+1, next_attempt_at=clock_timestamp()
 			WHERE application_id=$1 AND environment_id=$2 AND event_id=$3 AND published_at IS NULL
 			AND (lease_token IS NULL OR lease_expires_at <= clock_timestamp())
 			RETURNING lease_expires_at, attempts`,
 			item.claim.ApplicationID, item.claim.EnvironmentID, item.claim.EventID, leaseToken,
-			fmt.Sprintf("%d seconds", int(gameEventLeaseDuration.Seconds()))).
+			int64(gameEventLeaseDuration/time.Millisecond)).
 			Scan(&item.claim.LeaseExpiresAt, &item.claim.Attempts)
 		if err != nil {
 			return nil, fmt.Errorf("lease game event publication: %w", err)
@@ -1103,21 +1141,34 @@ func (s *Store) ClaimGameEventPublications(ctx context.Context, batch int) ([]Ga
 // revoked after intake and the event must never be published.
 func (s *Store) gameEventAuthorityStillLive(ctx context.Context, tx pgx.Tx, claim GameEventPublicationClaim,
 	body gameEventBody) (bool, error) {
+	// Lock in the intake order (applications/environments SHARE, then
+	// installation, then binding/mapping rows) so revoke transactions serialize
+	// against the claim instead of slipping between the recheck and its commit.
+	var appStatus, envStatus string
+	err := tx.QueryRow(ctx, `SELECT a.status, e.status FROM applications a
+		JOIN environments e ON e.application_id=a.id WHERE a.id=$1 AND e.id=$2 FOR SHARE OF a,e`,
+		claim.ApplicationID, claim.EnvironmentID).Scan(&appStatus, &envStatus)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("recheck game event scope: %w", err)
+	}
+	if envStatus != "active" || appStatus != "sandbox" && appStatus != "active" {
+		return false, nil
+	}
 	var botID *uuid.UUID
-	var installationStatus, appStatus, envStatus string
-	err := tx.QueryRow(ctx, `SELECT i.bot_id, i.status, a.status, e.status FROM installations i
-		JOIN environments e ON e.id=i.environment_id AND e.application_id=i.application_id
-		JOIN applications a ON a.id=i.application_id
+	var installationStatus string
+	err = tx.QueryRow(ctx, `SELECT i.bot_id, i.status FROM installations i
 		WHERE i.id=$1 FOR UPDATE OF i`, claim.InstallationID).
-		Scan(&botID, &installationStatus, &appStatus, &envStatus)
+		Scan(&botID, &installationStatus)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil
 	}
 	if err != nil {
 		return false, fmt.Errorf("recheck game event installation: %w", err)
 	}
-	if botID == nil || *botID != claim.BotID || installationStatus != "active" ||
-		envStatus != "active" || appStatus != "sandbox" && appStatus != "active" {
+	if botID == nil || *botID != claim.BotID || installationStatus != "active" {
 		return false, nil
 	}
 	if body.Recipient.BindingID != "" {
@@ -1135,7 +1186,8 @@ func (s *Store) gameEventAuthorityStillLive(ctx context.Context, tx pgx.Tx, clai
 			JOIN game_resource_mappings m ON m.application_id=r.application_id AND m.environment_id=r.environment_id
 				AND m.resource_kind='chat' AND m.chat_id=r.chat_id AND m.status='active'
 			WHERE r.application_id=$1 AND r.environment_id=$2 AND r.binding_id=$3
-			AND r.status='active' AND r.lease_expires_at > clock_timestamp() LIMIT 1`,
+			AND r.status='active' AND r.lease_expires_at > clock_timestamp() LIMIT 1
+			FOR UPDATE OF r, m`,
 			claim.ApplicationID, claim.EnvironmentID, bindingID).Scan(&chatID, &revision, &accountID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, nil
@@ -1158,7 +1210,8 @@ func (s *Store) gameEventAuthorityStillLive(ctx context.Context, tx pgx.Tx, clai
 	var revision int64
 	err = tx.QueryRow(ctx, `SELECT m.mapping_revision FROM game_resource_mappings m
 		WHERE m.application_id=$1 AND m.environment_id=$2 AND m.chat_id=$3
-		AND m.resource_kind='chat' AND m.status='active' LIMIT 1`,
+		AND m.resource_kind='chat' AND m.status='active' LIMIT 1
+		FOR UPDATE OF m`,
 		claim.ApplicationID, claim.EnvironmentID, claim.ChatID).Scan(&revision)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, nil

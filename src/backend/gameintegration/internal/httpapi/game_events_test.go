@@ -202,6 +202,9 @@ func TestGameEventEnvelopeDenialsBeforeOrchestrator(t *testing.T) {
 		"duplicate key id": func(r *http.Request) {
 			r.Header.Add("X-Voice-Key-Id", "00000000-0000-4000-8000-00000000000a")
 		},
+		"duplicate authorization": func(r *http.Request) {
+			r.Header.Add("Authorization", "Bearer vgi1_forged_forged")
+		},
 		"missing timestamp":       func(r *http.Request) { r.Header.Del("X-Voice-Timestamp") },
 		"missing nonce":           func(r *http.Request) { r.Header.Del("X-Voice-Nonce") },
 		"missing idempotency key": func(r *http.Request) { r.Header.Del("Idempotency-Key") },

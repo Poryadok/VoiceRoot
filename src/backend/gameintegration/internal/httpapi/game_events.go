@@ -67,11 +67,11 @@ func NewGameEventHandler(verifier GameEventCredentialVerifier, orchestrator Game
 }
 
 func (h *gameEventHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	if h == nil || h.verifier == nil || h.orchestrator == nil {
 		writeGameEventIntakeUnavailable(w)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
 	if r.Method != http.MethodPost || r.URL.Path != gameEventIntakePath {
 		writeGameEventDenial(w, http.StatusNotFound, "NOT_FOUND")
 		return
@@ -84,7 +84,7 @@ func (h *gameEventHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeGameEventDenial(w, http.StatusBadRequest, "INVALID_ARGUMENT")
 		return
 	}
-	for _, name := range []string{"Idempotency-Key", "X-Voice-Key-Id", "X-Voice-Timestamp", "X-Voice-Nonce", "X-Voice-Signature"} {
+	for _, name := range []string{"Authorization", "Idempotency-Key", "X-Voice-Key-Id", "X-Voice-Timestamp", "X-Voice-Nonce", "X-Voice-Signature"} {
 		if !hasExactlyOneHeader(r, name) {
 			writeGameEventDenial(w, http.StatusBadRequest, "INVALID_ARGUMENT")
 			return
