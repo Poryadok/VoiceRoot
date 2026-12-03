@@ -53,7 +53,7 @@ const GameEventMaxBodyBytes = gameEventMaxBodyBytes
 var (
 	ErrGameEventInvalid      = errors.New("invalid game event")
 	ErrGameEventAuthority    = errors.New("game event authority denied")
-	ErrGameEventIdConflict   = errors.New("game event ID conflicts with a different payload")
+	ErrGameEventIDConflict   = errors.New("game event ID conflicts with a different payload")
 	ErrGameEventNonceReuse   = errors.New("game event nonce was reused with a different event")
 	ErrGameEventStoreUnwired = errors.New("game event store is not configured")
 	ErrGameEventStateCorrupt = errors.New("game event stored state is inconsistent")
@@ -130,7 +130,6 @@ type gameEventNonceRow struct {
 type gameEventStoredOperation struct {
 	operationID uuid.UUID
 	status      string
-	messageID   *uuid.UUID
 	payloadHash []byte
 }
 
@@ -628,7 +627,7 @@ func (s *Store) AcceptGameEvent(ctx context.Context, principal ServicePrincipal,
 	}
 	if found {
 		if !hmacEqualBytes(stored.payloadHash, bodyHash[:]) {
-			return GameEventIntake{}, ErrGameEventIdConflict
+			return GameEventIntake{}, ErrGameEventIDConflict
 		}
 		tag, err := tx.Exec(ctx, `INSERT INTO game_event_nonce_replays
 			(credential_id, nonce, event_id, payload_hash, retain_until)
@@ -802,7 +801,7 @@ func (s *Store) AcceptGameEvent(ctx context.Context, principal ServicePrincipal,
 	}
 	if found {
 		if !hmacEqualBytes(stored.payloadHash, bodyHash[:]) {
-			return GameEventIntake{}, ErrGameEventIdConflict
+			return GameEventIntake{}, ErrGameEventIDConflict
 		}
 		if err := tx.Commit(ctx); err != nil {
 			return GameEventIntake{}, fmt.Errorf("commit game event re-nonce replay: %w", err)
@@ -837,7 +836,7 @@ func (s *Store) AcceptGameEvent(ctx context.Context, principal ServicePrincipal,
 			return GameEventIntake{}, ErrGameEventStateCorrupt
 		}
 		if !hmacEqualBytes(stored.payloadHash, bodyHash[:]) {
-			return GameEventIntake{}, ErrGameEventIdConflict
+			return GameEventIntake{}, ErrGameEventIDConflict
 		}
 		if err := tx.Commit(ctx); err != nil {
 			return GameEventIntake{}, fmt.Errorf("commit concurrent game event replay: %w", err)
@@ -1037,7 +1036,6 @@ func (s *Store) ClaimGameEventPublications(ctx context.Context, batch int) ([]Ga
 	}
 	type pendingClaim struct {
 		claim GameEventPublicationClaim
-		body  gameEventBody
 	}
 	var pending []pendingClaim
 	for rows.Next() {

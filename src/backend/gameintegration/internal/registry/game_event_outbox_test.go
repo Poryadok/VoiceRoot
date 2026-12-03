@@ -281,7 +281,7 @@ func TestT51GameEventIntakeQueuesOnceAndReplaysInertly(t *testing.T) {
 	nonceCount := gameEventCount(t, f.store.Pool, ctx, `SELECT count(*) FROM game_event_nonce_replays`)
 	_, err = f.store.AcceptGameEvent(ctx, f.principal,
 		f.ingressFor(t, eventID, conflictBody, uuid.New(), gameEventTestNow, eventID.String()))
-	require.ErrorIs(t, err, ErrGameEventIdConflict)
+	require.ErrorIs(t, err, ErrGameEventIDConflict)
 	require.Equal(t, 1, gameEventCount(t, f.store.Pool, ctx, `SELECT count(*) FROM game_event_operations`))
 	require.Equal(t, 1, gameEventCount(t, f.store.Pool, ctx, `SELECT count(*) FROM game_event_publication_outbox`))
 	require.Equal(t, nonceCount, gameEventCount(t, f.store.Pool, ctx, `SELECT count(*) FROM game_event_nonce_replays`))

@@ -145,7 +145,7 @@ func TestGameEventIngressMapsRegistryErrors(t *testing.T) {
 	}{
 		{"credential", registry.ErrInvalidServiceCredential, http.StatusUnauthorized, "INVALID_GAME_SERVER_CREDENTIAL"},
 		{"nonce reuse", registry.ErrGameEventNonceReuse, http.StatusConflict, "EVENT_NONCE_REUSE"},
-		{"id conflict", registry.ErrGameEventIdConflict, http.StatusConflict, "EVENT_ID_CONFLICT"},
+		{"id conflict", registry.ErrGameEventIDConflict, http.StatusConflict, "EVENT_ID_CONFLICT"},
 		{"invalid body", registry.ErrGameEventInvalid, http.StatusBadRequest, "INVALID_ARGUMENT"},
 		{"authority", registry.ErrGameEventAuthority, http.StatusBadRequest, "INVALID_ARGUMENT"},
 		{"unwired", registry.ErrGameEventStoreUnwired, http.StatusServiceUnavailable, "INVALID_GAME_EVENT_INTAKE_UNAVAILABLE"},

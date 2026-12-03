@@ -172,7 +172,7 @@ func writeGameEventIntakeUnavailable(w http.ResponseWriter) {
 // other registry failure is a retryable unavailable.
 func writeGameEventIntakeError(w http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, registry.ErrGameEventIdConflict):
+	case errors.Is(err, registry.ErrGameEventIDConflict):
 		writeError(w, http.StatusConflict, "EVENT_ID_CONFLICT")
 	case errors.Is(err, registry.ErrGameEventNonceReuse):
 		writeError(w, http.StatusConflict, "EVENT_NONCE_REUSE")
