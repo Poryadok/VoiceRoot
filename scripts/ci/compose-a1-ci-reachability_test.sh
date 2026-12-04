@@ -87,7 +87,9 @@ for forbidden in "docker compose" "make compose-e2e" "compose-file-attachment-re
   fi
 done
 
-grep -Fq "needs: changes" "$a1_job_file" || fail "isolated A1 job must depend on the changes job"
+# Accept the scalar form or a needs list that still contains changes
+# (quarantine-list wiring, CI-UNBLOCK).
+grep -Fq "needs: changes" "$a1_job_file" || grep -Eq '^[[:space:]]+-[[:space:]]+changes[[:space:]]*$' "$a1_job_file" || fail "isolated A1 job must depend on the changes job"
 grep -Fq "github.event_name == 'schedule'" "$a1_job_file" || fail "isolated A1 job must run on schedule"
 grep -Fq "github.event_name == 'workflow_dispatch'" "$a1_job_file" || fail "isolated A1 job must support manual dispatch"
 grep -Fq "inputs.profile == 'full'" "$a1_job_file" || fail "isolated A1 job must require the manual full profile"

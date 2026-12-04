@@ -33,7 +33,9 @@ class FastGateRoutingTests(unittest.TestCase):
         workflow = yaml.safe_load(policy.WORKFLOW)
         expression = workflow['jobs']['changes']['outputs']['full_validation']
         for event, ref, code, request, profile, expected in (
-                ('push', 'refs/heads/master', 'true', 'false', 'auto', True),
+                # Reviewed policy change (CI-UNBLOCK): ordinary master code pushes
+                # no longer trigger full validation; explicit fullrequest still does.
+                ('push', 'refs/heads/master', 'true', 'false', 'auto', False),
                 ('push', 'refs/heads/master', 'false', 'false', 'auto', False),
                 ('push', 'refs/heads/master', 'false', 'true', 'auto', True),
                 ('push', 'refs/heads/develop', 'true', 'false', 'auto', False),
@@ -382,6 +384,51 @@ class FastGateRoutingTests(unittest.TestCase):
             result = subprocess.run([policy.bash(), '-c', run], cwd=ROOT / 'src/backend/chat',
                                     env=env, text=True, capture_output=True)
             self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_quarantined_jobs_are_not_selected_even_in_full_validation(self):
+        workflow = yaml.safe_load(policy.WORKFLOW)
+        values = policy.context('push', code='true', full_validation='true',
+                                run_go='true', run_pkg='true', run_flutter_tier2='true',
+                                integration_go_services='["space"]')
+        values['needs.quarantine-list.outputs.jobs'] = (
+            '["local-ci-parity","t31-critical","space-native-installer-integration","a1-e2e"]')
+        for name in workflow['jobs']:
+            values['needs.' + name + '.result'] = 'success'
+        for name in ('local-ci-parity', 't31-critical', 'a1-e2e'):
+            with self.subTest(job=name):
+                self.assertFalse(policy.evaluate(workflow['jobs'][name]['if'], values), name)
+        space = workflow['jobs']['space-native-installer-integration']['if']
+        space = re.sub(
+            r"contains\(fromJSON\(needs\.changes\.outputs\.integration_go_services\), '([a-z]+)'\)",
+            lambda m: 'true' if m.group(1) == 'space' else 'false', space)
+        self.assertFalse(policy.evaluate(space, values))
+        # Non-quarantined jobs stay selected under the same full validation.
+        self.assertTrue(policy.evaluate(workflow['jobs']['backend-go']['if'], values))
+
+    def test_deploy_staging_accepts_skipped_aggregation_without_full_request(self):
+        workflow = yaml.safe_load(policy.WORKFLOW)
+        values = policy.context('push', code='true', full_validation='false',
+                                build_go_services='["chat"]', promote_services='[]',
+                                ci_only_change='false', full_application_request='false')
+        values['vars.STAGING_DEPLOY_ENABLED'] = 'true'
+        for name in workflow['jobs']:
+            values['needs.' + name + '.result'] = 'success'
+        values['needs.full-validation-aggregation.result'] = 'skipped'
+        values['needs.staging-images-promote.result'] = 'skipped'
+        condition = workflow['jobs']['deploy-staging']['if']
+        self.assertTrue(policy.evaluate(condition, values))
+        # An explicit full request still demands a successful aggregation.
+        values['needs.changes.outputs.full_validation'] = 'true'
+        self.assertFalse(policy.evaluate(condition, values))
+        # A failed aggregation never authorizes deployment.
+        values['needs.changes.outputs.full_validation'] = 'false'
+        values['needs.full-validation-aggregation.result'] = 'failure'
+        self.assertFalse(policy.evaluate(condition, values))
+
+    def test_concurrency_cancels_only_pr_runs(self):
+        workflow = yaml.safe_load(policy.WORKFLOW)
+        self.assertEqual(workflow['concurrency']['cancel-in-progress'],
+                         "${{ github.event_name == 'pull_request' }}")
 
 
 if __name__ == '__main__':

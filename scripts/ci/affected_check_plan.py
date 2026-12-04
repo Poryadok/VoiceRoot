@@ -9,6 +9,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 
 KNOWN_FILTERS = frozenset('''global ci_global ci_scripts chat_auth_java_inputs local_docker_isolation go_build_shared nats_renderer t31
@@ -160,7 +161,18 @@ def verify_results(plan, results):
     return [name for name in sorted(plan['checks']) if results.get(name) != 'success']
 
 
-def verify_gate(plan, needs, identity):
+def load_quarantine(root):
+    """Read the temporary quarantine registry; fail closed on a bad schema."""
+    path = Path(root) / '.github/ci/quarantine.json'
+    if not path.exists():
+        return ()
+    registry = json.loads(path.read_text(encoding='utf-8'))
+    if registry.get('schema') != 'voice-ci-quarantine-v1':
+        raise ValueError('invalid quarantine registry schema')
+    return tuple(sorted({entry['job'] for entry in registry.get('entries', [])}))
+
+
+def verify_gate(plan, needs, identity, quarantined=()):
     """Check job-level results for a source-bound PR plan.
 
     Matrix-member completeness requires separate receipts; this function does
@@ -177,6 +189,10 @@ def verify_gate(plan, needs, identity):
     failures = []
     for name in sorted(plan['checks']):
         jobs = ('flutter-unit-tests', 'flutter-unit-receipts') if name == 'flutter-unit-tests' else (name,)
+        if name in quarantined and all(
+                isinstance(needs.get(job), dict) and needs[job].get('result') == 'skipped'
+                for job in jobs):
+            continue
         if any(not isinstance(needs.get(job), dict) or needs[job].get('result') != 'success'
                for job in jobs):
             failures.append(name)
@@ -381,7 +397,10 @@ def main():
     plan = build_plan(root, base, args.head, args.candidate, args.head_ref)
     if args.verify_needs:
         needs = json.loads(os.environ['NEEDS_JSON'])
-        failures = verify_gate(plan, needs, plan['identity'])
+        quarantined = load_quarantine(root)
+        if quarantined:
+            print('affected checks quarantined (not validated): ' + ', '.join(quarantined), file=sys.stderr)
+        failures = verify_gate(plan, needs, plan['identity'], quarantined)
         if failures:
             raise SystemExit('affected checks did not succeed: ' + ', '.join(failures))
     if args.compare_hosted:

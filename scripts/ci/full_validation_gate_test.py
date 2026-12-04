@@ -200,6 +200,52 @@ class FullValidationGateTests(unittest.TestCase):
                 self.assertTrue(checkouts)
                 self.assertTrue(all('ref' not in step.get('with', {}) for step in checkouts))
 
+    def test_quarantine_exempts_only_skipped_jobs(self):
+        needs = dict(self.needs)
+        needs['local-ci-parity'] = {'result': 'skipped'}
+        needs['t31-critical'] = {'result': 'skipped'}
+        result = gate.qualify(self.context, needs, self.audit, self.services,
+                              ('local-ci-parity', 't31-critical'))
+        self.assertEqual(result['jobs'], list(gate.REQUIRED_JOBS))
+        self.assertEqual(result['schema'], 'voice-full-check-aggregation-v1')
+        # A real failure of a quarantined job still blocks.
+        for status in ('failure', 'cancelled'):
+            broken = dict(needs, **{'local-ci-parity': {'result': status}})
+            with self.subTest(status=status), self.assertRaises(ValueError):
+                gate.qualify(self.context, broken, self.audit, self.services, ('local-ci-parity',))
+        # Without quarantine the same skipped jobs fail (old behavior preserved).
+        with self.assertRaises(ValueError):
+            gate.qualify(self.context, needs, self.audit, self.services)
+        # A quarantined job that actually succeeded also passes.
+        self.assertEqual(gate.qualify(self.context, self.needs, self.audit, self.services,
+                                      ('local-ci-parity',))['schema'],
+                         'voice-full-check-aggregation-v1')
+
+    def test_quarantine_registry_wiring(self):
+        import json
+        import yaml
+        root = Path(__file__).resolve().parents[2]
+        workflow = yaml.safe_load((root / '.github/workflows/ci.yml').read_text(encoding='utf-8'))
+        jobs = workflow['jobs']
+        registry = json.loads((root / '.github/ci/quarantine.json').read_text(encoding='utf-8'))
+        self.assertEqual(registry['schema'], 'voice-ci-quarantine-v1')
+        self.assertIn('quarantine-list', jobs)
+        self.assertNotIn('needs', jobs['quarantine-list'])
+        self.assertNotIn('if', jobs['quarantine-list'])
+        for entry in registry['entries']:
+            name = entry['job']
+            with self.subTest(job=name):
+                self.assertIn(name, jobs)
+                self.assertTrue(entry.get('task'))
+                self.assertIn('quarantine-list', jobs[name]['needs'])
+                self.assertIn("!contains(fromJSON(needs.quarantine-list.outputs.jobs || '[]'), '"
+                              + name + "')", jobs[name]['if'])
+        self.assertIn('quarantine-list', jobs['ci-gate']['needs'])
+        step = next(s for s in jobs['ci-gate']['steps']
+                    if s.get('name') == 'Verify required jobs ran')
+        self.assertEqual(step['env']['QUARANTINED'],
+                         "${{ needs.quarantine-list.outputs.jobs || '[]' }}")
+
     def test_go_validation_does_not_rewrite_committed_module_files(self):
         import yaml
         root = Path(__file__).resolve().parents[2]
