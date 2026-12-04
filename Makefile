@@ -333,6 +333,23 @@ golangci-ci:
 gateway-test-race-ci:
 	cd "$(ROOT)/src/backend/gateway" && $(GATEWAY_RACE_RUN)
 
+# Hosted local-ci-parity parallel CI variant (TT CI-PARITY). Local `make build-all`
+# stays sequential. Lanes keep the ~4 concurrent test-binary budget (-p 1) with
+# solo lanes for the pinned 10m space/user shard bands. Image builds use buildx
+# with the existing per-service GHA cache scopes; CI_BUILDX_BUILDER must name the
+# docker-container builder (docker/setup-buildx-action in the parity job).
+GO_TEST_LANE_FLAGS ?= -p 1
+
+.PHONY: backend-test-ci-parallel backend-image-ci-cached build-all-ci
+backend-test-ci-parallel: go-mod-resolve-all
+	$(BASH) "$(ROOT)/scripts/ci/backend-test-lanes.sh" "$(ROOT)" "$(GO_TEST_LANE_FLAGS)"
+
+backend-image-ci-cached:
+	$(BASH) "$(ROOT)/scripts/ci/backend-image-buildx.sh" "$(ROOT)" "$(CI_BUILDX_BUILDER)"
+
+build-all-ci: check-toolchain compose-config-ci buf-ci go-mod-resolve-all
+	$(BASH) "$(ROOT)/scripts/ci/parity-build-all.sh" "$(ROOT)"
+
 # Full local CI (parity with .github/workflows/ci.yml): check-toolchain, compose+buf in Docker,
 # host go test/mvn/golangci (testcontainers need host Docker), and images.
 # Requires Go 1.26, Docker daemon, Maven/Java on PATH. Flutter: make flutter-ci
