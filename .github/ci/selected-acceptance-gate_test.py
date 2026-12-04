@@ -1,6 +1,7 @@
 """Offline gate contract against actual workflow job and gate predicates."""
 import ast
 import itertools
+import json
 import os
 from pathlib import Path
 import re
@@ -31,6 +32,10 @@ def job_condition(name):
 def evaluate(expression, values):
     expression = expression.strip().removeprefix('${{').removesuffix('}}').strip()
     expression = ' '.join(expression.split())
+    expression = re.sub(
+        r"!contains\(fromJSON\(needs\.quarantine-list\.outputs\.jobs \|\| '\[\]'\), '([\w-]+)'\)",
+        lambda m: 'quarantine_exempt_' + m.group(1).replace('-', '_'),
+        expression)
     expression = expression.replace('always()', 'true')
     expression = expression.replace('!cancelled()', 'workflow_not_cancelled')
 
@@ -40,6 +45,9 @@ def evaluate(expression, values):
             return value
         if value in ('true', 'false'):
             return 'True' if value == 'true' else 'False'
+        if value.startswith('quarantine_exempt_'):
+            job = value[len('quarantine_exempt_'):].replace('_', '-')
+            return repr(job not in json.loads(values.get('needs.quarantine-list.outputs.jobs', '[]')))
         return repr(values[value])  # Unknown workflow grammar fails the test.
 
     expression = re.sub(r"'[^']*'|[A-Za-z_][A-Za-z0-9_.-]*", token, expression)
@@ -67,6 +75,7 @@ def context(event, **flags):
               'workflow_not_cancelled': True}
     values.update({'needs.changes.outputs.' + key: 'false' for key in OUTPUTS})
     values['needs.changes.outputs.integration_go_services'] = '[]'
+    values['needs.quarantine-list.outputs.jobs'] = '[]'
     values.update({'needs.changes.outputs.' + key: value for key, value in flags.items()})
     return values
 
@@ -191,6 +200,20 @@ class SelectedAcceptanceGateTests(unittest.TestCase):
                                      event, 'false', 'auto'], env=env,
                                     capture_output=True, text=True, timeout=10)
             self.assertEqual(actual.returncode, 0, actual.stderr)
+
+    def test_quarantine_exempts_only_skipped_selected_jobs(self):
+        values = context('pull_request', code='true', ci_global='true')
+        values['needs.quarantine-list.outputs.jobs'] = '["a1-e2e"]'
+        self.assertFalse(evaluate(job_condition('a1-e2e'), values))
+        self.assertEqual(gate_env(values)['QUARANTINED'], '["a1-e2e"]')
+        self.assertEqual(run_gate(values, 'a1-e2e', 'skipped').returncode, 0)
+        for outcome in ('failure', 'cancelled'):
+            with self.subTest(outcome=outcome):
+                self.assertNotEqual(run_gate(values, 'a1-e2e', outcome).returncode, 0)
+        # Without quarantine the same skipped job still blocks (old contract).
+        plain = context('pull_request', code='true', ci_global='true')
+        self.assertTrue(evaluate(job_condition('a1-e2e'), plain))
+        self.assertNotEqual(run_gate(plain, 'a1-e2e', 'skipped').returncode, 0)
 
 
 def bash():

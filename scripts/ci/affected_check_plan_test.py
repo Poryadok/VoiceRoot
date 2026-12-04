@@ -120,6 +120,53 @@ class AffectedCheckPlanTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             planner.verify_gate(dict(plan, checks={}), needs, identity)
 
+    def test_quarantine_exempts_only_skipped_checks(self):
+        identity = {'base': 'b' * 40, 'head': 'c' * 40, 'candidate': 'a' * 40}
+        plan = {'schema': 'voice-affected-check-plan-v1',
+                'identity': identity,
+                'checks': {'current-diff-contract': ['every pull request'],
+                           't31-critical': ['src/backend/space/main.go'],
+                           'a1-e2e': ['src/frontend/lib/main.dart']}}
+        needs = {'current-diff-contract': {'result': 'success'},
+                 't31-critical': {'result': 'skipped'},
+                 'a1-e2e': {'result': 'skipped'}}
+        self.assertEqual(planner.verify_gate(plan, needs, identity, ('t31-critical', 'a1-e2e')), [])
+        # Real failures of quarantined checks still block.
+        for result in ('failure', 'cancelled'):
+            changed = dict(needs, **{'t31-critical': {'result': result}})
+            self.assertIn('t31-critical', planner.verify_gate(plan, changed, identity, ('t31-critical',)))
+        # Without quarantine the same skipped checks fail (old behavior preserved).
+        self.assertIn('t31-critical', planner.verify_gate(plan, needs, identity))
+        self.assertIn('a1-e2e', planner.verify_gate(plan, needs, identity))
+        # A missing job entry is not exempt.
+        self.assertIn('t31-critical', planner.verify_gate(
+            plan, {'current-diff-contract': {'result': 'success'}}, identity, ('t31-critical',)))
+        # Matrix-backed check: exempt only when every bound job is skipped.
+        unit_plan = {'schema': 'voice-affected-check-plan-v1', 'identity': identity,
+                     'checks': {'current-diff-contract': ['every pull request'],
+                                'flutter-unit-tests': ['src/frontend/lib/main.dart']}}
+        unit_needs = {'current-diff-contract': {'result': 'success'},
+                      'flutter-unit-tests': {'result': 'skipped'},
+                      'flutter-unit-receipts': {'result': 'skipped'}}
+        self.assertEqual(planner.verify_gate(unit_plan, unit_needs, identity, ('flutter-unit-tests',)), [])
+        partial = dict(unit_needs, **{'flutter-unit-receipts': {'result': 'failure'}})
+        self.assertIn('flutter-unit-tests', planner.verify_gate(unit_plan, partial, identity, ('flutter-unit-tests',)))
+
+    def test_load_quarantine_registry(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            self.assertEqual(planner.load_quarantine(root), ())
+            qdir = root / '.github/ci'
+            qdir.mkdir(parents=True)
+            (qdir / 'quarantine.json').write_text(json.dumps(
+                {'schema': 'voice-ci-quarantine-v1',
+                 'entries': [{'job': 'a1-e2e'}, {'job': 't31-critical'}, {'job': 'a1-e2e'}]}),
+                encoding='utf-8')
+            self.assertEqual(planner.load_quarantine(root), ('a1-e2e', 't31-critical'))
+            (qdir / 'quarantine.json').write_text('{"schema": "bogus", "entries": []}', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                planner.load_quarantine(root)
+
     def test_release_branch_does_not_add_nightly_history_audit_to_pr_plan(self):
         rules = planner.load_filters(ROOT / '.github/ci/path-filters.yml')
         matched = planner.match_filters(rules, ['docs/TESTING.md'])

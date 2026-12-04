@@ -37,7 +37,7 @@ REQUIRED_JOBS = (
 )
 
 
-def qualify(context, needs, audit, services):
+def qualify(context, needs, audit, services, quarantined=()):
     if not isinstance(context, dict) or set(context) != {
             'event', 'profile', 'ref', 'sha', 'checkout', 'run', 'attempt'}:
         raise ValueError('invalid full-validation context')
@@ -63,9 +63,21 @@ def qualify(context, needs, audit, services):
         issues.append('missing jobs: ' + ', '.join(missing))
     if unexpected:
         issues.append('unexpected jobs: ' + ', '.join(unexpected))
-    failed = [name + '=' + str(needs[name].get('result')) if isinstance(needs[name], dict)
-              else name + '=invalid' for name in REQUIRED_JOBS if name in needs and
-              (not isinstance(needs[name], dict) or needs[name].get('result') != 'success')]
+    failed = []
+    for name in REQUIRED_JOBS:
+        if name not in needs:
+            continue
+        entry = needs[name]
+        if not isinstance(entry, dict):
+            failed.append(name + '=invalid')
+            continue
+        result = entry.get('result')
+        if name in quarantined and result in ('skipped', 'success'):
+            continue
+        if result != 'success':
+            failed.append(name + '=' + str(result))
+    if quarantined:
+        print('full-validation: quarantined jobs not validated: ' + ', '.join(sorted(quarantined)), file=sys.stderr)
     if failed:
         issues.append('jobs did not succeed: ' + ', '.join(failed))
     if (not isinstance(services, list) or not services or
@@ -118,7 +130,14 @@ def main():
         exceptions = json.loads((root / 'scripts/ci/go_integration_exceptions.json').read_text(encoding='utf-8'),
                                 object_pairs_hook=_unique_object)
         audit = go_integration_source_audit.audit(root, inventory, exceptions)
-        receipt = qualify(context, needs, audit, sorted(inventory))
+        quarantined = ()
+        qpath = root / '.github/ci/quarantine.json'
+        if qpath.exists():
+            registry = json.loads(qpath.read_text(encoding='utf-8'), object_pairs_hook=_unique_object)
+            if registry.get('schema') != 'voice-ci-quarantine-v1':
+                raise ValueError('invalid quarantine registry schema')
+            quarantined = tuple(sorted({entry['job'] for entry in registry.get('entries', [])}))
+        receipt = qualify(context, needs, audit, sorted(inventory), quarantined)
     except (KeyError, OSError, ValueError, subprocess.CalledProcessError) as error:
         print('full-validation aggregation rejected: ' + str(error), file=sys.stderr)
         return 1

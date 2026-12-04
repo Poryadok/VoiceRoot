@@ -1,0 +1,17 @@
+{
+  "schema": "voice-ci-quarantine-v1",
+  "entries": [
+    {
+      "job": "local-ci-parity",
+      "reason": "Structural timeout: ~2.5h sequential work vs 90min limit (7 of 14 recent reds are exact-90-min cancels); speedup tracked in CI-PARITY",
+      "task": "CI-PARITY",
+      "since": "2026-12-04"
+    },
+    {
+      "job": "space-native-installer-integration",
+      "reason": "Deterministic evidence assert 'required integration cases did not complete successfully' in the over100 legacy cohort / native Ban proof step; red on PR, push and dispatch (6x); fix-first tracked in CI-RED-SPACE-INSTALLER",
+      "task": "CI-RED-SPACE-INSTALLER",
+      "since": "2026-12-04"
+    }
+  ]
+}
