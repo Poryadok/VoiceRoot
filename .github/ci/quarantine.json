@@ -9,8 +9,8 @@
     },
     {
       "job": "space-native-installer-integration",
-      "reason": "Deterministic evidence assert 'required integration cases did not complete successfully' in the over100 legacy cohort / native Ban proof step; red on PR, push and dispatch (6x); fix-first tracked in CI-RED-SPACE-INSTALLER",
-      "task": "CI-RED-SPACE-INSTALLER",
+      "reason": "Band-borderline hosted flake: product 5s observation leases in the Space account-Ban path (5 red / 2 green Dec 2-4 on identical code; Ban phase 5.0-7.3s on reds vs 4.79s green). Product lease-budget fix tracked in SPACE-BAN-LEASE-BUDGET; re-enable via fix-PR with >=2-3 green hosted runs (Ban phase <=3.5s)",
+      "task": "SPACE-BAN-LEASE-BUDGET",
       "since": "2026-12-04"
     }
   ]
