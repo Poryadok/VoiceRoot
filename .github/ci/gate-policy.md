@@ -127,6 +127,45 @@ restores; it does not establish warm host-cache performance. The isolated proof
 `python3 scripts/ci/compose_go_cache_integration.py` checks repeated execution
 with a warm compilation cache and failure after a source mutation.
 
+## Temporary quarantine (CI-UNBLOCK)
+
+Broken non-essential jobs may be temporarily quarantined through
+`.github/ci/quarantine.json` (schema `voice-ci-quarantine-v1`; entries carry
+`job`, `reason`, `task`, `since`). The always-run `quarantine-list` job publishes
+the entry names; each quarantinable job appends
+`!contains(fromJSON(needs.quarantine-list.outputs.jobs || '[]'), '<job>')` to its
+selection predicate, so a quarantined job is skipped on every event, including
+nightly. Quarantine is an honest `skipped`, never a success: the gate validators
+(`verify-required-jobs.sh` via `QUARANTINED`, `affected_check_plan.py` via
+`load_quarantine`, `full_validation_gate.py` via its `quarantined` parameter)
+exempt a quarantined job **only when its result is `skipped`** and log
+"QUARANTINED ... not validated". A quarantined job that actually ran and failed
+or was cancelled still blocks the gate. No `continue-on-error`, synthetic
+success or validator-result cache is introduced; the full-validation receipt
+schema is unchanged.
+
+Return protocol: the fix PR removes the registry entry in the same PR, and the
+job must run green on that PR (or on a targeted dispatch recorded as evidence).
+Every entry references its TTenrec repair task. Adding an entry requires a PR
+and user notification; the mandatory PR contour (current-diff-contract,
+backend-go/-pkg, integration-pr, protobuf, compose-config, golangci, Flutter
+unit, backend-auth, image jobs) is never quarantined, and matrix-member
+quarantine requires a separate reviewed design.
+
+Reviewed policy changes in the same unblock PR: ordinary master code pushes no
+longer set `full_validation` (explicit `full_application_request` and
+`workflow_dispatch` profile `full` remain); `deploy-staging` accepts a skipped
+`full-validation-aggregation` only when `full_validation != 'true'`; concurrency
+`cancel-in-progress` applies to pull_request events only, so master push runs
+queue instead of cancelling an in-flight staging deploy. The offline
+gate/router contract tests (`selected-acceptance-gate_test.py`,
+`fast-gate-routing_test.py`) were updated in the same PR as part of this
+reviewed policy change. The executable safety-surface pins (`SAFETY_SURFACE`
+in `scripts/ci/local_ci_routing.py`, `WORKFLOW_SHA256` in
+`scripts/ci/local_ci_matrix_inventory.py`) were re-audited and updated to the
+new bytes in the same PR, following the !1217 re-pin precedent;
+`gate-baseline.json` is latency measurement data, not a pin.
+
 ## PR scope and image verification
 
 On selected PRs, Auth Maven/Testcontainers and the Auth image build execute in
