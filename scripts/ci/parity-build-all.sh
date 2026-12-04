@@ -12,12 +12,12 @@ LOGDIR="${RUNNER_TEMP:-${ROOT}/tmp}/parity"
 mkdir -p "${LOGDIR}"
 LANE_FLAGS="${GO_TEST_LANE_FLAGS:--p 1}"
 
-echo "== parity phase 2: go lanes + golangci + auth =="
+echo "== parity phase 2: go lanes + golangci + throttled auth (JVM cap) =="
 bash scripts/ci/backend-test-lanes.sh "${ROOT}" "${LANE_FLAGS}" >"${LOGDIR}/go-lanes.log" 2>&1 &
 pid_go=$!
 make golangci-ci >"${LOGDIR}/golangci.log" 2>&1 &
 pid_lint=$!
-make auth-test-ci >"${LOGDIR}/auth.log" 2>&1 &
+MAVEN_OPTS="-Xmx1536m -XX:ParallelGCThreads=2" make auth-test-ci >"${LOGDIR}/auth.log" 2>&1 &
 pid_auth=$!
 
 rc_go=0; rc_lint=0; rc_auth=0
