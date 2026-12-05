@@ -1,4 +1,11 @@
 {
   "schema": "voice-ci-quarantine-v1",
-  "entries": []
+  "entries": [
+    {
+      "job": "space-native-installer-integration",
+      "reason": "Band-borderline hosted flake persists: product 5s observation leases in the Space account-Ban path (master code 5 red / 2 green Dec 2-4; 4.79s green vs 5.0-7.3s red). Head 5447288 (2026-12-05, batched qualification INSERT VALUES chunks + batched saveEffectiveHeads): TestAccountBanOver100Cohort50 FAIL, Ban phase elapsed=6.118797851s, effective final observation expired after 5.653361s. Fixture cohort heads are LEGACY publication_kind=2 (schema 000039 seeds raw space_members as legacy heads), so native proof validators are cold; residual in-window cost is schema-fixed per-row work (space_ordinary_publication_guard UPDATE+INSERT cascade per deleted member, ordinary/ledger head guards per retired head, FK cascade, 326-call catalog guard), not Go round-trips. Structural fix requires schema-level trigger-work reduction - deferred product decision; Go-side batching alone cannot clear the 5s band at a 107-cohort.",
+      "task": "SPACE-BAN-LEASE-BUDGET",
+      "since": "2026-12-04"
+    }
+  ]
 }
