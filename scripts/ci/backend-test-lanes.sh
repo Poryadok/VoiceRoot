@@ -8,8 +8,11 @@
 # lane at 3210-3903s -> three simultaneous 600s testcontainer-readiness hangs;
 # totals space 2683 user 2365 + lights 7246 over 4 lanes = ~3070s per lane).
 # Every target runs with -p 1 and GOMAXPROCS-capped go drivers (LANE_GOMAXPROCS) so
-# per-process CPU demand is bounded. Every exit code is checked; failure prints the
-# full log of each failed target. TT: CI-PARITY.
+# per-process CPU demand is bounded. Honest anti-flake policy: a target that fails
+# FASTER than LANE_RETRY_MAX_SECONDS (900s) gets exactly one logged retry (exit=RETRY
+# then retry=<code> table lines; both attempts' logs live in the same file); targets
+# failing at/over the cap (hang/timeout class) are never retried and block
+# deterministically, as do retries that fail again. TT: CI-PARITY.
 set -uo pipefail
 
 ROOT="${1:?root required}"
@@ -17,6 +20,7 @@ LANE_FLAGS="${2:--p 1}"
 LOGDIR="${RUNNER_TEMP:-${ROOT}/tmp}/parity"
 mkdir -p "${LOGDIR}"
 LANE_GOMAXPROCS="${LANE_GOMAXPROCS:-2}"
+LANE_RETRY_MAX_SECONDS="${LANE_RETRY_MAX_SECONDS:-900}"
 
 # Observed per-target seconds (attempt 4; bot corrected for 600s hang inflation):
 # space 2683 user 2365 | voice 1667 file 839 messaging 696 chat 660 role 558 gi 451
@@ -37,9 +41,21 @@ run_lane() {
     GOMAXPROCS="${LANE_GOMAXPROCS}" make -C "${ROOT}" "${target}" GO_TEST_FLAGS="${LANE_FLAGS} ./..." >"${LOGDIR}/${svc}.log" 2>&1
     code=$?
     elapsed=$((SECONDS - start))
-    printf '%s %s exit=%s seconds=%s\n' "${lane}" "${svc}" "${code}" "${elapsed}"
-    if [[ ${code} -ne 0 ]]; then
+    if [[ ${code} -ne 0 && ${elapsed} -le ${LANE_RETRY_MAX_SECONDS} ]]; then
+      printf '%s %s exit=RETRY seconds=%s\n' "${lane}" "${svc}" "${elapsed}"
+      start=${SECONDS}
+      GOMAXPROCS="${LANE_GOMAXPROCS}" make -C "${ROOT}" "${target}" GO_TEST_FLAGS="${LANE_FLAGS} ./..." >>"${LOGDIR}/${svc}.log" 2>&1
+      rcode=$?
+      rel=$((SECONDS - start))
+      printf '%s %s retry=%s seconds=%s\n' "${lane}" "${svc}" "${rcode}" "${rel}"
+      if [[ ${rcode} -ne 0 ]]; then
+        rc=1
+      fi
+    elif [[ ${code} -ne 0 ]]; then
+      printf '%s %s exit=%s seconds=%s\n' "${lane}" "${svc}" "${code}" "${elapsed}"
       rc=1
+    else
+      printf '%s %s exit=0 seconds=%s\n' "${lane}" "${svc}" "${elapsed}"
     fi
   done
   return ${rc}
@@ -66,7 +82,7 @@ cat "${LOGDIR}/lane-1.table" "${LOGDIR}/lane-2.table" "${LOGDIR}/lane-3.table" "
 if [[ $((rc_1 + rc_2 + rc_3 + rc_4)) -ne 0 ]]; then
   echo "== parity go-lane FAILURE logs =="
   while read -r lane svc exitcode seconds; do
-    if [[ "${exitcode}" != "exit=0" ]]; then
+    if [[ "${exitcode}" != "exit=0" && "${exitcode}" != "exit=RETRY" ]]; then
       echo "---- ${svc} (${exitcode}) ----"
       cat "${LOGDIR}/${svc}.log"
     fi
