@@ -2358,6 +2358,7 @@ jobs:
       needs.changes.outputs.code == 'true' &&
       needs.changes.outputs.run_flutter_tier2 == 'true'
     runs-on: macos-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
