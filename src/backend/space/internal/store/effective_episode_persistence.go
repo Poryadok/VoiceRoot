@@ -217,7 +217,7 @@ func newEffectiveHeadInsertSQL(space uuid.UUID, items []effectiveHeadWrite) (str
 // collapsing to text; the order is profile,generation,retired_through,ledger_revision,
 // episode_id,state,boundary_state,history_visible_since,covered_until,observed_at,
 // cutover_id,ordinary_witness,ordinary_legacy,community_witness,community_until,old_revision.
-const effectiveHeadUpdateAnnotations = []string{
+var effectiveHeadUpdateAnnotations = []string{
 	"uuid", "int8", "int8", "int8", "uuid", "text", "text",
 	"timestamptz", "timestamptz", "timestamptz", "uuid", "text", "boolean",
 	"text", "timestamptz", "int8",
