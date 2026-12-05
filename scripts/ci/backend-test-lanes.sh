@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # Hosted local-ci-parity Go test lanes (CI only; local backend-test-ci stays sequential).
-# Static lanes: space and user solo (pinned 10m shard bands must not share a runner
-# slot), three light lanes balanced by observed per-target cost (attempt-3 lane
-# tables: light-a pole 4305s > acceptance band; light work re-split in thirds).
-# Every target runs with -p 1 and GOMAXPROCS-capped drivers (LANE_GOMAXPROCS) so
-# the global concurrent test-binary CPU demand stays within ~2 cores per lane
-# (the registered postgres-readiness contention class forbids multiplying
-# container-start churn; five lighter binaries replace four oversubscribed ones).
-# Every exit code is checked; failure prints the full log of each failed target. TT: CI-PARITY.
+# Four concurrent go processes total (the registered postgres-readiness contention
+# class forbids multiplying container-start churn beyond ~4). The pinned 10m space/user
+# shard bands each own a SEPARATE lane (lane-1, lane-2 heads) and never share one lane
+# with each other; light targets are mixed into those two bands' lanes plus two pure
+# light lanes, balanced by observed cost (attempt-4 tables: 5-lane split put every
+# lane at 3210-3903s -> three simultaneous 600s testcontainer-readiness hangs;
+# totals space 2683 user 2365 + lights 7246 over 4 lanes = ~3070s per lane).
+# Every target runs with -p 1 and GOMAXPROCS-capped go drivers (LANE_GOMAXPROCS) so
+# per-process CPU demand is bounded. Every exit code is checked; failure prints the
+# full log of each failed target. TT: CI-PARITY.
 set -uo pipefail
 
 ROOT="${1:?root required}"
@@ -16,13 +18,14 @@ LOGDIR="${RUNNER_TEMP:-${ROOT}/tmp}/parity"
 mkdir -p "${LOGDIR}"
 LANE_GOMAXPROCS="${LANE_GOMAXPROCS:-2}"
 
-# Balanced from observed attempt-3 per-target seconds (bot corrected for its
-# 600s hang inflation): voice 1667 file 839 messaging 696 chat 660 role 558
-# gi 451 mm 394 pkg 309 story 296 bot 288 sub 208 notif 206 analytics 195
-# social 131 search 81 cg 71 fed 68 mod 67 realtime 55 gw 6 (sum 7246s).
-LIGHT_A=(voice realtime gateway moderation search subscription notification analytics)
-LIGHT_B=(file messaging controlledgame federation social pkg story)
-LIGHT_C=(chat role gameintegration matchmaking bot)
+# Observed per-target seconds (attempt 4; bot corrected for 600s hang inflation):
+# space 2683 user 2365 | voice 1667 file 839 messaging 696 chat 660 role 558 gi 451
+# pkg 309 story 296 bot 288 sub 208 notif 206 analytics 195 social 131 search 81
+# fed 68 cg 71 mod 67 realtime 55 gw 6. Balanced bins ~3070s per lane.
+SPACE_MIX=(space story search)
+USER_MIX=(user bot subscription matchmaking)
+HEAVY_1=(voice role analytics federation moderation realtime notification)
+HEAVY_2=(file messaging chat gameintegration pkg social controlledgame gateway)
 
 run_lane() {
   local lane="$1"
@@ -42,28 +45,25 @@ run_lane() {
   return ${rc}
 }
 
-run_lane solo-space space >"${LOGDIR}/lane-space.table" 2>&1 &
-pid_space=$!
-run_lane solo-user user >"${LOGDIR}/lane-user.table" 2>&1 &
-pid_user=$!
-run_lane light-a "${LIGHT_A[@]}" >"${LOGDIR}/lane-a.table" 2>&1 &
-pid_a=$!
-run_lane light-b "${LIGHT_B[@]}" >"${LOGDIR}/lane-b.table" 2>&1 &
-pid_b=$!
-run_lane light-c "${LIGHT_C[@]}" >"${LOGDIR}/lane-c.table" 2>&1 &
-pid_c=$!
+run_lane lane-1 "${SPACE_MIX[@]}" >"${LOGDIR}/lane-1.table" 2>&1 &
+pid_1=$!
+run_lane lane-2 "${USER_MIX[@]}" >"${LOGDIR}/lane-2.table" 2>&1 &
+pid_2=$!
+run_lane lane-3 "${HEAVY_1[@]}" >"${LOGDIR}/lane-3.table" 2>&1 &
+pid_3=$!
+run_lane lane-4 "${HEAVY_2[@]}" >"${LOGDIR}/lane-4.table" 2>&1 &
+pid_4=$!
 
-rc_space=0; rc_user=0; rc_a=0; rc_b=0; rc_c=0
-wait "${pid_space}" || rc_space=$?
-wait "${pid_user}" || rc_user=$?
-wait "${pid_a}" || rc_a=$?
-wait "${pid_b}" || rc_b=$?
-wait "${pid_c}" || rc_c=$?
+rc_1=0; rc_2=0; rc_3=0; rc_4=0
+wait "${pid_1}" || rc_1=$?
+wait "${pid_2}" || rc_2=$?
+wait "${pid_3}" || rc_3=$?
+wait "${pid_4}" || rc_4=$?
 
 echo "== parity go-lane results (lane target exit seconds) =="
-cat "${LOGDIR}/lane-space.table" "${LOGDIR}/lane-user.table" "${LOGDIR}/lane-a.table" "${LOGDIR}/lane-b.table" "${LOGDIR}/lane-c.table"
+cat "${LOGDIR}/lane-1.table" "${LOGDIR}/lane-2.table" "${LOGDIR}/lane-3.table" "${LOGDIR}/lane-4.table"
 
-if [[ $((rc_space + rc_user + rc_a + rc_b + rc_c)) -ne 0 ]]; then
+if [[ $((rc_1 + rc_2 + rc_3 + rc_4)) -ne 0 ]]; then
   echo "== parity go-lane FAILURE logs =="
   while read -r lane svc exitcode seconds; do
     if [[ "${exitcode}" != "exit=0" ]]; then
