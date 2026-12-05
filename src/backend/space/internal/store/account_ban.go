@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"sort"
+	"strconv"
 	"time"
 
 	"github.com/google/uuid"
@@ -572,17 +573,39 @@ func (s *SpaceStore) BanAccount(ctx context.Context, in AccountBanInput) error {
 			if err != nil {
 				return err
 			}
+			// The whole qualified cohort publishes identity facts with one INSERT VALUES
+			// statement per 500-entry chunk instead of one Exec per entry. ON CONFLICT
+			// stays DO NOTHING exactly per VALUES tuple, and as before the write count
+			// is not inspected (the per-entry Exec discarded RowsAffected). INSERT VALUES
+			// keeps every byte[]/uuid/string witness in the same column-typed context as
+			// the single-entry INSERT. The batched SELECT verification that follows still
+			// revalidates every written row, so no decision changes, and the INSERT
+			// trigger set still fires once per actually written row.
 			var qualSources []accountBanSource
 			for _, result := range response.Results {
 				entry := proto.Clone(result.Entry).(*userv1.SpaceAccountCaptureEntry)
 				entry.ExpectedAssociationId = ""
 				entry.ExpectedAssociationRevision = 0
-				_, err = scoped.tx.Exec(ctx, `INSERT INTO space_account_qualifications(space_id,source_bytes,profile_id,account_id,association_id,association_revision,owner_receipt_digest,result_bytes,operation_id)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(space_id,source_bytes) DO NOTHING`, in.SpaceID, deterministicBanBytes(entry), result.Entry.ProfileId, result.AccountId, result.AssociationId, result.AssociationRevision, result.OwnerReceiptDigest, deterministicBanBytes(result), snapshot.request.OperationId)
-				if err != nil {
+				qualSources = append(qualSources, accountBanSource{entry: entry})
+			}
+			for start := 0; start < len(response.Results); start += 500 {
+				end := start + 500
+				if end > len(response.Results) {
+					end = len(response.Results)
+				}
+				qualSQL := "INSERT INTO space_account_qualifications(space_id,source_bytes,profile_id,account_id,association_id,association_revision,owner_receipt_digest,result_bytes,operation_id) VALUES "
+				qualArgs := []any{in.SpaceID, snapshot.request.OperationId}
+				qualSep := ""
+				for i := start; i < end; i++ {
+					result := response.Results[i]
+					qualSQL += qualSep + `($1,$` + strconv.Itoa(len(qualArgs)+1) + `,$` + strconv.Itoa(len(qualArgs)+2) + `,$` + strconv.Itoa(len(qualArgs)+3) + `,$` + strconv.Itoa(len(qualArgs)+4) + `,$` + strconv.Itoa(len(qualArgs)+5) + `,$` + strconv.Itoa(len(qualArgs)+6) + `,$` + strconv.Itoa(len(qualArgs)+7) + `,$2)`
+					qualSep = ","
+					qualArgs = append(qualArgs, deterministicBanBytes(qualSources[i].entry), result.Entry.ProfileId, result.AccountId, result.AssociationId, result.AssociationRevision, result.OwnerReceiptDigest, deterministicBanBytes(result))
+				}
+				qualSQL += " ON CONFLICT(space_id,source_bytes) DO NOTHING"
+				if _, err = scoped.tx.Exec(ctx, qualSQL, qualArgs...); err != nil {
 					return err
 				}
-				qualSources = append(qualSources, accountBanSource{entry: entry})
 			}
 			verifications, qualErr := loadBanQualificationBatch(ctx, scoped.tx, in.SpaceID, qualSources)
 			if qualErr != nil {
