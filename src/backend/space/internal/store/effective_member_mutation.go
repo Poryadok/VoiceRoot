@@ -398,14 +398,22 @@ func (s *SpaceStore) finishEffectiveMemberMutations(ctx context.Context, capture
 	if err != nil {
 		return fmt.Errorf("effective final source: %w", err)
 	}
+	// The batched primitive replaces one saveEffectiveHead CAS (three round-trips each:
+	// isolation witness, write, clock fence) per profile with one witness, chunked
+	// INSERT VALUES/UPDATE FROM VALUES statements and one clock fence checked with the
+	// exact same predicates per write, so the 5s observation lease covers the whole
+	// cohort instead of 104 sequential transactions's worth of round-trips. saveEffectiveHead
+	// stays as the single-row reference with the identical contract.
+	writes := make([]effectiveHeadWrite, len(capture.profiles))
 	for index, item := range capture.profiles {
 		next[index], err = advanceEffectiveEpisode(item.head, item.before, afterBatch[index], capture.started, sampled, uuid.New())
 		if err != nil {
 			return fmt.Errorf("effective episode transition: %w", err)
 		}
-		if err = saveEffectiveHead(ctx, s.tx, capture.space, item.profile, item.cutover, item.head.Revision, next[index]); err != nil {
-			return err
-		}
+		writes[index] = effectiveHeadWrite{profile: item.profile, cutover: item.cutover, oldRevision: item.head.Revision, head: next[index]}
+	}
+	if err = saveEffectiveHeads(ctx, s.tx, capture.space, writes); err != nil {
+		return err
 	}
 	// A per-profile check is insufficient: the last write can wait after the
 	// first profile's finite support or OLD continuity bridge has expired.
