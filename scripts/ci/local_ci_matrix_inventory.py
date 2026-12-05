@@ -11,7 +11,7 @@ import sys
 
 
 MAKEFILE_SHA256 = 'afebedd888f4af049874752df453aa845bdc046ae04ece285ca0175504cec842'
-WORKFLOW_SHA256 = 'ebf3edb397cd85cd6941908ed8e302a27be7326c09b4f422147100173f0f78bb'
+WORKFLOW_SHA256 = '71d2bfce3bb2c8288bcd771b7a6dd9483a313aed55a83f1f60fb88bd52fb75cd'
 SHARDS = ('policy', 'runtime', 'staging', 'proofs')
 SHARD_RECIPE_COUNTS = {'policy': 80, 'runtime': 23, 'staging': 34, 'proofs': 15}
 GO_CACHE_TEST_SOURCES = (
