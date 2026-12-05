@@ -268,6 +268,14 @@ func saveEffectiveHeads(ctx context.Context, tx pgx.Tx, space uuid.UUID, writes 
 			return ErrEffectiveEpisodeUnavailable
 		}
 	}
+	// The singleton batch delegates to the single-row reference primitive: identical
+	// contract for one write (one witness, one CAS, one fence), and it keeps the
+	// reference reachable from its batched counterpart instead of dead code.
+	if len(writes) == 1 {
+		item := writes[0]
+		return saveEffectiveHead(ctx, tx, space, item.profile, item.cutover, item.oldRevision, item.head)
+	}
+
 	// One isolation witness covers every write in this transaction.
 	var isolation string
 	if err := tx.QueryRow(ctx, `SHOW transaction_isolation`).Scan(&isolation); err != nil || isolation != "read committed" {
