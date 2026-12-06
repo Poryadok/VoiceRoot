@@ -1137,10 +1137,16 @@ make -j4 ci-script-tests-pr
 Полный прогон — `make ci-script-tests`; отдельно replay —
 `VOICE_CONTRACT_PROFILE=full bash scripts/ci/voice-db-runtime-provisioning-contract_test.sh`.
 
-The full `voice-history-audit` runs nightly at 02:00 UTC and on a manual full
-CI dispatch. It is not a dependency of `ci-gate` or staging validation.
+Since the 2026-12-07 owner-approved de-scope (TT card CI-HISTORY-AUDIT; debt
+ledger [`todo/ci.md`](todo/ci.md)), the full `voice-history-audit` is a
+PR-event obligation only: it runs when the `history_audit` path filter selects
+it, while `schedule` and `workflow_dispatch` runs skip it (those runs were
+deterministically red by structure; the proper fix is deferred to the post-G1
+entry review). It is not a dependency of `ci-gate` or staging validation.
 Production deployment checks the exact image-tag commit against the latest
-successful scheduled audit and its intervening history. The baseline is reused
+successful scheduled audit and its intervening history; with the schedule
+trigger de-scoped, that baseline has no scheduled producer until the same
+post-G1 revisit redefines it. The baseline is reused
 only when the source is an ancestor and every intervening change is known to
 be unrelated; a new merge, unknown inputs, a missing baseline, or an unverifiable history
 cause a fresh full audit. The currently recognized unrelated scope is limited

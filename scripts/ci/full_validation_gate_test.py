@@ -123,7 +123,13 @@ class FullValidationGateTests(unittest.TestCase):
         for name in set(gate.REQUIRED_JOBS) - already_selected_on_master:
             with self.subTest(job=name):
                 self.assertIn("needs.changes.outputs.full_validation == 'true'", jobs[name]['if'])
-        self.assertIn("github.event_name == 'schedule'", jobs['voice-history-audit']['if'])
+        # Owner decision 2026-12-07 (TT CI-HISTORY-AUDIT): the class is a
+        # PR-event obligation only; schedule/dispatch triggers were removed.
+        audit_condition = jobs['voice-history-audit']['if']
+        self.assertIn("github.event_name == 'pull_request'", audit_condition)
+        self.assertIn("needs.changes.outputs.history_audit == 'true'", audit_condition)
+        self.assertNotIn("github.event_name == 'schedule'", audit_condition)
+        self.assertNotIn('workflow_dispatch', audit_condition)
         self.assertNotIn('voice-history-audit', jobs['ci-gate']['needs'])
         for name in ('flutter-windows', 'flutter-android-smoke', 'flutter-web-integration', 'flutter-ios'):
             self.assertIn("github.event_name == 'push'", jobs[name]['if'])

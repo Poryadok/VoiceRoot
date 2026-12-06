@@ -25,11 +25,11 @@ ROUTER_CASES = ('test_docs_exclusions_and_mixed_changes', 'test_leaf_ci_keeps_sc
                 'test_ci_only_changes_cannot_skip_script_matrix', 'test_current_diff_runs_for_all_prs_and_is_required')
 # Reviewed executable inputs: refuse changes until their isolation is re-audited.
 SAFETY_SURFACE = {
-    '.github/workflows/ci.yml': '71d2bfce3bb2c8288bcd771b7a6dd9483a313aed55a83f1f60fb88bd52fb75cd',
+    '.github/workflows/ci.yml': '5c91bfeb8db541eb3b47a60807a6bec044f20059024e134f54926ff9bb41433e',
     '.github/ci/verify-required-jobs_test.sh': 'ac4d3df4c75886f44d65568daab2a6e47f8924bfea3869d0a0d4cb10aacaccd1',
     '.github/ci/verify-required-jobs.sh': 'cfc33b0d750c3d8420d3eb91403e8726ef2f6c22c8cda3ca662632665e9d31df',
     '.github/ci/selected-acceptance-gate_test.py': 'c96351b1842cecd32ccdaa3e1af9ce55db4e99f251b0fb662204150c9930b21e',
-    'scripts/ci/fast-gate-routing_test.py': '2c0524f46fd1daf7b90652d5db2efd703fac1e14a46c6c9382d5b11617c0e60f',
+    'scripts/ci/fast-gate-routing_test.py': 'a76e918c8a7bb418e7d77ba8ce3732daf7779e2b219b13dbe3136f0b90043b68',
 }
 
 
