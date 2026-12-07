@@ -351,6 +351,26 @@ local_ci_routing.py:27-33). Verified by running both pin consumers before push.
   not-pinned, CLI root gate, CLI binding JSON). Full new suite: 56 tests GREEN. Commit: the
   commit containing this entry.
 
+- 2026-12-08 — M2 scope B: shell sweep-anchor qualification path in the contract script.
+  `f13_sweep_anchor_qualify` gates schedule/dispatch ∧ refs/heads/master (GITHUB_* with
+  VOICE_CI_EVENT_NAME fallback), invokes `scripts/ci/f13_sweep_anchor.py` at a fixed absolute
+  path, fails closed (empty paths file, rc=1 + module reason on stderr). `native_p3_prepare`
+  sweep branch before the 3-parent check binds source/target/snapshot = foundation/HEAD/
+  foundation, else returns 1 without fall-through; frozen guard/arms/FALSE_FLAGS untouched.
+  Dispatch arm `schedule:refs/heads/master|workflow_dispatch:refs/heads/master` →
+  `f13_collect_master_sweep_contributions` (foundation..HEAD from the binding's pinned
+  foundation, repo/target gates, develop-collector delegation `true true`; categories
+  `sweep_repo|sweep_target|sweep_rejected|sweep_map_write` added additively). Inline oracle
+  B1–B4 invoke the real module — no fabricated positive path: pre-M3 it rejects
+  `sweep_record_not_pinned`, keeping the arm inert behind the `native_p3_active` guard until
+  M3/M4. TDD RED (4 oracle-bug failures) → GREEN (sections individually + combined).
+  Windows: full script not runnable (pre-existing bare-`bash`/`/proc` deps), so `bash -n` +
+  extracted-oracle harness + predecessor/scope-A regression (125 tests OK, skipped=13) stand
+  in; hosted full suite in M4. M3 notes: snapshot=foundation; dispatch keys on
+  GITHUB_EVENT_NAME only vs prepare's VOICE_CI_EVENT_NAME fallback (inherited asymmetry);
+  `sweep_map_write` not oracle-covered pre-M3; PR-merge aggregate approval loop stays on the
+  release-PR path. Commit: the commit containing this entry.
+
 ## Decisions
 
 - D1 (owner, c104): option (i) — extend identity semantics now; de-scope stays as interim.
