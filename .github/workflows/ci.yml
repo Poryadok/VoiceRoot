@@ -504,11 +504,16 @@ jobs:
     needs:
       - changes
       - quarantine-list
+    # Owner decision 2026-12-07 (TT CI-HISTORY-AUDIT): de-scoped from
+    # schedule/workflow_dispatch runs — the F54 production collector requires
+    # native authority that only exact master push/PR-merge events can satisfy,
+    # so those runs were deterministically red by structure. The class survives
+    # only as a PR-event obligation; other runs skip it honestly. The proper
+    # fix is deferred to the post-G1 entry review (see docs/todo/ci.md).
     if: >-
       !cancelled() &&
-      (github.event_name == 'schedule' ||
-       (github.event_name == 'workflow_dispatch' && inputs.profile == 'full') ||
-       (github.event_name == 'pull_request' && needs.changes.outputs.history_audit == 'true')) &&
+      github.event_name == 'pull_request' &&
+      needs.changes.outputs.history_audit == 'true' &&
       !contains(fromJSON(needs.quarantine-list.outputs.jobs || '[]'), 'voice-history-audit')
     runs-on: ubuntu-latest
     timeout-minutes: 360
