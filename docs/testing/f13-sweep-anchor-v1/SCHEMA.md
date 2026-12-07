@@ -197,6 +197,47 @@ and never pass. Digest shapes: SHA256 `[0-9a-f]{64}`, commit/blob/tree OIDs `[0-
 predecessor path/proof rules (no `..`, no backslashes, evidence paths under the evidence
 prefix, mode `100644`, type `blob`).
 
+## Reason code inventory (frozen)
+
+Every rejection in the sweep verifier raises `Rejected` with exactly one of these reasons:
+
+| Reason | When |
+|---|---|
+| `sweep_actual_root` | CLI entry invoked with a repo other than the actual repository root |
+| `sweep_actual_head` | `GITHUB_SHA` does not equal `git rev-parse HEAD` |
+| `sweep_shallow` | repository is shallow (`git rev-parse --is-shallow-repository` != false) |
+| `sweep_event` | event/ref gate failed (not schedule/workflow_dispatch on refs/heads/master) |
+| `sweep_record_not_pinned` | `SWEEP_RECORD_COMMIT`/`SWEEP_RECORD_SHA256` still `None` (pre-M3) |
+| `sweep_record_missing` | pinned record commit absent from the repository |
+| `sweep_record_hash` | committed record blob SHA256 != pinned SHA256 |
+| `sweep_record_shape` | top-level key set wrong (missing/extra key) |
+| `sweep_record_version` | `version` != `F13-SWEEP-ANCHOR-v1` |
+| `sweep_record_status` | `status` != `SOURCE_CONSUMPTION_CONTRACT_CLEAR` |
+| `sweep_false_flags` | any `FALSE_FLAGS` entry not literal `false` |
+| `sweep_foundation` | `foundation`/`foundation_tree` not 40-hex |
+| `sweep_foundation_tree` | `foundation_tree` != tree of `foundation` |
+| `sweep_foundation_ancestry` | `foundation` not an ancestor of `HEAD` |
+| `sweep_record_ancestor` | record commit not an ancestor of `HEAD` |
+| `sweep_record_direct_parent` | record commit not a direct child of `foundation` |
+| `sweep_record_source_only` | record commit changes paths outside the record path + evidence prefix, or deletes |
+| `sweep_predecessor` | predecessor block neither `{"genesis": true}` nor a full chain shape |
+| `sweep_predecessor_missing` | predecessor key absent (exact-key-set violation) |
+| `sweep_predecessor_chain` | chain record absent, digest mismatch, invalid, or not an ancestor of `foundation` |
+| `sweep_digest_shape` | non-hex SHA256/OID anywhere in the record or its resolved evidence |
+| `sweep_guarded_order` | `guarded_paths` rows unsorted or duplicated |
+| `sweep_owner_map_missing` | `owner_map` absent/empty |
+| `sweep_owner_missing` | a guarded path has no owner in `owner_map` |
+| `sweep_proof_shape` | a proof object `{path, sha256}` has wrong keys/path rules |
+| `sweep_executed_carrier` | working-tree carrier bytes != pinned, modulo the identity-repin delta |
+| `sweep_guarded_drift` | guarded surface at HEAD != record manifest modulo catalog admissions |
+| `sweep_protected_drift` | a protected artifact's bytes at HEAD != pinned digest |
+| `sweep_archive` | archive blob at HEAD != pinned digest, or != `f13_production_source.ARCHIVE_SHA` |
+| `sweep_unit_closure` | unit-closure members != archive transport-manifest selection |
+| `sweep_catalog_shape` | reviewed-catalog file shape/version/ordering invalid |
+| `sweep_catalog_owner` | a guarded path appears in two catalog entries (owner ambiguity) |
+| `duplicate_record_key` | duplicate JSON key anywhere in the record or evidence (predecessor `unique_pairs`) |
+| `duplicate_guarded_owner` | owner resolution ambiguous, or an owner commit absent/non-ancestor at run time |
+
 ## M2 A2 RED spec (design level, frozen)
 
 The schema validator test must reject, at minimum:
@@ -217,7 +258,7 @@ The sweep qualification emits a binding dict with:
   `PRESERVED-UNIT-BASE-BRIDGE-v1` and from every predecessor type (M2 A7);
 - `record`, `record_sha256`, `foundation`, `foundation_tree`;
 - `event` (the raw event identity inputs);
-- `**{flag: False for flag in FALSE_FLAGS}` — never set (M2 A6).
+- `false_flags`: `{flag: False for flag in FALSE_FLAGS}` — never set (M2 A6).
 
 Branch binding (proof obligation 1 / M2 A1): `event ∈ {schedule, workflow_dispatch}` ∧
 `ref == refs/heads/master` ∧ `event_sha == HEAD` ∧ repository non-shallow. Push and PR-merge
