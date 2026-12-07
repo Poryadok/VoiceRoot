@@ -24,11 +24,13 @@ dedicated code reuse the closest fail-closed code):
   ``sweep_guarded_drift`` — the same code as the runtime equality obligation.
 - git plumbing errors surface as the predecessor ``git_*`` reasons (fail-closed).
 """
+import argparse
 import hashlib
 import io
 import json
 import re
 import subprocess
+import sys
 import zipfile
 from pathlib import Path, PurePosixPath
 
@@ -484,9 +486,29 @@ def _check_owner_uniqueness(repo, record, drifted, admitted):
         _ancestor(repo, owner, 'HEAD', 'duplicate_guarded_owner')
 
 
+def applicable(repo, revision='HEAD'):
+    """A7 routing pre-check: the sweep path applies only when the pinned record
+    exists in the repository and is an ancestor of ``revision``. Pre-M3 (pins
+    ``None``) the path never applies. Plumbing anomalies reject fail-closed with
+    ``sweep_record_missing`` (mirrors ``f13_current_source.applicable``)."""
+    if SWEEP_RECORD_COMMIT is None or SWEEP_RECORD_SHA256 is None:
+        return False
+    _oid_shape(SWEEP_RECORD_COMMIT)
+    present = subprocess.run(['git', '--no-replace-objects', '-C', str(repo), 'rev-parse',
+                              '--verify', '--quiet', SWEEP_RECORD_COMMIT + '^{commit}'],
+                             capture_output=True, check=False)
+    require(present.returncode in (0, 1), 'sweep_record_missing')
+    if present.returncode == 1:
+        return False
+    result = subprocess.run(['git', '--no-replace-objects', '-C', str(repo), 'merge-base',
+                             '--is-ancestor', SWEEP_RECORD_COMMIT, revision],
+                            capture_output=True, check=False)
+    require(result.returncode in (0, 1), 'sweep_record_missing')
+    return result.returncode == 0
+
+
 def qualify(repo, event, ref, event_sha):
-    """The sweep-anchor qualification entry point (M2 A1-A5 slice; the binding
-    type/flags distinction lands with A6-A7)."""
+    """The sweep-anchor qualification entry point (M2 Scope A, A1-A7)."""
     repo = Path(repo).resolve()
     check_event(repo, event, ref, event_sha)
     record = load_record(repo)
@@ -503,6 +525,30 @@ def qualify(repo, event, ref, event_sha):
     _check_closure(repo, record, archive_raw)
     _check_source_review(repo, record)
     _check_owner_uniqueness(repo, record, drifted, admitted)
-    return dict(record=SWEEP_RECORD_COMMIT, record_sha256=SWEEP_RECORD_SHA256,
+    return dict(type=VERSION, record=SWEEP_RECORD_COMMIT, record_sha256=SWEEP_RECORD_SHA256,
                 foundation=record['foundation'], foundation_tree=record['foundation_tree'],
-                event=dict(name=event, ref=ref, sha=event_sha))
+                event=dict(name=event, ref=ref, sha=event_sha),
+                false_flags={flag: False for flag in FALSE_FLAGS})
+
+
+def main():
+    """CLI entry mirroring ``f13_native_p3_authority.main``: exit 0 with the
+    binding JSON at ``--output``; exit 1 with ``F13 sweep-anchor rejected:
+    <reason>`` on stderr. The repo must be the actual repository root."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    for key in ('repo', 'event', 'ref', 'event-sha'):
+        parser.add_argument('--' + key, required=True)
+    parser.add_argument('--output', required=True)
+    args = parser.parse_args()
+    try:
+        require(Path(args.repo).resolve() == ROOT.resolve(), 'sweep_actual_root')
+        binding = qualify(args.repo, args.event, args.ref, args.event_sha)
+        Path(args.output).write_text(json.dumps(binding, sort_keys=True) + '\n')
+    except (Rejected, ValueError, KeyError, TypeError, OSError) as exc:
+        print('F13 sweep-anchor rejected: ' + str(exc), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

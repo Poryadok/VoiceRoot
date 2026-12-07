@@ -338,6 +338,18 @@ local_ci_routing.py:27-33). Verified by running both pin consumers before push.
   `duplicate_guarded_owner`). Fixture variants for drift/duplicate-entry/closure/review RED
   cases; 21 new tests (44 total). TDD: RED (19 failures/errors) → GREEN. Predecessor regression
   re-verified green (69 tests). Commit: the commit containing this entry.
+- 2026-12-07 — M2 scope A group 3 (A6–A7): binding now carries `type` =
+  `F13-SWEEP-ANCHOR-v1` (distinct from the bridge type and every predecessor type) and
+  `false_flags` = `{flag: False}` (never set); `applicable()` routing pre-check (False pre-M3,
+  pinned-record existence + HEAD ancestry, `sweep_record_missing` on plumbing anomalies);
+  `main()` CLI mirroring `f13_native_p3_authority` (`--repo/--event/--ref/--event-sha/--output`,
+  repo-root gate → `sweep_actual_root`, exit 0 + binding JSON / exit 1 +
+  `F13 sweep-anchor rejected: <reason>` on stderr). New
+  `scripts/ci/f13_sweep_anchor_integration_test.py` (12 tests): frozen 7-key binding shape,
+  type distinction, applicable routing, and the rejection surface (non-master dispatch, push,
+  pull_request, wrong sha, shallow, guarded drift without admission, protected drift,
+  not-pinned, CLI root gate, CLI binding JSON). Full new suite: 56 tests GREEN. Commit: the
+  commit containing this entry.
 
 ## Decisions
 
