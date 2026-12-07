@@ -321,6 +321,13 @@ local_ci_routing.py:27-33). Verified by running both pin consumers before push.
   `docs/testing/f13-sweep-anchor-v1/RECORD_PUBLICATION.md` (c88 mirror + Q3 re-anchor);
   Q1–Q3 resolved (see Decisions D7/D8 and Open Questions). Publish helper deferred (documented
   in RECORD_PUBLICATION.md). No behavior code. Commit: the M1 commit containing this entry.
+- 2026-12-07 — M2 scope A group 1 (A1–A2): new `scripts/ci/f13_sweep_anchor.py` (event/ref/shallow
+  gate; `SWEEP_RECORD_COMMIT`/`SWEEP_RECORD_SHA256` = None until M3 → `sweep_record_not_pinned`;
+  16-key record validation with version/status/FALSE_FLAGS; foundation, record-commit ancestry/
+  direct-parent/source-only, predecessor genesis/chain, guarded-manifest and owner-map checks;
+  frozen 34-code `REASONS` inventory) + `scripts/ci/f13_sweep_anchor_test.py` (23 tests, tempfile
+  git fixtures, c88 digests from committed blobs). TDD: RED (ModuleNotFoundError) → GREEN.
+  Predecessor modules untouched. Commit: the commit containing this entry.
 
 ## Decisions
 
