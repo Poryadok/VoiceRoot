@@ -81,24 +81,43 @@ func nativeBanCheckCohort50(t *testing.T, entries, matched int, initialize bool)
 		}))
 	}
 	started := time.Now()
+	captures := 0
 	st := &SpaceStore{Pool: serving, AccountCaptures: nativeBanCaptureFixture(func(_ context.Context, r *userv1.CaptureSpaceMemberAccountBindingsRequest) (*userv1.CaptureSpaceMemberAccountBindingsResponse, error) {
 		t.Logf("owner capture entered after %s", time.Since(started))
-		require.Len(t, r.Cohort.Entries, entries, "no paginated first100/fullclaim limit")
+		captures++
+		if captures == 1 {
+			require.Len(t, r.Cohort.Entries, entries, "no paginated first100/fullclaim limit")
+		} else {
+			require.LessOrEqual(t, len(r.Cohort.Entries), entries, "a later chunk cohort never grows past the full first capture")
+		}
 		return nativeBanOwnerFixture(r), nil
 	})}
 	operation := uuid.New()
 	if !initialize {
 		require.NoError(t, serving.QueryRow(ctx, `SELECT client_operation_id FROM space_account_ban_operations WHERE space_id=$1 AND state='CAPTURING'`, space).Scan(&operation), "retry exact failed logical intent")
 	}
-	err = nativeBanExecute(t, st, space, nativeBanAccount(2), nativeBanProfile(1), operation, nil, func(context.Context) error { return nil })
-	t.Logf("Ban phase elapsed=%s error=%v", time.Since(started), err)
-	if err != nil {
-		nativeBanAssertNoEffect(t, serving, space)
-		var qualifications int
-		require.NoError(t, serving.QueryRow(ctx, `SELECT count(*) FROM space_account_qualifications WHERE space_id=$1`, space).Scan(&qualifications))
-		require.Zero(t, qualifications, "failed phase cannot publish partial identity facts")
-	}
-	require.NoError(t, err)
+	chunks := 0
+	err = nativeBanExecuteChunked(t, st, space, nativeBanAccount(2), nativeBanProfile(1), operation, nil, nil, func(context.Context) error { return nil }, func(attempt int, elapsed time.Duration, complete bool) {
+		chunks++
+		t.Logf("chunk %d elapsed=%s complete=%v", attempt, elapsed, complete)
+		require.Less(t, elapsed, 3500*time.Millisecond, "each chunk RPC must stay inside the 3.5s admission-observation bar")
+		if attempt == 1 {
+			require.False(t, complete, "the first chunk of a multi-chunk fixture must not complete the operation")
+			var state string
+			require.NoError(t, serving.QueryRow(ctx, `SELECT state FROM space_account_ban_operations WHERE actor_profile_id=$1 AND client_operation_id=$2`, nativeBanProfile(1), operation).Scan(&state))
+			require.Equal(t, "CAPTURING", state, "an intermediate chunk must not publish COMMITTED")
+			nativeBanAssertNoEffect(t, serving, space)
+		}
+	})
+	t.Logf("Ban phase elapsed=%s error=%v chunks=%d", time.Since(started), err, chunks)
+	// A partial-failure resume after committed chunks is P3 product behavior and
+	// is pinned by TestAccountBanChunkedRetirement50; these happy-path fixtures
+	// drive to completion, so any error here fails the test directly.
+	require.NoError(t, err, "chunked ban must drive the full cohort to completion")
+	require.GreaterOrEqual(t, chunks, 2, "the fixture cohort exceeds one chunk at the calibrated size")
+	// Replay of the completed intent is an authenticated no-op through the same
+	// flagged single-RPC path: probe resolves COMMITTED without new work.
+	require.NoError(t, nativeBanExecute(t, st, space, nativeBanAccount(2), nativeBanProfile(1), operation, nil, func(context.Context) error { return nil }))
 	var count int
 	require.NoError(t, serving.QueryRow(ctx, `SELECT cardinality(matched_profiles) FROM space_account_ban_operations WHERE actor_profile_id=$1 AND client_operation_id=$2 AND state='COMMITTED'`, nativeBanProfile(1), operation).Scan(&count))
 	require.Equal(t, matched, count)

@@ -163,6 +163,7 @@ receipt account-ban-transition45 space_transition45_required.json '^TestAccountB
 migrate 50
 receipt account-ban-transition50 space_transition50_required.json '^TestAccountBanFixtureTrusted50Transition$'
 receipt account-ban-native space_account_ban_native50_required.json '^TestAccountBanNative50$'
+receipt account-ban-chunked space_account_ban_chunked50_required.json '^TestAccountBanChunkedRetirement50$'
 receipt account-ban-ledger space_account_ban_ledger50_required.json '^TestAccountBanLedgerGuards50$'
 receipt account-ban-expiry space_account_ban_expiry_required.json '^TestAccountBanFixtureClockExpiry$'
 [[ "$(sha256sum "$clock_dir/fixture-clock.so" | cut -d' ' -f1)" == "$clock_sha" ]]

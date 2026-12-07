@@ -173,7 +173,8 @@ func TestAccountBanCaptureDispatchBudget50(t *testing.T) {
 			})
 			result := make(chan error, 1)
 			go func() {
-				result <- st.BanAccount(verified, AccountBanInput{SpaceID: space, AccountID: nativeBanAccount(2), ActorProfileID: nativeBanProfile(1), InitiatingCall: call, Request: request, Authorize: func(context.Context) error { return nil }})
+				_, err := st.BanAccount(verified, AccountBanInput{SpaceID: space, AccountID: nativeBanAccount(2), ActorProfileID: nativeBanProfile(1), InitiatingCall: call, Request: request, Authorize: func(context.Context) error { return nil }})
+				result <- err
 			}()
 			select {
 			case <-boundary.reached:

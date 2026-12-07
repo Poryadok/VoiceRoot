@@ -93,6 +93,8 @@ DEDICATED = {
         'space-native-installer-integration',
     ('space', 'voice/backend/space/internal/store', 'TestAccountBanNative50'):
         'space-native-installer-integration',
+    ('space', 'voice/backend/space/internal/store', 'TestAccountBanChunkedRetirement50'):
+        'space-native-installer-integration',
     ('space', 'voice/backend/space/internal/store', 'TestAccountBanLedgerGuards50'):
         'space-native-installer-integration',
     ('space', 'voice/backend/space/internal/store', 'TestAccountBanFixtureClockExpiry'):
