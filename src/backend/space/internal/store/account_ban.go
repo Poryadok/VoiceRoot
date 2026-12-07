@@ -398,8 +398,20 @@ func accountBanCoverage(in AccountBanInput, snapshot *accountBanSnapshot, respon
 	if ownerAccount == in.AccountID {
 		return nil, ErrCannotBanOwner
 	}
-	if in.ProfileHint != nil && accounts[*in.ProfileHint] != in.AccountID {
-		return nil, ErrMemberAdmissionConflict
+	if in.ProfileHint != nil {
+		if account, ok := accounts[*in.ProfileHint]; !ok {
+			// The hinted profile is absent from this capture. Legacy callers
+			// fail closed; a chunked caller may legitimately be here because an
+			// earlier committed chunk of THIS operation retired the hinted
+			// profile, so the qualification-history check in the retirement TX
+			// decides (accountBanHintDeferred). A present-but-wrong hint stays
+			// fail-closed for both.
+			if !in.Request.GetChunkedRetirementSupported() {
+				return nil, ErrMemberAdmissionConflict
+			}
+		} else if account != in.AccountID {
+			return nil, ErrMemberAdmissionConflict
+		}
 	}
 	var matches []uuid.UUID
 	for profile, account := range accounts {
@@ -410,14 +422,82 @@ func accountBanCoverage(in AccountBanInput, snapshot *accountBanSnapshot, respon
 	return normalizedOwnershipSpaceIDs(matches), nil
 }
 
+// accountBanHintDeferred reports whether a chunked ban may proceed with the
+// hinted profile absent from the current capture response: an earlier
+// committed chunk of THIS operation retired it, so the retirement TX must
+// qualify that history before any retire write. Legacy callers never defer —
+// an unknown hint stays fail-closed inside accountBanCoverage — and a hint
+// that is present but wrong fails closed before this helper matters.
+func accountBanHintDeferred(in AccountBanInput, response *userv1.CaptureSpaceMemberAccountBindingsResponse) bool {
+	if in.ProfileHint == nil || !in.Request.GetChunkedRetirementSupported() || response == nil {
+		return false
+	}
+	for _, result := range response.Results {
+		if result.Entry.ProfileId == in.ProfileHint.String() {
+			return false
+		}
+	}
+	return true
+}
+
+// reconstructAccountBanMatched rebuilds the full matched set for a chunked
+// account ban at its final COMMITTED: every profile qualified for the target
+// account under any capture attempt of THIS operation, unioned with the final
+// window's live matches, deduplicated and normalized exactly like the
+// single-shot coverage result (profile_id ASC). The live union compensates
+// the P4 re-ban edge: qualifications are never deleted outside permanent
+// purge, so a re-ban of a previously banned association reuses the old row
+// via ON CONFLICT DO NOTHING and its operation_id stays with the earlier
+// operation.
+func reconstructAccountBanMatched(ctx context.Context, tx pgx.Tx, intent *moderationIntent, target uuid.UUID, live []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := tx.Query(ctx, `SELECT DISTINCT profile_id FROM space_account_qualifications
+ WHERE space_id=$1 AND account_id=$2
+ AND operation_id IN (SELECT capture_id FROM space_account_ban_captures WHERE actor_profile_id=$3 AND client_operation_id=$4 AND space_id=$1)
+ UNION SELECT unnest($5::uuid[])`, intent.space, target, intent.actor, intent.operation, live)
+	if err != nil {
+		return nil, err
+	}
+	var profiles []uuid.UUID
+	for rows.Next() {
+		var profile uuid.UUID
+		if err = rows.Scan(&profile); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		profiles = append(profiles, profile)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return nil, err
+	}
+	return normalizedOwnershipSpaceIDs(profiles), nil
+}
+
 // BanAccount owns the stable public intent, immutable private capture attempts,
 // and one guarded retirement. No remote observation runs under a Space fence.
-func (s *SpaceStore) BanAccount(ctx context.Context, in AccountBanInput) error {
+// accountBanChunkSize caps how many matched profiles one Ban RPC retires when
+// the caller set BanMemberRequest.chunked_retirement_supported. Calibration
+// (ExecPlan space-ban-schema-trigger-reduction M2): ~0.5s fixed per RPC plus
+// ~44ms per profile keeps a 35-profile chunk near ~2s, inside the 5s admission
+// observation lease with margin to the 3.5s receipt bar. Integration tests may
+// override it; the bar is fixed, the chunk size is not.
+var accountBanChunkSize = 35
+
+// BanAccount retires every source qualified for in.AccountID under one stable
+// logical intent and reports whether the operation is complete. A caller that
+// set chunked_retirement_supported may receive (false, nil) after one committed
+// chunk: the chunk's identity facts, retirements and progress release are
+// durable, the operation stays CAPTURING, and repeating the byte-identical
+// request drives the next chunk. (true, nil) publishes the ban head, audit and
+// the COMMITTED intent; a legacy single-shot caller always receives (true, nil)
+// on success.
+func (s *SpaceStore) BanAccount(ctx context.Context, in AccountBanInput) (bool, error) {
 	if s == nil || s.Pool == nil || s.tx != nil || in.InitiatingCall == nil || in.Request == nil {
-		return ErrAccountBanUnavailable
+		return false, ErrAccountBanUnavailable
 	}
 	if in.SpaceID == uuid.Nil || in.AccountID == uuid.Nil || in.ActorProfileID == uuid.Nil || (in.ProfileHint != nil && *in.ProfileHint == uuid.Nil) {
-		return status.Error(codes.InvalidArgument, "invalid ban selector")
+		return false, status.Error(codes.InvalidArgument, "invalid ban selector")
 	}
 	in.Request = proto.Clone(in.Request).(*spacev1.BanMemberRequest)
 	if in.Reason != nil {
@@ -430,39 +510,47 @@ func (s *SpaceStore) BanAccount(ctx context.Context, in AccountBanInput) error {
 	}
 	intent, err := newModerationIntent(in.InitiatingCall, in.Request, in.SpaceID, "BAN")
 	if err != nil {
-		return err
+		return false, err
 	}
 	if intent.actor != in.ActorProfileID || (in.OperationID != uuid.Nil && intent.operation != in.OperationID) {
-		return ErrMemberAdmissionConflict
+		return false, ErrMemberAdmissionConflict
 	}
 	want := &spacev1.BanMemberRequest{SpaceId: in.SpaceID.String(), AccountId: in.AccountID.String(), Reason: in.Reason}
+	want.ChunkedRetirementSupported = in.Request.GetChunkedRetirementSupported()
 	if in.ProfileHint != nil {
 		value := in.ProfileHint.String()
 		want.ProfileId = &value
 	}
 	field := want.ProtoReflect().Descriptor().Fields().ByName("operation_id")
 	if field == nil {
-		return ErrAccountBanUnavailable
+		return false, ErrAccountBanUnavailable
 	}
 	want.ProtoReflect().Set(field, in.Request.ProtoReflect().Get(field))
 	if !proto.Equal(want, in.Request) {
-		return status.Error(codes.InvalidArgument, "invalid ban request")
+		return false, status.Error(codes.InvalidArgument, "invalid ban request")
 	}
 	replay, err := s.probeModerationIntent(ctx, intent)
-	if err != nil || replay {
-		return err
+	if err != nil {
+		return false, err
+	}
+	if replay {
+		return true, nil
 	}
 	if in.Authorize == nil || s.AccountCaptures == nil {
-		return ErrAccountBanUnavailable
+		return false, ErrAccountBanUnavailable
 	}
 	if err = in.Authorize(ctx); err != nil {
-		return err
+		return false, err
 	}
 	replay, err = s.claimModerationIntent(ctx, intent)
-	if err != nil || replay {
-		return err
+	if err != nil {
+		return false, err
+	}
+	if replay {
+		return true, nil
 	}
 	committed := false
+	complete := false
 	defer func() {
 		if !committed {
 			s.releaseModerationIntent(ctx, intent)
@@ -470,7 +558,7 @@ func (s *SpaceStore) BanAccount(ctx context.Context, in AccountBanInput) error {
 	}()
 	for {
 		if _, err = in.InitiatingCall.Remaining(in.Request); err != nil {
-			return err
+			return false, err
 		}
 		var snapshot *accountBanSnapshot
 		var sequence int64
@@ -524,11 +612,11 @@ func (s *SpaceStore) BanAccount(ctx context.Context, in AccountBanInput) error {
 			return nil
 		})
 		if err != nil {
-			return err
+			return false, err
 		}
 		remaining, err := in.InitiatingCall.Remaining(in.Request)
 		if err != nil {
-			return err
+			return false, err
 		}
 		callStarted := time.Now()
 		callCtx, cancel := context.WithTimeout(ctx, min(2*time.Second, remaining))
@@ -536,7 +624,7 @@ func (s *SpaceStore) BanAccount(ctx context.Context, in AccountBanInput) error {
 		callErr := callCtx.Err()
 		cancel()
 		if err != nil || callErr != nil || time.Since(callStarted) >= 2*time.Second {
-			return ErrAccountBanUnavailable
+			return false, ErrAccountBanUnavailable
 		}
 		if response != nil {
 			response = proto.Clone(response).(*userv1.CaptureSpaceMemberAccountBindingsResponse)
@@ -545,10 +633,21 @@ func (s *SpaceStore) BanAccount(ctx context.Context, in AccountBanInput) error {
 		if err != nil {
 			if errors.Is(err, ErrAccountBanUnavailable) {
 				if diagnostic := s.recordAccountBanReconciliation(ctx, intent, snapshot, response); diagnostic != nil {
-					return errors.Join(ErrAccountBanUnavailable, diagnostic)
+					return false, errors.Join(ErrAccountBanUnavailable, diagnostic)
 				}
 			}
-			return err
+			return false, err
+		}
+		// Chunked retirement: one RPC retires at most accountBanChunkSize matched
+		// profiles — the first min(K, len) of the deterministic profile_id ASC set.
+		// The operation is final when the whole matched set fits (including the
+		// empty set); the legacy path always retires in one shot. Qualifications
+		// still cover the whole capture response: excluding operation-attributed
+		// profiles would empty a later chunk while earlier retirements are durable.
+		chunked := in.Request.GetChunkedRetirementSupported()
+		slice, final := profiles, true
+		if chunked && len(profiles) > accountBanChunkSize {
+			slice, final = profiles[:accountBanChunkSize], false
 		}
 		selected := uuid.MustParse(snapshot.request.OperationId)
 		err = s.withModerationIntentScope(ctx, intent, func(scoped *SpaceStore) error {
@@ -569,7 +668,20 @@ func (s *SpaceStore) BanAccount(ctx context.Context, in AccountBanInput) error {
 			if current.owner != snapshot.owner || current.revision != snapshot.revision || !proto.Equal(current.request, snapshot.request) {
 				return errAccountBanReplan
 			}
-			capture, err := scoped.captureMemberMutationIfPresent(ctx, in.SpaceID, profiles)
+			if accountBanHintDeferred(in, response) {
+				// The hinted profile is absent from this chunk's coverage because an
+				// earlier committed chunk of THIS operation retired it. Require its
+				// qualification history under this operation's captures before any
+				// retire write; a genuinely wrong or unknown hint still fails closed.
+				var hinted bool
+				if err = scoped.tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM space_account_qualifications WHERE space_id=$1 AND profile_id=$2 AND account_id=$3 AND operation_id IN (SELECT capture_id FROM space_account_ban_captures WHERE actor_profile_id=$4 AND client_operation_id=$5 AND space_id=$1))`, in.SpaceID, *in.ProfileHint, in.AccountID, intent.actor, intent.operation).Scan(&hinted); err != nil {
+					return err
+				}
+				if !hinted {
+					return ErrMemberAdmissionConflict
+				}
+			}
+			capture, err := scoped.captureMemberMutationIfPresent(ctx, in.SpaceID, slice)
 			if err != nil {
 				return err
 			}
@@ -628,13 +740,13 @@ func (s *SpaceStore) BanAccount(ctx context.Context, in AccountBanInput) error {
 			// profile; the per-entry invalidate writes stay exactly as before, so no
 			// decision changes. A duplicate PREPARING row for one profile fails closed
 			// with pgx.ErrTooManyRows just like a single QueryRow did.
-			pendingAdmissions, pendingErr := loadBanPendingAdmissions(ctx, scoped.tx, in.SpaceID, profiles)
+			pendingAdmissions, pendingErr := loadBanPendingAdmissions(ctx, scoped.tx, in.SpaceID, slice)
 			if pendingErr != nil {
 				// loadBanPendingAdmissions passes the raw query error through, matching
 				// the FindCurrent per-profile passthrough.
 				return pendingErr
 			}
-			for _, profile := range profiles {
+			for _, profile := range slice {
 				admission := pendingAdmissions[profile]
 				if admission.duplicate {
 					// More than one PREPARING obstruction for one profile: a single
@@ -652,28 +764,52 @@ func (s *SpaceStore) BanAccount(ctx context.Context, in AccountBanInput) error {
 				}
 			}
 			// One statement still invokes every source guard/observer for the
-			// entire qualified cohort; no trigger or profile is bypassed.
-			if _, err = scoped.tx.Exec(ctx, `DELETE FROM space_members WHERE space_id=$1 AND profile_id=ANY($2::uuid[])`, in.SpaceID, profiles); err != nil {
+			// chunk's qualified slice; no trigger or profile is bypassed.
+			if _, err = scoped.tx.Exec(ctx, `DELETE FROM space_members WHERE space_id=$1 AND profile_id=ANY($2::uuid[])`, in.SpaceID, slice); err != nil {
 				return err
 			}
 			// The suppression INSERT, the roster revocation UPDATE and the timeouts
-			// DELETE now address the whole qualified cohort through one statement
+			// DELETE now address the chunk's qualified slice through one statement
 			// each (profile_id=ANY(...)) instead of three statements per profile.
 			// The three statements only touch rows owned by their own profile and
 			// keep their original per-profile relative order, every guard/observer
 			// trigger still runs for every affected row, and all three tags were
-			// discarded, so whole-cohort batching changes no decision.
+			// discarded, so slice batching changes no decision.
 			if _, err = scoped.tx.Exec(ctx, `INSERT INTO space_account_ban_suppressions(space_id,profile_id,account_id,owner_generation,source_revision,episode_id,member_generation)
  SELECT h.space_id,h.profile_id,$3,h.owner_generation,COALESCE(a.roster_source_revision,0),h.episode_id,h.generation FROM space_community_member_heads h
  LEFT JOIN community_owner_authority a ON a.space_id=h.space_id WHERE h.space_id=$1 AND h.profile_id=ANY($2::uuid[])
- ON CONFLICT(space_id,profile_id) DO UPDATE SET owner_generation=EXCLUDED.owner_generation,source_revision=CASE WHEN EXCLUDED.owner_generation>space_account_ban_suppressions.owner_generation THEN EXCLUDED.source_revision ELSE GREATEST(space_account_ban_suppressions.source_revision,EXCLUDED.source_revision) END,episode_id=EXCLUDED.episode_id,member_generation=EXCLUDED.member_generation`, in.SpaceID, profiles, in.AccountID); err != nil {
+ ON CONFLICT(space_id,profile_id) DO UPDATE SET owner_generation=EXCLUDED.owner_generation,source_revision=CASE WHEN EXCLUDED.owner_generation>space_account_ban_suppressions.owner_generation THEN EXCLUDED.source_revision ELSE GREATEST(space_account_ban_suppressions.source_revision,EXCLUDED.source_revision) END,episode_id=EXCLUDED.episode_id,member_generation=EXCLUDED.member_generation`, in.SpaceID, slice, in.AccountID); err != nil {
 				return err
 			}
-			if _, err = scoped.tx.Exec(ctx, `UPDATE community_roster_members SET revoked_at=COALESCE(revoked_at,clock_timestamp()) WHERE space_id=$1 AND profile_id=ANY($2::uuid[])`, in.SpaceID, profiles); err != nil {
+			if _, err = scoped.tx.Exec(ctx, `UPDATE community_roster_members SET revoked_at=COALESCE(revoked_at,clock_timestamp()) WHERE space_id=$1 AND profile_id=ANY($2::uuid[])`, in.SpaceID, slice); err != nil {
 				return err
 			}
-			if _, err = scoped.tx.Exec(ctx, `DELETE FROM space_member_timeouts WHERE space_id=$1 AND profile_id=ANY($2::uuid[])`, in.SpaceID, profiles); err != nil {
+			if _, err = scoped.tx.Exec(ctx, `DELETE FROM space_member_timeouts WHERE space_id=$1 AND profile_id=ANY($2::uuid[])`, in.SpaceID, slice); err != nil {
 				return err
+			}
+			if !final {
+				// Committed progress marker for a non-final chunk: close this chunk's
+				// mutation frame, then release the execution lease inside the same TX
+				// (state stays CAPTURING, selection unchanged, legal per
+				// space_account_ban_guard.links()). The ban head, audit and COMMITTED
+				// transition publish only at the final chunk; a repeat of the
+				// byte-identical request re-claims the same selection and retires the
+				// next chunk.
+				if capture == nil {
+					return ErrAccountBanUnavailable
+				}
+				if err = scoped.finishEffectiveMemberMutations(ctx, capture); err != nil {
+					return err
+				}
+				tag, err := scoped.tx.Exec(ctx, `UPDATE space_account_ban_operations SET execution_id=NULL,execution_expires_at=NULL
+ WHERE actor_profile_id=$1 AND client_operation_id=$2 AND body_sha256=$3 AND execution_id=$4 AND state='CAPTURING'`, intent.actor, intent.operation, intent.body, intent.execution)
+				if err != nil {
+					return err
+				}
+				if tag.RowsAffected() != 1 {
+					return ErrAccountBanUnavailable
+				}
+				return nil
 			}
 			if _, err = scoped.tx.Exec(ctx, `INSERT INTO space_bans(space_id,account_id,banned_by_profile_id,reason) VALUES($1,$2,$3,$4) ON CONFLICT(space_id,account_id) DO UPDATE SET banned_by_profile_id=EXCLUDED.banned_by_profile_id,reason=EXCLUDED.reason,banned_at=clock_timestamp()`, in.SpaceID, in.AccountID, in.ActorProfileID, in.Reason); err != nil {
 				return err
@@ -688,9 +824,20 @@ func (s *SpaceStore) BanAccount(ctx context.Context, in AccountBanInput) error {
 				return err
 			}
 
+			// A chunked ban commits the reconstructed full matched set (Option 2):
+			// every profile qualified for the target account under any capture of
+			// this operation, unioned with the final window's live matches. The
+			// legacy single-shot path commits its coverage result unchanged.
+			matched := profiles
+			if chunked {
+				matched, err = reconstructAccountBanMatched(ctx, scoped.tx, intent, in.AccountID, profiles)
+				if err != nil {
+					return err
+				}
+			}
 			// Root commit is guarded while the native frame still exists. A deferred
 			// database trigger repeats exact lease/selection/body checks at COMMIT.
-			if err = scoped.commitModerationIntent(ctx, intent, &selected, sequence, deterministicBanBytes(response), profiles); err != nil {
+			if err = scoped.commitModerationIntent(ctx, intent, &selected, sequence, deterministicBanBytes(response), matched); err != nil {
 				return err
 			}
 			if capture == nil {
@@ -707,8 +854,9 @@ func (s *SpaceStore) BanAccount(ctx context.Context, in AccountBanInput) error {
 		}
 		if err == nil {
 			committed = true
+			complete = final
 		}
-		return err
+		return complete, err
 	}
 }
 

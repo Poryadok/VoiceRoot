@@ -144,14 +144,33 @@ func (t *transcoder) serveSpacesBans(w http.ResponseWriter, r *http.Request, res
 			return true
 		}
 		req.SpaceId = spaceID
-		ctx, err := t.spaceJoinContext(r, req, spacev1.SpaceService_BanMember_FullMethodName)
-		if err != nil {
-			writeSpaceBanError(w, err)
-			return true
+		// The gateway owns the chunked-retirement capability gate: Space retires
+		// at most the calibrated chunk per RPC and reports completion on the
+		// response. An absent operation_complete means the Space predates
+		// chunked retirement and finished in one shot; an explicit false means a
+		// committed chunk must be driven by one more byte-identical request under
+		// a fresh admission. Errors are NEVER retried — a failed chunk leaves
+		// durable state and the client's next identical request resumes it.
+		req.ChunkedRetirementSupported = true
+		complete := false
+		for attempt := 0; attempt < 64; attempt++ {
+			ctx, err := t.spaceJoinContext(r, req, spacev1.SpaceService_BanMember_FullMethodName)
+			if err != nil {
+				writeSpaceBanError(w, err)
+				return true
+			}
+			resp, err := t.clients.spaceLifecycle.BanMember(ctx, req)
+			if err != nil {
+				writeSpaceBanError(w, err)
+				return true
+			}
+			if resp == nil || resp.OperationComplete == nil || *resp.OperationComplete {
+				complete = true
+				break
+			}
 		}
-		_, err = t.clients.spaceLifecycle.BanMember(ctx, req)
-		if err != nil {
-			writeSpaceBanError(w, err)
+		if !complete {
+			writeSpaceBanError(w, status.Error(codes.ResourceExhausted, "account ban retirement did not complete"))
 			return true
 		}
 		w.WriteHeader(http.StatusNoContent)

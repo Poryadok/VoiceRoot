@@ -283,6 +283,27 @@ detection after lawful erasure. P3 erases raw private links and defeats late rep
 regardless of public replay window. Actual bounded cleanup and receiver cutover
 remain native verification requirements, not inferred from generated fields.
 
+Chunked retirement is additive and capability-gated.
+`BanMemberRequest.chunked_retirement_supported` (bool, tag 6) lets a caller
+drive large account bans inside the per-call admission observation budget:
+Gateway sets it programmatically; callers cannot opt in themselves. When set,
+Space retires at most `accountBanChunkSize` (35) matched profiles per Ban RPC
+and reports progress on `BanMemberResponse.operation_complete` (optional bool,
+tag 1). The matched set is deterministically ordered by profile, and each RPC
+retires the leading slice; the ban head row, effective-member refresh and audit
+event are written only by the final committed chunk. Unflagged callers and old
+Space builds keep the unchanged single-shot behavior; an absent response field
+is treated as legacy-complete.
+
+Partial-failure semantics are a product behavior, accepted as such: committed
+chunks persist, and a failed intermediate chunk leaves the operation CAPTURING
+and recoverable by re-claim under the same `operation_id` (the gateway never
+retries errors; a client restart with the same intent resumes it). At the final
+COMMITTED transition the matched set is reconstructed from this operation's
+capture qualifications unioned with final-window live coverage; across re-ban
+edges this reconstruction can differ from a hypothetical single-shot snapshot.
+That divergence is recorded, not fixed, and requires no new storage.
+
 The additive [ListThreads membership source contract](../testing/listthreads-versioned-readmodel-exec-plan.md#effective-membership-contract-v1)
 requires Space-scoped transactional membership/lifecycle revisions, revocation
 counters, exact replay/outbox records and complete pinned snapshots/head

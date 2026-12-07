@@ -372,6 +372,11 @@ message BanMemberRequest {
   optional string profile_id = 4;
   // Caller-chosen stable intent UUID, retained across retries; not a transport ID.
   string operation_id = 5;
+  // Capability gate: the caller can drive a chunked retirement to completion by
+  // repeating this exact request until BanMemberResponse.operation_complete is
+  // true. Absent/false keeps the legacy single-shot Ban. Set programmatically
+  // by the Gateway; it is not a REST JSON input.
+  bool chunked_retirement_supported = 6;
 }
 
 message UnbanMemberRequest {
@@ -630,7 +635,12 @@ message JoinSpaceResponse {
 }
 message LeaveSpaceResponse {}
 message KickMemberResponse {}
-message BanMemberResponse {}
+message BanMemberResponse {
+  // Explicit presence distinguishes a legacy completed Ban (absent, treated as
+  // complete) from a chunked Ban whose operation is still CAPTURING (false).
+  // The Space service always sets this field explicitly.
+  optional bool operation_complete = 1;
+}
 message UnbanMemberResponse {}
 message ListMembersResponse {
   SpaceMemberList space_member_list = 1;

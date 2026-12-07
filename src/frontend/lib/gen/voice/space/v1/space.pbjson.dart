@@ -1161,6 +1161,13 @@ const BanMemberRequest$json = {
       '17': true
     },
     {'1': 'operation_id', '3': 5, '4': 1, '5': 9, '10': 'operationId'},
+    {
+      '1': 'chunked_retirement_supported',
+      '3': 6,
+      '4': 1,
+      '5': 8,
+      '10': 'chunkedRetirementSupported'
+    },
   ],
   '8': [
     {'1': '_reason'},
@@ -1173,7 +1180,8 @@ final $typed_data.Uint8List banMemberRequestDescriptor = $convert.base64Decode(
     'ChBCYW5NZW1iZXJSZXF1ZXN0EhkKCHNwYWNlX2lkGAEgASgJUgdzcGFjZUlkEh0KCmFjY291bn'
     'RfaWQYAiABKAlSCWFjY291bnRJZBIbCgZyZWFzb24YAyABKAlIAFIGcmVhc29uiAEBEiIKCnBy'
     'b2ZpbGVfaWQYBCABKAlIAVIJcHJvZmlsZUlkiAEBEiEKDG9wZXJhdGlvbl9pZBgFIAEoCVILb3'
-    'BlcmF0aW9uSWRCCQoHX3JlYXNvbkINCgtfcHJvZmlsZV9pZA==');
+    'BlcmF0aW9uSWQSQAocY2h1bmtlZF9yZXRpcmVtZW50X3N1cHBvcnRlZBgGIAEoCFIaY2h1bmtl'
+    'ZFJldGlyZW1lbnRTdXBwb3J0ZWRCCQoHX3JlYXNvbkINCgtfcHJvZmlsZV9pZA==');
 
 @$core.Deprecated('Use unbanMemberRequestDescriptor instead')
 const UnbanMemberRequest$json = {
@@ -2256,11 +2264,26 @@ final $typed_data.Uint8List kickMemberResponseDescriptor =
 @$core.Deprecated('Use banMemberResponseDescriptor instead')
 const BanMemberResponse$json = {
   '1': 'BanMemberResponse',
+  '2': [
+    {
+      '1': 'operation_complete',
+      '3': 1,
+      '4': 1,
+      '5': 8,
+      '9': 0,
+      '10': 'operationComplete',
+      '17': true
+    },
+  ],
+  '8': [
+    {'1': '_operation_complete'},
+  ],
 };
 
 /// Descriptor for `BanMemberResponse`. Decode as a `google.protobuf.DescriptorProto`.
-final $typed_data.Uint8List banMemberResponseDescriptor =
-    $convert.base64Decode('ChFCYW5NZW1iZXJSZXNwb25zZQ==');
+final $typed_data.Uint8List banMemberResponseDescriptor = $convert.base64Decode(
+    'ChFCYW5NZW1iZXJSZXNwb25zZRIyChJvcGVyYXRpb25fY29tcGxldGUYASABKAhIAFIRb3Blcm'
+    'F0aW9uQ29tcGxldGWIAQFCFQoTX29wZXJhdGlvbl9jb21wbGV0ZQ==');
 
 @$core.Deprecated('Use unbanMemberResponseDescriptor instead')
 const UnbanMemberResponse$json = {

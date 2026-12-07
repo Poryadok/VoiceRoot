@@ -27,6 +27,7 @@ type banIntentClient struct {
 	spacev1.SpaceServiceClient
 	calls int
 	call  func(context.Context, proto.Message, string) error
+	resp  func(call int) *spacev1.BanMemberResponse
 }
 
 func (c *banIntentClient) BanMember(ctx context.Context, req *spacev1.BanMemberRequest, _ ...grpc.CallOption) (*spacev1.BanMemberResponse, error) {
@@ -35,6 +36,9 @@ func (c *banIntentClient) BanMember(ctx context.Context, req *spacev1.BanMemberR
 		if err := c.call(ctx, req, spacev1.SpaceService_BanMember_FullMethodName); err != nil {
 			return nil, err
 		}
+	}
+	if c.resp != nil {
+		return c.resp(c.calls), nil
 	}
 	return &spacev1.BanMemberResponse{}, nil
 }
@@ -361,4 +365,89 @@ func TestSpaceBanIntentErrorMapping(t *testing.T) {
 	w = httptest.NewRecorder()
 	writeGRPCError(w, status.Error(codes.DeadlineExceeded, "unrelated timeout"))
 	require.Equal(t, 500, w.Code, "moderation normalization must not alter the global mapper")
+}
+
+// TestSpaceBanIntentChunkedRetirementLoop pins the gateway chunked-ban
+// contract: the capability flag is set programmatically (clients cannot),
+// every attempt carries the byte-identical logical body under a fresh signed
+// admission, an explicit operation_complete=false drives the next attempt, an
+// absent field (legacy Space) completes in one shot, an error is never
+// retried, and a Space that never completes exhausts the bounded loop into
+// ResourceExhausted.
+func TestSpaceBanIntentChunkedRetirementLoop(t *testing.T) {
+	f := newCreatorFixture(t)
+	space, account, op := uuid.NewString(), uuid.NewString(), uuid.NewString()
+	path := "/api/v1/spaces/" + space + "/bans"
+	body := `{"account_id":"` + account + `","operation_id":"` + op + `"}`
+
+	t.Run("explicit false drives retries until true", func(t *testing.T) {
+		var bodies [][]byte
+		var ids []string
+		client := &banIntentClient{}
+		client.call = func(ctx context.Context, req proto.Message, _ string) error {
+			ban, ok := req.(*spacev1.BanMemberRequest)
+			require.True(t, ok)
+			require.True(t, ban.GetChunkedRetirementSupported(), "gateway must set the capability gate")
+			marshalled, err := proto.MarshalOptions{Deterministic: true}.Marshal(req)
+			require.NoError(t, err)
+			bodies = append(bodies, marshalled)
+			md, ok := metadata.FromOutgoingContext(ctx)
+			require.True(t, ok)
+			ids = append(ids, md.Get("x-request-id")...)
+			return nil
+		}
+		client.resp = func(call int) *spacev1.BanMemberResponse {
+			if call <= 2 {
+				return &spacev1.BanMemberResponse{OperationComplete: proto.Bool(false)}
+			}
+			return &spacev1.BanMemberResponse{OperationComplete: proto.Bool(true)}
+		}
+		cfg := f.config(client)
+		w := banIntentRequest(t, newGateway(cfg), f, http.MethodPost, path, body, []string{op})
+		require.Equal(t, 204, w.Code, w.Body.String())
+		require.Empty(t, w.Body.String())
+		require.Equal(t, 3, client.calls)
+		require.Len(t, bodies, 3)
+		require.Equal(t, bodies[0], bodies[1], "a chunk retry must retain the exact logical body")
+		require.Equal(t, bodies[0], bodies[2])
+		require.Len(t, ids, 3, "every attempt needs its own fresh transport admission")
+		require.NotEqual(t, ids[0], ids[1])
+		require.NotEqual(t, ids[1], ids[2])
+	})
+
+	t.Run("absent completion field is legacy one-shot", func(t *testing.T) {
+		client := &banIntentClient{}
+		client.resp = func(int) *spacev1.BanMemberResponse { return &spacev1.BanMemberResponse{} }
+		cfg := f.config(client)
+		w := banIntentRequest(t, newGateway(cfg), f, http.MethodPost, path, body, []string{op})
+		require.Equal(t, 204, w.Code, w.Body.String())
+		require.Equal(t, 1, client.calls, "a legacy Space response never triggers a retry")
+	})
+
+	t.Run("error after a committed chunk is never retried", func(t *testing.T) {
+		client := &banIntentClient{}
+		client.call = func(context.Context, proto.Message, string) error {
+			if client.calls == 2 {
+				return status.Error(codes.Unavailable, "chunk transport failed")
+			}
+			return nil
+		}
+		client.resp = func(int) *spacev1.BanMemberResponse { return &spacev1.BanMemberResponse{OperationComplete: proto.Bool(false)} }
+		cfg := f.config(client)
+		w := banIntentRequest(t, newGateway(cfg), f, http.MethodPost, path, body, []string{op})
+		require.Equal(t, 503, w.Code, w.Body.String())
+		require.Equal(t, 2, client.calls, "the failed attempt must not be retried by the gateway")
+	})
+
+	t.Run("never completing exhausts the bounded loop", func(t *testing.T) {
+		client := &banIntentClient{}
+		client.resp = func(int) *spacev1.BanMemberResponse { return &spacev1.BanMemberResponse{OperationComplete: proto.Bool(false)} }
+		cfg := f.config(client)
+		w := banIntentRequest(t, newGateway(cfg), f, http.MethodPost, path, body, []string{op})
+		require.Equal(t, 429, w.Code, w.Body.String())
+		require.Equal(t, 64, client.calls, "the loop bound mirrors the store-side retry cap")
+		var response map[string]string
+		require.NoError(t, json.Unmarshal(w.Body.Bytes(), &response))
+		require.Equal(t, "resource_exhausted", response["error_code"])
+	})
 }
