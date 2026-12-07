@@ -119,7 +119,7 @@ When a guarded path changes legitimately (a reviewed PR touches a `f13_path_is_g
 
 1. The change PR itself does not re-anchor; the record stays at its current foundation. Sweep
    qualifications on masters whose guarded surface has drifted reject with
-   `sweep_unreviewed_guarded_drift` until re-anchored (fail-closed by design).
+   `sweep_guarded_drift` until re-anchored (fail-closed by design).
 2. Re-anchor = publish a new record version following steps 1-7 above against a new foundation
    (the merge commit containing the guarded change), with a `predecessor` chain block pointing
    at the previous record and `reviewed-catalog.json` gaining an entry that admits exactly the

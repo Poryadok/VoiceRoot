@@ -160,7 +160,7 @@ Reviewed-catalog mechanism for legitimate guarded drift (Q3/D8, mirrors the pred
   is admitted only if the full set of drifted paths equals some entry's `paths` set, the entry
   `commit` is an ancestor of `HEAD`, and each entry row's `blob`/`sha256`/`owner` equals the
   pinned values verified against that commit's tree. Any other drift rejects with
-  `sweep_unreviewed_guarded_drift`. This is the re-anchor admission list: legitimate guarded
+  `sweep_guarded_drift`. This is the re-anchor admission list: legitimate guarded
   changes are published by re-issuing the record with catalog entries (see
   `RECORD_PUBLICATION.md`), not by weakening the equality check.
 
