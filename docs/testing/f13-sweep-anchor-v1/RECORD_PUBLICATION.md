@@ -73,7 +73,7 @@ Exactly these files are added under this directory (the "exactly-N" set; N = 3 a
 The guarded/protected manifests are embedded in the record JSON itself (no separate file),
 keeping the record self-contained and the exactly-N set stable.
 
-Any additional file in the record commit rejects the ceremony (`sweep_record_only_additions`).
+Any additional file in the record commit rejects the ceremony (`sweep_record_source_only`).
 
 ### 5. Commit the record
 
