@@ -370,6 +370,16 @@ local_ci_routing.py:27-33). Verified by running both pin consumers before push.
   GITHUB_EVENT_NAME only vs prepare's VOICE_CI_EVENT_NAME fallback (inherited asymmetry);
   `sweep_map_write` not oracle-covered pre-M3; PR-merge aggregate approval loop stays on the
   release-PR path. Commit: the commit containing this entry.
+- 2026-12-08 — Branch re-synced to current origin/master `7472aaad3262` (merge commit; the two
+  intervening space-ban M3/M4 evidence commits touch no plan-relevant files — verified by
+  `git log origin/master..HEAD -- docs/todo/ci.md .agent/execplans/space-ban-schema-trigger-reduction.md`
+  being empty before the sync; post-sync diff vs origin/master is exactly the 7 M1/M2 files).
+- 2026-12-08 — M2 scope C verified as a no-op (ci.yml untouched in M2):
+  `fast-gate-routing_test.py` 27 tests OK; `full_validation_gate_test.py` 15 tests OK;
+  direct SHA256 check: `.github/workflows/ci.yml` == `5c91bfeb…433e` (WORKFLOW_SHA256 /
+  SAFETY_SURFACE) and `scripts/ci/fast-gate-routing_test.py` == `a76e918c…43b68` (SAFETY_SURFACE)
+  — both pins match, no re-pin commit needed in M2 (C2). C3 doc updates remain deferred to M5.
+  No code changes in scope C.
 
 ## Decisions
 
