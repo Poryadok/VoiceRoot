@@ -25,8 +25,11 @@ dedicated code reuse the closest fail-closed code):
 - git plumbing errors surface as the predecessor ``git_*`` reasons (fail-closed).
 """
 import hashlib
+import io
+import json
 import re
 import subprocess
+import zipfile
 from pathlib import Path, PurePosixPath
 
 import f13_current_source as current
@@ -40,6 +43,21 @@ PREFIX = 'docs/testing/f13-sweep-anchor-v1/'
 CARRIER_PATH = 'scripts/ci/f13_sweep_anchor.py'
 EVENTS = ('schedule', 'workflow_dispatch')
 MASTER_REF = 'refs/heads/master'
+
+SOURCE_REVIEW_TYPE = 'F13-SWEEP-ANCHOR-REVIEW-v1'
+REVIEW_PATH = PREFIX + 'source-review.json'
+REVIEW_KEYS = frozenset(('type', 'status', 'foundation', 'foundation_tree',
+                         'predecessor_record', 'unit_closure_sha256', 'archive_sha256',
+                         'executed_carrier_sha256', 'reviewed_catalog_sha256',
+                         'reviewer', 'limitations', *current.FALSE_FLAGS))
+CATALOG_VERSION = 'F13-SWEEP-ANCHOR-CATALOG-v1'
+CATALOG_PATH = PREFIX + 'reviewed-catalog.json'
+CATALOG_ROW_KEYS = frozenset(('path', 'blob', 'sha256', 'owner'))
+PROTECTED_ROW_KEYS = frozenset(('path', 'sha256'))
+CLOSURE_VERSION = 'F13-SWEEP-ANCHOR-UNIT-CLOSURE-v1'
+CLOSURE_PATH = PREFIX + 'unit-closure.json'
+TRANSPORT_MANIFEST_NAME = 'transport-manifest.json'
+TRANSPORT_PREFIXES = ('/unit/', '/fixed3071-unit/', '/original/')
 RECORD_KEYS = frozenset((
     'version', 'status', 'foundation', 'foundation_tree',
     'guarded_paths', 'protected_artifacts', 'unit_closure', 'archive', 'executed_carrier',
@@ -231,8 +249,244 @@ def _check_owner_map(record):
     require({row['path'] for row in record['guarded_paths']} <= set(owners), 'sweep_owner_missing')
 
 
+def _resolve_proof(repo, revision, proof, expected_path):
+    """Resolve a ``{path, sha256}`` proof object at ``revision`` to committed bytes.
+
+    The path is frozen per proof (SCHEMA field specs); any shape/mode/byte failure
+    rejects with ``sweep_proof_shape`` (module docstring reason mapping)."""
+    require(isinstance(proof, dict) and set(proof) == {'path', 'sha256'}, 'sweep_proof_shape')
+    _path_shape(proof['path'])
+    require(proof['path'] == expected_path, 'sweep_proof_shape')
+    _digest_shape(proof['sha256'])
+    entry = _tree(repo, revision).get(proof['path'])
+    require(entry is not None and entry['mode'] == '100644' and entry['type'] == 'blob',
+            'sweep_proof_shape')
+    raw = git(repo, 'cat-file', 'blob', entry['oid'])
+    require(_sha256(raw) == proof['sha256'], 'sweep_proof_shape')
+    return raw
+
+
+def _check_executed_carrier(repo, record):
+    """A3: executed-verifier self-binding (SCHEMA executed_carrier).
+
+    The pinned digest is the SHA256 of the committed carrier blob at the
+    foundation; the working-tree carrier bytes must hash to the same value. The
+    v1 record admits no identity-repin delta (SCHEMA D3-minimal carrier set)."""
+    proof = record['executed_carrier']
+    require(isinstance(proof, dict) and set(proof) == {'path', 'sha256'}, 'sweep_proof_shape')
+    _path_shape(proof['path'])
+    require(proof['path'] == CARRIER_PATH, 'sweep_proof_shape')
+    _digest_shape(proof['sha256'])
+    entry = _tree(repo, record['foundation']).get(CARRIER_PATH)
+    require(entry is not None and entry['mode'] == '100644' and entry['type'] == 'blob'
+            and _sha256(git(repo, 'cat-file', 'blob', entry['oid'])) == proof['sha256'],
+            'sweep_executed_carrier')
+    carrier = repo / CARRIER_PATH
+    require(carrier.is_file() and _sha256(carrier.read_bytes()) == proof['sha256'],
+            'sweep_executed_carrier')
+
+
+def _check_archive(repo, record):
+    """A3: F54 archive digest pinned in the record, equal to the production pin,
+    and byte-stable at HEAD. Returns the committed archive bytes at HEAD."""
+    import f13_production_source as production
+    proof = record['archive']
+    require(isinstance(proof, dict) and set(proof) == {'path', 'sha256'}, 'sweep_proof_shape')
+    _path_shape(proof['path'])
+    require(proof['path'] == production.ARCHIVE_PATH, 'sweep_proof_shape')
+    _digest_shape(proof['sha256'])
+    require(production.ARCHIVE_SHA == proof['sha256'], 'sweep_archive')
+    entry = _tree(repo, 'HEAD').get(production.ARCHIVE_PATH)
+    require(entry is not None and entry['mode'] == '100644' and entry['type'] == 'blob',
+            'sweep_archive')
+    raw = git(repo, 'cat-file', 'blob', entry['oid'])
+    require(_sha256(raw) == proof['sha256'], 'sweep_archive')
+    return raw
+
+
+def _transport_selection(archive_raw):
+    """The transport-manifest unit selection the closure must equal (SCHEMA
+    unit_closure: the same selection f13_production_source.materialize consumes)."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(archive_raw)) as archive:
+            manifest = release.read_json(archive.read(TRANSPORT_MANIFEST_NAME))
+    except (KeyError, zipfile.BadZipFile, ValueError) as exc:
+        raise Rejected('sweep_unit_closure') from exc
+    rows = [item for item in manifest['logical_files']
+            if isinstance(item.get('logical_path'), str)
+            and item['logical_path'].startswith(TRANSPORT_PREFIXES)]
+    return sorted((dict(logical_path=item['logical_path'], bytes=item['bytes'],
+                        sha256=item['sha256']) for item in rows),
+                  key=lambda item: item['logical_path'])
+
+
+def _check_closure(repo, record, archive_raw):
+    """A4: unit-closure manifest equals the archive transport-manifest selection."""
+    raw = _resolve_proof(repo, SWEEP_RECORD_COMMIT, record['unit_closure'], CLOSURE_PATH)
+    manifest = release.read_json(raw)
+    require(isinstance(manifest, dict) and set(manifest) == {'version', 'archive', 'members'},
+            'sweep_unit_closure')
+    require(manifest['version'] == CLOSURE_VERSION, 'sweep_unit_closure')
+    require(manifest['archive'] == record['archive'], 'sweep_unit_closure')
+    members = manifest['members']
+    require(isinstance(members, list), 'sweep_unit_closure')
+    names = []
+    for member in members:
+        require(isinstance(member, dict)
+                and set(member) == {'logical_path', 'bytes', 'sha256'}, 'sweep_unit_closure')
+        require(isinstance(member['logical_path'], str) and member['logical_path'],
+                'sweep_unit_closure')
+        require(isinstance(member['bytes'], int) and not isinstance(member['bytes'], bool),
+                'sweep_unit_closure')
+        _digest_shape(member['sha256'])
+        names.append(member['logical_path'])
+    require(names == sorted(set(names)), 'sweep_unit_closure')
+    require(members == _transport_selection(archive_raw), 'sweep_unit_closure')
+
+
+def _load_catalog(repo, record):
+    """A4: reviewed-catalog proof + file shape (SCHEMA reviewed_catalog).
+
+    Returns the entries list. A guarded path owned by two entries is owner
+    ambiguity (``sweep_catalog_owner``); ordering/key-set failures reject with
+    ``sweep_catalog_shape``."""
+    raw = _resolve_proof(repo, SWEEP_RECORD_COMMIT, record['reviewed_catalog'], CATALOG_PATH)
+    catalog = release.read_json(raw)
+    require(isinstance(catalog, dict) and set(catalog) == {'version', 'entries'}
+            and catalog['version'] == CATALOG_VERSION, 'sweep_catalog_shape')
+    entries = catalog['entries']
+    require(isinstance(entries, list), 'sweep_catalog_shape')
+    commits, seen = [], set()
+    for entry in entries:
+        require(isinstance(entry, dict) and set(entry) == {'commit', 'paths'},
+                'sweep_catalog_shape')
+        _oid_shape(entry['commit'])
+        commits.append(entry['commit'])
+        rows = entry['paths']
+        require(isinstance(rows, list), 'sweep_catalog_shape')
+        paths = []
+        for row in rows:
+            require(isinstance(row, dict) and set(row) == set(CATALOG_ROW_KEYS),
+                    'sweep_catalog_shape')
+            _path_shape(row['path'])
+            _oid_shape(row['blob'])
+            _digest_shape(row['sha256'])
+            _oid_shape(row['owner'])
+            paths.append(row['path'])
+            require(row['path'] not in seen, 'sweep_catalog_owner')
+            seen.add(row['path'])
+        require(paths == sorted(set(paths)), 'sweep_catalog_shape')
+    require(commits == sorted(set(commits)), 'sweep_catalog_shape')
+    return entries
+
+
+def _check_guarded_drift(repo, record, entries):
+    """A4: the guarded surface at HEAD equals the record manifest modulo catalog
+    admissions (SCHEMA guarded_paths runtime obligation / D3).
+
+    Returns ``(drifted, admitted)``: the set of drifted guarded paths and the
+    admitting catalog entry (or ``None`` when nothing drifted). An admission
+    requires the entry paths set to equal the drifted set exactly, the entry
+    commit to be an ancestor of HEAD, and every row's blob/sha256 to verify
+    against that commit's tree and against HEAD itself (fail-closed re-anchor
+    semantics, mirroring the predecessor reviewed-catalog pattern)."""
+    head = _tree(repo, 'HEAD')
+    drifted = set()
+    for row in record['guarded_paths']:
+        entry = head.get(row['path'])
+        if (entry is None or entry['mode'] != '100644' or entry['type'] != 'blob'
+                or entry['oid'] != row['blob']):
+            drifted.add(row['path'])
+    if not drifted:
+        return set(), None
+    admitted = None
+    for entry in entries:
+        if {row['path'] for row in entry['paths']} == drifted:
+            admitted = entry
+            break
+    require(admitted is not None, 'sweep_guarded_drift')
+    _ancestor(repo, admitted['commit'], 'HEAD', 'sweep_guarded_drift')
+    tree = _tree(repo, admitted['commit'])
+    for row in admitted['paths']:
+        entry = tree.get(row['path'])
+        require(entry is not None and entry['mode'] == '100644' and entry['type'] == 'blob'
+                and entry['oid'] == row['blob'], 'sweep_guarded_drift')
+        require(_sha256(git(repo, 'cat-file', 'blob', row['blob'])) == row['sha256'],
+                'sweep_guarded_drift')
+        actual = head.get(row['path'])
+        require(actual is not None and actual['mode'] == '100644'
+                and actual['type'] == 'blob' and actual['oid'] == row['blob'],
+                'sweep_guarded_drift')
+    return drifted, admitted
+
+
+def _check_protected(repo, record):
+    """A4: protected artifacts byte-stable from foundation to HEAD (SCHEMA
+    protected_artifacts); a wrong manifest or drift rejects fail-closed."""
+    rows = record['protected_artifacts']
+    require(isinstance(rows, list), 'sweep_record_shape')
+    foundation = _tree(repo, record['foundation'])
+    head = _tree(repo, 'HEAD')
+    for row in rows:
+        require(isinstance(row, dict) and set(row) == set(PROTECTED_ROW_KEYS),
+                'sweep_proof_shape')
+        _path_shape(row['path'])
+        _digest_shape(row['sha256'])
+        base = foundation.get(row['path'])
+        require(base is not None and base['mode'] == '100644' and base['type'] == 'blob'
+                and _sha256(git(repo, 'cat-file', 'blob', base['oid'])) == row['sha256'],
+                'sweep_protected_drift')
+        require(head.get(row['path']) == base, 'sweep_protected_drift')
+
+
+def _check_source_review(repo, record):
+    """A4: independent-review artifact (SCHEMA source_review, c79/R6).
+
+    Content failures reject with ``sweep_proof_shape``; a flipped review flag
+    rejects with ``sweep_false_flags`` (module docstring reason mapping)."""
+    raw = _resolve_proof(repo, SWEEP_RECORD_COMMIT, record['source_review'], REVIEW_PATH)
+    review = release.read_json(raw)
+    require(isinstance(review, dict) and set(review) == set(REVIEW_KEYS), 'sweep_proof_shape')
+    require(review['type'] == SOURCE_REVIEW_TYPE, 'sweep_proof_shape')
+    require(review['status'] == STATUS, 'sweep_proof_shape')
+    require(review['foundation'] == record['foundation']
+            and review['foundation_tree'] == record['foundation_tree'], 'sweep_proof_shape')
+    predecessor = record['predecessor']
+    expected = predecessor.get('record') if isinstance(predecessor, dict) else None
+    require(review['predecessor_record'] == expected, 'sweep_proof_shape')
+    require(review['unit_closure_sha256'] == record['unit_closure']['sha256']
+            and review['archive_sha256'] == record['archive']['sha256']
+            and review['executed_carrier_sha256'] == record['executed_carrier']['sha256']
+            and review['reviewed_catalog_sha256'] == record['reviewed_catalog']['sha256'],
+            'sweep_proof_shape')
+    require(all(review[flag] is False for flag in current.FALSE_FLAGS), 'sweep_false_flags')
+    require(isinstance(review['reviewer'], str) and review['reviewer'].strip(),
+            'sweep_proof_shape')
+    limitations = review['limitations']
+    require(isinstance(limitations, list) and limitations
+            and all(isinstance(item, str) and item.strip() for item in limitations),
+            'sweep_proof_shape')
+
+
+def _check_owner_uniqueness(repo, record, drifted, admitted):
+    """A5: the effective owner of every guarded path (the record owner, or the
+    admitted catalog entry's owner for reviewed drift) exists and is an
+    ancestor of HEAD; any ambiguity fails closed (SCHEMA owner_map runtime
+    recheck / proof obligation 5)."""
+    rows = {row['path']: row for row in admitted['paths']} if admitted is not None else {}
+    for row in record['guarded_paths']:
+        path = row['path']
+        owner = rows[path]['owner'] if path in drifted else record['owner_map'][path]
+        present = subprocess.run(['git', '--no-replace-objects', '-C', str(repo), 'rev-parse',
+                                  '--verify', '--quiet', owner + '^{commit}'],
+                                 capture_output=True, check=False)
+        require(present.returncode == 0, 'duplicate_guarded_owner')
+        _ancestor(repo, owner, 'HEAD', 'duplicate_guarded_owner')
+
+
 def qualify(repo, event, ref, event_sha):
-    """The sweep-anchor qualification entry point (M2 A1-A2 slice; runtime checks land next)."""
+    """The sweep-anchor qualification entry point (M2 A1-A5 slice; the binding
+    type/flags distinction lands with A6-A7)."""
     repo = Path(repo).resolve()
     check_event(repo, event, ref, event_sha)
     record = load_record(repo)
@@ -241,6 +495,14 @@ def qualify(repo, event, ref, event_sha):
     _check_predecessor(repo, record)
     _check_guarded_manifest(repo, record)
     _check_owner_map(record)
+    _check_executed_carrier(repo, record)
+    archive_raw = _check_archive(repo, record)
+    entries = _load_catalog(repo, record)
+    drifted, admitted = _check_guarded_drift(repo, record, entries)
+    _check_protected(repo, record)
+    _check_closure(repo, record, archive_raw)
+    _check_source_review(repo, record)
+    _check_owner_uniqueness(repo, record, drifted, admitted)
     return dict(record=SWEEP_RECORD_COMMIT, record_sha256=SWEEP_RECORD_SHA256,
                 foundation=record['foundation'], foundation_tree=record['foundation_tree'],
                 event=dict(name=event, ref=ref, sha=event_sha))

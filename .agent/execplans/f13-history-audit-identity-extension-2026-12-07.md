@@ -328,6 +328,16 @@ local_ci_routing.py:27-33). Verified by running both pin consumers before push.
   frozen 34-code `REASONS` inventory) + `scripts/ci/f13_sweep_anchor_test.py` (23 tests, tempfile
   git fixtures, c88 digests from committed blobs). TDD: RED (ModuleNotFoundError) → GREEN.
   Predecessor modules untouched. Commit: the commit containing this entry.
+- 2026-12-07 — M2 scope A group 2 (A3–A5): executed-carrier self-binding (frozen path, foundation
+  blob + working-tree digest equality), F54 archive pin (record == `production.ARCHIVE_SHA` ==
+  HEAD blob), unit-closure manifest == archive transport-manifest selection, reviewed-catalog
+  load (frozen version/row keys, sorted/unique, cross-entry path ambiguity →
+  `sweep_catalog_owner`), guarded drift admission (exact set match, entry-commit ancestry,
+  rows verified against entry tree and HEAD), protected-artifact foundation→HEAD stability,
+  source-review content/flag checks, runtime owner uniqueness (existence + HEAD ancestry →
+  `duplicate_guarded_owner`). Fixture variants for drift/duplicate-entry/closure/review RED
+  cases; 21 new tests (44 total). TDD: RED (19 failures/errors) → GREEN. Predecessor regression
+  re-verified green (69 tests). Commit: the commit containing this entry.
 
 ## Decisions
 

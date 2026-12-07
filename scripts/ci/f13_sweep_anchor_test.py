@@ -59,8 +59,10 @@ class SweepFixture:
     CARRIER = 'scripts/ci/f13_sweep_anchor.py'  # dummy carrier bytes inside the fixture repo
     PREDECESSOR_PATH = 'docs/testing/f13-sweep-anchor-predecessor.json'
 
-    def __init__(self, repo, drift=False, duplicate_entry=False):
+    def __init__(self, repo, drift=False, duplicate_entry=False, closure_drift=False,
+                 catalog_variant=None, catalog_owner_broken=False, review_broken=False):
         self.repo = Path(repo)
+        self.closure_drift = closure_drift
         self.git('init', '-q', '-b', 'master')
         self.git('config', 'user.name', 'Sweep Test')
         self.git('config', 'user.email', 'sweep@example.invalid')
@@ -101,11 +103,22 @@ class SweepFixture:
                     blob=self.git('rev-parse', drift_commit + ':' + self.GUARDED[0]),
                     sha256=self._blob_sha256(drift_commit, self.GUARDED[0]),
                     owner=second)]))
-        catalog_raw = json.dumps({'version': CATALOG_VERSION, 'entries': entries},
-                                 sort_keys=True).encode()
+        catalog = {'version': CATALOG_VERSION, 'entries': entries}
+        if catalog_variant == 'version':
+            catalog['version'] = 'F13-SWEEP-ANCHOR-CATALOG-v0'
+        elif catalog_variant == 'row' and entries:
+            del entries[0]['paths'][0]['owner']
+        if catalog_owner_broken and entries:
+            entries[0]['paths'][0]['owner'] = '0' * 40
+        catalog_raw = json.dumps(catalog, sort_keys=True).encode()
         closure = self._closure_manifest()
+        if closure_drift and closure['members']:
+            closure['members'] = closure['members'][:-1]  # selection mismatch fixture
         closure_raw = json.dumps(closure, sort_keys=True).encode()
-        review_raw = json.dumps(self._review_manifest(closure, catalog_raw), sort_keys=True).encode()
+        review = self._review_manifest(closure, catalog_raw)
+        if review_broken:
+            review['reviewer'] = ''
+        review_raw = json.dumps(review, sort_keys=True).encode()
         record = dict(
             version=sweep.VERSION, status='SOURCE_CONSUMPTION_CONTRACT_CLEAR',
             foundation=self.foundation, foundation_tree=self.foundation_tree,
@@ -223,7 +236,9 @@ class SweepFixture:
         return commit
 
     def _catalog_entry(self, commit, path):
-        return dict(commit=commit, paths=[self._guarded_row(commit, path)])
+        row = self._guarded_row(commit, path)
+        row['owner'] = commit
+        return dict(commit=commit, paths=[row])
 
 
 def pin_fixture(test, fx):
@@ -250,6 +265,12 @@ class SweepTestCase(unittest.TestCase):
         args = dict(event='schedule', ref='refs/heads/master', event_sha=self.fx.head)
         args.update(kwargs)
         return sweep.qualify(self.repo, args['event'], args['ref'], args['event_sha'])
+
+    def _record(self):
+        raw = subprocess.check_output(
+            ['git', '-C', str(self.repo), 'cat-file', 'blob',
+             self.fx.git('rev-parse', self.fx.record_commit + ':' + sweep.RECORD_PATH)])
+        return json.loads(raw)
 
 
 class SweepGateTest(SweepTestCase):
@@ -454,18 +475,190 @@ class SweepRecordTest(SweepTestCase):
         with self.assertRaisesRegex(sweep.Rejected, 'duplicate_record_key'):
             sweep._check_predecessor(self.repo, record)
 
-    def _record(self):
-        raw = subprocess.check_output(
-            ['git', '-C', str(self.repo), 'cat-file', 'blob',
-             self.fx.git('rev-parse', self.fx.record_commit + ':' + sweep.RECORD_PATH)])
-        return json.loads(raw)
-
     def test_reason_inventory_is_frozen(self):
         self.assertEqual(sweep.REASONS, REASONS)
         source = Path(sweep.__file__).read_text(encoding='utf-8')
         used = set(re.findall(r"['\"]((?:sweep|duplicate)_[a-z_]+)['\"]", source))
         self.assertTrue(used)
         self.assertTrue(used <= REASONS, used - REASONS)
+
+
+class SweepCarrierTest(SweepTestCase):
+    """A3: executed-carrier self-binding (SCHEMA executed_carrier)."""
+
+    def test_carrier_pin_matches_foundation_blob(self):
+        record = self._record()
+        digest = self.fx._blob_sha256(self.fx.foundation, sweep.CARRIER_PATH)
+        self.assertEqual(record['executed_carrier']['sha256'], digest)
+        binding = self.qualify()
+        self.assertEqual(binding['record'], self.fx.record_commit)
+
+    def test_working_tree_carrier_drift_rejected(self):
+        self.fx._write(sweep.CARRIER_PATH, b'# tampered carrier bytes\n')  # uncommitted
+        with self.assertRaisesRegex(sweep.Rejected, 'sweep_executed_carrier'):
+            self.qualify()
+
+    def test_carrier_path_frozen(self):
+        record = self._record()
+        record['executed_carrier']['path'] = 'scripts/ci/other_verifier.py'
+        with self.assertRaisesRegex(sweep.Rejected, 'sweep_proof_shape'):
+            sweep._check_executed_carrier(self.repo, record)
+
+    def test_carrier_pin_must_match_foundation_blob(self):
+        record = self._record()
+        record['executed_carrier']['sha256'] = '0' * 64
+        with self.assertRaisesRegex(sweep.Rejected, 'sweep_executed_carrier'):
+            sweep._check_executed_carrier(self.repo, record)
+
+
+class SweepSurfaceTest(SweepTestCase):
+    """A4: runtime guarded/protected/archive surfaces (SCHEMA runtime obligations)."""
+
+    def _commit(self, path, data):
+        self.fx._write(path, data)
+        self.fx.git('add', '.')
+        self.fx.git('commit', '-qm', 'surface drift')
+        return self.fx._head()
+
+    def test_guarded_drift_without_admission_rejected(self):
+        head = self._commit(self.fx.GUARDED[0], 'package voice\n// unreviewed drift\n')
+        with self.assertRaisesRegex(sweep.Rejected, 'sweep_guarded_drift'):
+            self.qualify(event_sha=head)
+
+    def test_guarded_deletion_rejected(self):
+        self.fx.git('rm', '-q', self.fx.GUARDED[0])
+        self.fx.git('commit', '-qm', 'delete guarded')
+        head = self.fx._head()
+        with self.assertRaisesRegex(sweep.Rejected, 'sweep_guarded_drift'):
+            self.qualify(event_sha=head)
+
+    def test_nonguarded_drift_admitted(self):
+        head = self._commit('docs/notes/ordinary.txt', 'ordinary CI change\n')
+        binding = self.qualify(event_sha=head)  # D3: non-guarded drift stays admitted
+        self.assertEqual(binding['record'], self.fx.record_commit)
+
+    def test_protected_drift_rejected(self):
+        head = self._commit(self.fx.PROTECTED[0], b'{"fixture": "tampered"}\n')
+        with self.assertRaisesRegex(sweep.Rejected, 'sweep_protected_drift'):
+            self.qualify(event_sha=head)
+
+    def test_archive_drift_rejected(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr('transport-manifest.json', b'{}')
+            archive.writestr('objects/' + '0' * 64, b'tampered')
+        head = self._commit(production.ARCHIVE_PATH, buffer.getvalue())
+        with self.assertRaisesRegex(sweep.Rejected, 'sweep_archive'):
+            self.qualify(event_sha=head)
+
+    def test_admission_requires_entry_commit_ancestor(self):
+        self.fx.git('checkout', '-qb', 'unmerged', self.fx.foundation)
+        self.fx._write(self.fx.GUARDED[0], 'package voice\n// unmerged drift\n')
+        self.fx.git('add', '.')
+        self.fx.git('commit', '-qm', 'unmerged drift')
+        unmerged = self.fx._head()
+        self.fx.git('checkout', '-q', 'master')
+        self._commit(self.fx.GUARDED[0], 'package voice\n// committed drift\n')
+        record = self._record()
+        entry = dict(commit=unmerged, paths=[dict(
+            path=self.fx.GUARDED[0],
+            blob=self.fx.git('rev-parse', unmerged + ':' + self.fx.GUARDED[0]),
+            sha256=self.fx._blob_sha256(unmerged, self.fx.GUARDED[0]),
+            owner=unmerged)])
+        with self.assertRaisesRegex(sweep.Rejected, 'sweep_guarded_drift'):
+            sweep._check_guarded_drift(self.repo, record, [entry])
+
+    def test_admission_rows_verified_against_entry_tree(self):
+        self._commit(self.fx.GUARDED[0], 'package voice\n// committed drift\n')
+        record = self._record()
+        entry = dict(commit=self.fx.foundation, paths=[dict(
+            path=self.fx.GUARDED[0], blob='0' * 40, sha256='0' * 64,
+            owner=self.fx.foundation)])
+        with self.assertRaisesRegex(sweep.Rejected, 'sweep_guarded_drift'):
+            sweep._check_guarded_drift(self.repo, record, [entry])
+
+
+class SweepCatalogTest(unittest.TestCase):
+    """A4/A5: reviewed-catalog admission, closure selection, review proof (variant fixtures)."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+
+    def _fixture(self, name, **kwargs):
+        repo = Path(self.tmp.name) / name
+        repo.mkdir(parents=True, exist_ok=True)
+        fx = SweepFixture(repo, **kwargs)
+        pin_fixture(self, fx)
+        return fx
+
+    def _qualify(self, fx):
+        return sweep.qualify(fx.repo, 'schedule', 'refs/heads/master', fx.head)
+
+    def test_catalog_admits_reviewed_drift(self):
+        fx = self._fixture('admit', drift=True)
+        binding = self._qualify(fx)
+        self.assertEqual(binding['record'], fx.record_commit)
+        self.assertEqual(binding['foundation'], fx.foundation)
+
+    def test_duplicate_path_in_two_entries_rejected(self):
+        fx = self._fixture('dup', drift=True, duplicate_entry=True)
+        with self.assertRaisesRegex(sweep.Rejected, 'sweep_catalog_owner'):
+            self._qualify(fx)
+
+    def test_absent_entry_owner_rejected(self):
+        fx = self._fixture('owner', drift=True, catalog_owner_broken=True)
+        with self.assertRaisesRegex(sweep.Rejected, 'duplicate_guarded_owner'):
+            self._qualify(fx)
+
+    def test_catalog_version_frozen(self):
+        fx = self._fixture('catver', drift=True, catalog_variant='version')
+        with self.assertRaisesRegex(sweep.Rejected, 'sweep_catalog_shape'):
+            self._qualify(fx)
+
+    def test_catalog_row_keys_exact(self):
+        fx = self._fixture('catrow', drift=True, catalog_variant='row')
+        with self.assertRaisesRegex(sweep.Rejected, 'sweep_catalog_shape'):
+            self._qualify(fx)
+
+    def test_closure_selection_mismatch_rejected(self):
+        fx = self._fixture('closure', closure_drift=True)
+        with self.assertRaisesRegex(sweep.Rejected, 'sweep_unit_closure'):
+            self._qualify(fx)
+
+    def test_review_content_rejected(self):
+        fx = self._fixture('review', review_broken=True)
+        with self.assertRaisesRegex(sweep.Rejected, 'sweep_proof_shape'):
+            self._qualify(fx)
+
+
+class SweepOwnerTest(SweepTestCase):
+    """A5: runtime owner uniqueness (SCHEMA owner_map runtime recheck)."""
+
+    def test_absent_owner_commit_rejected(self):
+        record = self._record()
+        record['owner_map'] = {path: '0' * 40 for path in self.fx.GUARDED}
+        with self.assertRaisesRegex(sweep.Rejected, 'duplicate_guarded_owner'):
+            sweep._check_owner_uniqueness(self.repo, record, set(), None)
+
+    def test_nonancestor_owner_commit_rejected(self):
+        self.fx.git('checkout', '-qb', 'side', self.fx.foundation)
+        self.fx._write('docs/notes/side.txt', 'side branch\n')
+        self.fx.git('add', '.')
+        self.fx.git('commit', '-qm', 'side owner commit')
+        side = self.fx._head()
+        self.fx.git('checkout', '-q', 'master')
+        record = self._record()
+        record['owner_map'] = {path: side for path in self.fx.GUARDED}
+        with self.assertRaisesRegex(sweep.Rejected, 'duplicate_guarded_owner'):
+            sweep._check_owner_uniqueness(self.repo, record, set(), None)
+
+    def test_admitted_entry_owner_used_for_drifted_path(self):
+        record = self._record()
+        admitted = dict(commit=self.fx.record_commit, paths=[dict(
+            path=self.fx.GUARDED[0], blob='0' * 40, sha256='0' * 64,
+            owner=self.fx.record_commit)])
+        sweep._check_owner_uniqueness(self.repo, record, {self.fx.GUARDED[0]}, admitted)
 
 
 if __name__ == '__main__':
