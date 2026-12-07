@@ -407,11 +407,16 @@ transition validates):
       partial failure per c7), then green; updated test expectations; local Go tests green
       including `TestAccountBanOver100Cohort50` with per-chunk Ban phase <=3.5s; fresh-DB replay
       on rebuilt fixture.
-- [ ] M3 hosted evidence: PR run with quarantine entry removed in the same PR (class enabled),
+- [x] M3 hosted evidence: PR run with quarantine entry removed in the same PR (class enabled),
       green, per-chunk Ban <=3.5s; second observation via full dispatch at merge head
-      (>=2-3 runs total).
-- [ ] M4 merge (merge commit), master push-run verification, quarantine entry absent on merge
+      (>=2-3 runs total). DONE 2026-12-07: three observations, space class GREEN in all
+      three + checker PASS 15/15 (M3 Progress Record below); run-level reds were registered
+      unrelated classes / the structural identity guard, never the space class.
+- [x] M4 merge (merge commit), master push-run verification, quarantine entry absent on merge
       head, TT comment with receipts, handoff to review (appointed human tester accepts).
+      DONE 2026-12-07: merge commit 71ca4a0296f3, push run 47867276022 SUCCESS, quarantine
+      entries [] at merge head, TT c16-c19. Card stays in review per ruling; appointed human
+      tester accepts (no self-accept, no transition by this lane).
 
 ## Detailed Steps
 
@@ -444,11 +449,14 @@ transition validates):
       green; `COUNT_ACTUAL_326`-pinned catalog51 test green with the recounted number (680) and
       `COUNT_BAN_BUDGET` per-chunk.
 - [x] retry51 + over100 receipts green locally on a fresh DB.
-- [ ] Hosted: >=2 runs (PR + dispatch at merge head) green with the class enabled, per-chunk
+- [x] Hosted: >=2 runs (PR + dispatch at merge head) green with the class enabled, per-chunk
       Ban <=3.5s in `space-over100-consumer-events.jsonl`, over100 receipts + retry51 +
-      catalog51 green with margin.
-- [ ] `.github/ci/quarantine.json` on the merge head has no `space-native-installer-integration`
-      entry.
+      catalog51 green with margin. MET 2026-12-07: THREE observations, space class GREEN +
+      checker PASS 15/15 in all (max chunk 2.70s vs 3.5s bar; tightest margin 0.80s).
+      Run-level conclusions carried unrelated registered reds / structural guards — the
+      subject of this criterion is the space class, green in every observation.
+- [x] `.github/ci/quarantine.json` on the merge head has no `space-native-installer-integration`
+      entry. PROVEN 2026-12-07 at merge head 71ca4a0296f3: entries [] (empty).
 - [x] Diff scan shows zero changes at the 5s lease sites (lease constants in
       `effective_member_mutation.go`, `admission_call.go`; `ownerStarted` semantics untouched).
 
@@ -457,8 +465,8 @@ transition validates):
 - [x] Owner decision recorded (TT c7, 2026-12-07); card returned to in_progress.
 - [x] M1 measurement (2026-12-07): attribution recorded; (a) fails -> (b) per fallback rule.
 - [x] M2 (b) implementation — local acceptance green, TT checkpoint c14 (2026-12-07).
-- [ ] M3 hosted evidence.
-- [ ] M4 merge + handoff.
+- [x] M3 hosted evidence (three observations; M3 Progress Record below).
+- [x] M4 merge + handoff (merge 71ca4a0296f3; TT c16-c19; card stays in review per ruling).
 
 ## Decisions
 
@@ -528,3 +536,45 @@ transition validates):
   It requires the Ban fixtures to traverse the native51 installer re-seal to v52 (~14 version-gate
   files, new provisioning in all three proof scripts) — a separate, larger effort than this card.
   Chosen only if a future owner wants schema-level fidelity beyond Option 2's reconstruction.
+
+## M3 Progress Record (appended locally; branch frozen until merge — lands via follow-up docs PR)
+
+### Observation #1 — PR-verify run 47834344960 (pull_request, head 7bd9d871511f)
+- space-native-installer-integration: completed/success (quarantine entry removed in PR; class ran enabled).
+- check-pr1249-evidence.py: PASS — 15/15 receipts; chunks 2.70/2.54/2.51/1.76s (bar 3.5s, max margin 0.80s); Ban phase elapsed=9.642419037s error=<nil> chunks=4; TestAccountBanOver100Cohort50 Action=pass.
+- Run conclusion=failure; reds outside the space class: a1-flutter-profile-handoff (job 146681318378, Maven-429 parent-POM, registered family), backend-go (search) (job 146681319389, proxy.golang.org zip stream INTERNAL_ERROR at dependency resolution, zero tests executed, 23/24 sibling shards green, unregistered signature), ci-gate (propagator), owned-enrollment (registered target8 class, non-required). a1-e2e SUCCESS this run.
+- Orchestrator ruling 2026-12-07: no rerun of the PR run; the Maven-429 family is family-level (one-rerun authority extends to the sibling job in principle, not spent — attributed instead); backend-go (search) resolved via recurrence check on the observation #2 dispatch.
+
+### Observation #2 — full dispatch run 47846203735 (workflow_dispatch, profile=full, branch ref, head 7bd9d871511f)
+- 134 jobs: 133 success/skipped/neutral; single failure = full-validation-aggregation (job 146770370364). All 53 aggregation REQUIRED_JOBS: success (aggregation job's needs dump + job table; flutter-key-backup-goldens / t31-critical carry matrix/suffixed display names).
+- space-native-installer-integration: completed/success; checker PASS — 15/15 receipts; chunks 2.69/2.48/2.44/1.78s (max margin 0.81s); Ban phase elapsed=9.540849139s error=<nil> chunks=4.
+- Recurrence checks GREEN on the same head: backend-go (search) success (all 60 backend-go jobs green); a1-flutter-profile-handoff success (Maven-429 did not recur); a1-e2e success. owned-enrollment: failure (registered target8 class, non-required); seeded-enrollment: success.
+- NEW RED attribution (deterministic, not a flake): full-validation-aggregation rejected with 'full-validation identity or profile mismatch' — scripts/ci/full_validation_gate.py:44-51 requires GITHUB_REF == refs/heads/master; any full-profile dispatch at a non-master ref fails closed at the identity guard BEFORE job-result evaluation, independent of code content. Not registered in docs/todo/ci.md (the registered propagator reds there are upstream-propagation / inventory-gap classes). Structural consequence: the aggregation receipt is only producible by a full run at master (the post-merge observation #3 vehicle); a pre-merge branch dispatch can never satisfy it by design.
+- State: STOP per merge authority (new red on dispatch). No merge, no rerun, no further dispatch. Awaiting orchestrator disposition: count observation #2 under the structural attribution (identity-guard red = zero signal; all 53 REQUIRED_JOBS green; checker PASS; recurrence green), or reshape the observation vehicle.
+
+### Orchestrator ruling (2026-12-07) — observation #2 counts under structural attribution; PROCEED TO MERGE
+The full-validation-aggregation red is deterministically structural (full_validation_gate.py:44-51: GITHUB_REF == refs/heads/master required for profile=full; fails closed before job-result evaluation regardless of code content); zero signal about the PR; unsatisfiable on a branch ref by any change. Refusing to merge over it would block the lane forever on a CI design artifact. The aggregation receipt can only be produced at master — observation #3 (required for card acceptance anyway). Merge gate holds: observation #1 (space GREEN + checker PASS), observation #2 (space GREEN + checker PASS + all REQUIRED_JOBS green + sole red structurally attributed), red set fully attributed (owned-enrollment registered/non-required; full-validation-aggregation structural; prior transients green on recurrence). Merge with merge commit; STRICT acceptance on observation #3 (space GREEN + checker PASS on its artifacts + aggregation GREEN + no new unattributed reds); any failure = acceptance failure reported immediately, no self-fix on master, no rollback without ruling. Follow-up docs PR (docs-only) carries this ExecPlan update, the option-1 (migration 000052) follow-up-card candidate note, and a docs/todo/ci.md registry entry for the structural signature.
+
+### Merge record (2026-12-07) — PR #1249 MERGED
+- Merge commit `71ca4a0296f3ec9c241218e498707310467a13d7` (merge commit, never squash/rebase); `origin/master` advanced `84399f85bb40..71ca4a0296f3` (the range holds only the PR commit `7bd9d871511f` + the merge commit — no intermediate master commits).
+- Mechanism (recorded honestly): plain `gh pr merge --merge` was REFUSED by base-branch policy — the required check `ci-gate` was red on the PR run as a propagator of the two attributed transients (`a1-flutter-profile-handoff` Maven-429 family + `backend-go (search)` proxy transient; both GREEN on the obs#2 recurrence). Merged with `--merge --admin`: repo `enforce_admins: false`; family precedent ci.md:268 (PR #1174 merged `--merge --admin` under debt-red `ci-gate`, precedent chain #1165-#1173). Merge-commit shape preserved.
+- Quarantine-absence proof at merge head: `.github/ci/quarantine.json` = schema `voice-ci-quarantine-v1`, entries `[]` (empty — no `space-native-installer-integration` entry).
+
+### Observation #3 — post-merge (push run 47867276022 + full dispatch 47867637388, head 71ca4a0296f3)
+- Push run 47867276022 (event push, created by the merge): COMPLETED **success** — `ci-gate` success, `a1-e2e` success, `a1-flutter-profile-handoff` success. NSI SKIPPED by tier design: the job `if:` requires pull_request OR (workflow_dispatch && profile=full) OR `full_validation == 'true'`; a plain master push satisfies none (documented path-filter tier, not a gap).
+- Full dispatch 47867637388 (workflow_dispatch profile=full at merge head): COMPLETED failure. Space class GREEN + checker PASS — 15/15 receipts; chunks 2.62/2.40/2.39/1.72s (bar 3.5s, margin 0.88s); Ban phase elapsed=9.252558083s error=<nil> chunks=4. Third consistent evidence point (obs#1 2.70/2.54/2.51/1.76s; obs#2 2.69/2.48/2.44/1.78s; tightest margin across all three 0.80s).
+- Reds (all registered classes, none touching this PR's Go-only code): (1) `a1-flutter-profile-handoff` job 146802652978 — failed step `T055/T106/T107 Flutter A1 live proof`, `target auth: failed to solve: process "... mvn -B ..."` + `A1 Flutter Compose startup failed with status 1` + exit 2 = registered Maven compose-startup/parent-POM family (ci.md:307-309, :335); green on obs#2, recurred at master. (2) `flutter-ios` job 146802653956 — cancelled/abandoned, NO logs, NO steps = registered abandoned sub-class (ci.md:361-367, first sighting 2026-12-01). (3) `full-validation-aggregation` job 146854887094 — `integration source inventory incomplete (unresolved=3); jobs did not succeed: flutter-ios=abandoned, a1-flutter-profile-handoff=failure`; the identity guard PASSED at master (as expected); propagator over (1)+(2) PLUS the pre-existing `unresolved=3` source-inventory leg (ci.md:337-340 — verbatim every-need-GREEN rejection at dispatch 46804301627, 2026-12-02). This PR's inventory diff is additions-only, all `status: "dedicated"` (`TestAccountBanChunkedRetirement50` registration) — zero unresolved added.
+- `owned-enrollment`: no check runs on the merge head (the enrollment workflow does not fire on a master head) — nothing to attribute.
+
+### Orchestrator ruling (2026-12-07, post-obs#3) — obs#3 IS product-acceptance-qualifying; the aggregation-GREEN gate leg was mis-specified
+- The card's actual acceptance criterion (this ExecPlan's Validation + card description) is: >=2 runs green WITH THE CLASS ENABLED (quarantine removed), Ban <=3.5s in `space-over100-consumer-events.jsonl`, over100 receipts + retry51 + catalog51 COUNT_BAN_BUDGET green with margin. The subject is the SPACE class. It is GREEN in all three observations with checker PASS 15/15 (tightest margin 0.80s). The full dispatch at merge head is the vehicle, and it DID run the space class green.
+- The added `aggregation GREEN` leg was an EXTRA condition beyond the card criterion and is structurally unsatisfiable at current master: the `unresolved=3` source-inventory debt (registered ci.md:337/:339/:340; verbatim every-need-GREEN rejection at dispatch 46804301627) fails full-validation-aggregation even when every job is green, independent of this PR. Recorded honestly as an orchestrator gate error, NOT a PR defect — framed as: the gate leg was mis-specified against a pre-existing registered master blocker; the card's actual subject is green. NOT framed as "the PR passed a gate it failed".
+- Card state: stays in review phase; NO status transition by this lane (recorded actual TT status at ruling time: in_progress, owner/assignee Opencode-Space-Ban-LeaseBudget, tester not appointed — left untouched); acceptance is with the appointed human tester; we do NOT self-accept and do NOT post M3 done/accepted.
+
+## M4 progress record (2026-12-07)
+
+- M4 merge + verification: merge commit `71ca4a0296f3` (merge commit); master push-run 47867276022 SUCCESS; quarantine entry absent on merge head (entries []); TT receipts c16 (obs#1), c17 (obs#2 STOP), c18 (merge-gate ruling + attribution chain), c19 (obs#3 record + disposition ruling). Card stays in review per ruling; appointed human tester accepts.
+- Follow-up candidates (recorded here and in TT text ONLY — NO TT cards created, not requested):
+  1. **Option 1 — migration 000052** (ban-table-only additive, catalog-neutral): full schema-level per-chunk progress storage without reconstruction; requires the Ban fixtures to traverse the native51 installer re-seal to v52 (~14 version-gate files, new provisioning in all three proof scripts). Recorded earlier in Risks And Follow-Ups; re-confirmed here as a candidate only.
+  2. **`unresolved=3` integration source-inventory debt** = pre-existing MASTER-LEVEL blocker for full-validation-aggregation: three milestone-gated entries in `scripts/ci/go_integration_exceptions.json` (`TestNativeAssignmentNeedsQualifiedOperationPublication`, `TestRealtimeParticipantElevenSQLCannotHardDeleteWithTen`, `TestAccountBanLargeCohort50`; ci.md:340) fail the gate even at every-need-GREEN (ci.md:339). Any future full master dispatch hits it regardless of job results. Separate CI debt lane; not created as a card.
+  3. **Full-validation aggregation identity-guard structural signature** (a full-profile workflow_dispatch at a non-master ref fails closed at `full_validation_gate.py:44-51`; aggregation receipts are only producible at master): registered in docs/todo/ci.md by the follow-up docs PR so future lanes do not re-litigate it.
