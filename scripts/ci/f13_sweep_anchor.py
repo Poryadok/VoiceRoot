@@ -268,12 +268,30 @@ def _resolve_proof(repo, revision, proof, expected_path):
     return raw
 
 
+# The two module-level identity-pin assignments the M3 follow-up commit re-pins
+# (RECORD_PUBLICATION.md step 7). SCHEMA.md reason table admits the working-tree
+# carrier "modulo the identity-repin delta": these lines may carry the pinned
+# record identity; every other carrier byte is frozen at the foundation.
+IDENTITY_PIN_RE = re.compile(rb'^(?:SWEEP_RECORD_COMMIT|SWEEP_RECORD_SHA256) = ', re.M)
+
+
+def _split_identity_pins(raw):
+    """Split carrier bytes into ``(non-pin lines, pin lines)``, order preserved."""
+    lines = raw.split(b'\n')
+    pins = [line for line in lines if IDENTITY_PIN_RE.match(line)]
+    rest = [line for line in lines if not IDENTITY_PIN_RE.match(line)]
+    return rest, pins
+
+
 def _check_executed_carrier(repo, record):
     """A3: executed-verifier self-binding (SCHEMA executed_carrier).
 
     The pinned digest is the SHA256 of the committed carrier blob at the
-    foundation; the working-tree carrier bytes must hash to the same value. The
-    v1 record admits no identity-repin delta (SCHEMA D3-minimal carrier set)."""
+    foundation. The working-tree carrier must equal those bytes modulo the
+    identity-repin delta (SCHEMA.md reason table ``sweep_executed_carrier``):
+    only the two module-level identity-pin assignments (``None`` until the M3
+    follow-up commit lands them) may differ, and the pin-line structure must
+    match. Any other carrier change rejects fail-closed."""
     proof = record['executed_carrier']
     require(isinstance(proof, dict) and set(proof) == {'path', 'sha256'}, 'sweep_proof_shape')
     _path_shape(proof['path'])
@@ -284,7 +302,10 @@ def _check_executed_carrier(repo, record):
             and _sha256(git(repo, 'cat-file', 'blob', entry['oid'])) == proof['sha256'],
             'sweep_executed_carrier')
     carrier = repo / CARRIER_PATH
-    require(carrier.is_file() and _sha256(carrier.read_bytes()) == proof['sha256'],
+    require(carrier.is_file(), 'sweep_executed_carrier')
+    base_rest, base_pins = _split_identity_pins(git(repo, 'cat-file', 'blob', entry['oid']))
+    work_rest, work_pins = _split_identity_pins(carrier.read_bytes())
+    require(base_rest == work_rest and len(base_pins) == len(work_pins),
             'sweep_executed_carrier')
 
 

@@ -395,6 +395,22 @@ local_ci_routing.py:27-33). Verified by running both pin consumers before push.
   ("affected checks did not succeed"); Owned NATS enrollment proof fails repo-wide on all recent
   branches (target8 Go image identity mismatch) — pre-existing, separate workflow, not in ci-gate
   needs. Triage comment on PR: issuecomment-7505612207.
+- 2026-12-08 — PR #1251 MERGED (merge commit `443cdd569257`, parents `f73fffab9037` + `576e7fd2cb73`)
+  after ci-gate PASS on head `576e7fd` (run 47985905154; space-native PASS 5m7s; voice-history-audit
+  red expected; owned-enrollment pre-existing). First foundation candidate frozen, then superseded
+  by D9 below.
+- 2026-12-08 — M3 pre-ceremony blocker found and fixed (D9): `_check_executed_carrier` implemented
+  strict working-tree==foundation-blob equality, but the M3 pins land in a follow-up commit that
+  necessarily edits the carrier (the two constants), and the frozen docs admit exactly that delta
+  (SCHEMA.md reason table `sweep_executed_carrier` "modulo the identity-repin delta";
+  RECORD_PUBLICATION.md step 7 "carrier delta ... limited to the identity re-pin"; plan M3 step 3).
+  Under strict equality the sweep path would reject `sweep_executed_carrier` forever after the pins
+  land — M4 terminal PASS unreachable. Fix (TDD): RED `SweepCarrierRepinTest` (4 tests; the admitted
+  re-pin case failed on the strict implementation) then GREEN `_split_identity_pins` + delta rule
+  (non-pin lines byte-identical, pin-line structure preserved). SCHEMA.md executed_carrier field
+  spec clarified to match its own reason table (internal inconsistency; record shape + reason
+  inventory unchanged). Fix changes carrier code, so it must land BEFORE the record ceremony;
+  foundation re-frozen at the fix merge commit (D9).
 
 ## Decisions
 
@@ -415,6 +431,17 @@ local_ci_routing.py:27-33). Verified by running both pin consumers before push.
   change, mirroring the predecessor reviewed-catalog pattern (`docs/testing/f13-current-source-v1.json`
   + `reviewed_catalog*` functions); the re-anchor procedure is documented in
   `docs/testing/f13-sweep-anchor-v1/RECORD_PUBLICATION.md`. No scheduled auto re-anchor.
+- D9 (2026-12-08, executor decision from evidence — no owner question needed): the M2
+  `_check_executed_carrier` strict equality contradicted the frozen identity-repin delta admitted
+  by SCHEMA.md reason table (:231), RECORD_PUBLICATION.md step 7 and plan M3 step 3; under strict
+  equality the M3 pin-landing commit (which edits the carrier by necessity) would permanently
+  reject the sweep path. Resolved by aligning the module with the delta rule: the working-tree
+  carrier must equal the foundation blob modulo the two module-level identity-pin assignment lines
+  (pin-line structure preserved); any other carrier byte rejects `sweep_executed_carrier`. The fix
+  lands in its own PR BEFORE the record ceremony; the foundation is re-frozen at that fix's merge
+  commit (the M2 series is completed by the fix, so "merge commit of the M2 series" still holds —
+  `443cdd569257` is superseded as the ceremony foundation). SCHEMA.md field-spec paragraph
+  clarified to match its own reason table; record key set and reason inventory unchanged.
 
 ## Risks And Follow-Ups
 

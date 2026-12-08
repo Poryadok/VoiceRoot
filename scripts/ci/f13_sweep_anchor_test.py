@@ -60,9 +60,11 @@ class SweepFixture:
     PREDECESSOR_PATH = 'docs/testing/f13-sweep-anchor-predecessor.json'
 
     def __init__(self, repo, drift=False, duplicate_entry=False, closure_drift=False,
-                 catalog_variant=None, catalog_owner_broken=False, review_broken=False):
+                 catalog_variant=None, catalog_owner_broken=False, review_broken=False,
+                 carrier=None):
         self.repo = Path(repo)
         self.closure_drift = closure_drift
+        self.carrier_bytes = carrier if carrier is not None else b'# sweep-anchor carrier fixture bytes\n'
         self.git('init', '-q', '-b', 'master')
         self.git('config', 'user.name', 'Sweep Test')
         self.git('config', 'user.email', 'sweep@example.invalid')
@@ -79,7 +81,7 @@ class SweepFixture:
             self._write(path, 'package voice\n// %s\n' % path)
         for path in self.PROTECTED:
             self._write(path, b'{"fixture": "protected"}\n')
-        self._write(self.CARRIER, b'# sweep-anchor carrier fixture bytes\n')
+        self._write(self.CARRIER, self.carrier_bytes)
         self._write_archive()
         self.git('add', '.')
         self.git('commit', '-qm', 'fixture foundation')
@@ -254,11 +256,14 @@ def pin_fixture(test, fx):
 
 
 class SweepTestCase(unittest.TestCase):
+    # Override in a subclass to give the fixture foundation a specific carrier.
+    CARRIER = None
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.repo = Path(self.tmp.name)
-        self.fx = SweepFixture(self.repo)
+        self.fx = SweepFixture(self.repo, carrier=self.CARRIER)
         pin_fixture(self, self.fx)
 
     def qualify(self, **kwargs):
@@ -509,6 +514,58 @@ class SweepCarrierTest(SweepTestCase):
         record['executed_carrier']['sha256'] = '0' * 64
         with self.assertRaisesRegex(sweep.Rejected, 'sweep_executed_carrier'):
             sweep._check_executed_carrier(self.repo, record)
+
+
+class SweepCarrierRepinTest(SweepTestCase):
+    """A3 identity-repin delta (SCHEMA.md reason table "modulo the identity-repin
+    delta"; RECORD_PUBLICATION.md step 7: the M3 follow-up commit's carrier delta
+    is limited to the two identity pins). The foundation carrier carries the two
+    module-level identity-pin assignments (pre-M3 ``None``); the working tree may
+    re-pin exactly those lines to the pinned record identity, and nothing else may
+    change."""
+
+    CARRIER = (b'# sweep-anchor carrier fixture bytes\n'
+               b'SWEEP_RECORD_COMMIT = None  # pre-M3 pin\n'
+               b'SWEEP_RECORD_SHA256 = None\n'
+               b'# trailing non-pin line\n')
+
+    def _repinned(self):
+        return (b'# sweep-anchor carrier fixture bytes\n'
+                b"SWEEP_RECORD_COMMIT = '%s'\n" % self.fx.record_commit.encode('ascii') +
+                b"SWEEP_RECORD_SHA256 = '%s'\n" % self.fx.record_sha256.encode('ascii') +
+                b'# trailing non-pin line\n')
+
+    def test_identity_repin_delta_admitted(self):
+        # The M3 landing: working tree re-pins exactly the two identity pins to the
+        # pinned record; every other byte is identical to the foundation blob.
+        self.fx._write(sweep.CARRIER_PATH, self._repinned())  # uncommitted
+        binding = self.qualify()
+        self.assertEqual(binding['record'], self.fx.record_commit)
+
+    def test_nonpin_drift_beside_repin_rejected(self):
+        # A non-pin line changed alongside the re-pin is arbitrary carrier drift.
+        data = self._repinned().replace(b'# trailing non-pin line\n',
+                                        b'# tampered trailing line\n')
+        self.fx._write(sweep.CARRIER_PATH, data)
+        with self.assertRaisesRegex(sweep.Rejected, 'sweep_executed_carrier'):
+            self.qualify()
+
+    def test_pin_line_dropped_rejected(self):
+        # Dropping an identity-pin line changes the pin-line structure -> reject.
+        data = (b'# sweep-anchor carrier fixture bytes\n'
+                b"SWEEP_RECORD_COMMIT = '%s'\n" % self.fx.record_commit.encode('ascii') +
+                b'# trailing non-pin line\n')
+        self.fx._write(sweep.CARRIER_PATH, data)
+        with self.assertRaisesRegex(sweep.Rejected, 'sweep_executed_carrier'):
+            self.qualify()
+
+    def test_extra_nonpin_line_beside_repin_rejected(self):
+        # Inserting any extra non-pin line is arbitrary carrier drift.
+        data = self._repinned() + b'# injected line\n'
+        self.fx._write(sweep.CARRIER_PATH, data)
+        with self.assertRaisesRegex(sweep.Rejected, 'sweep_executed_carrier'):
+            self.qualify()
+
 
 
 class SweepSurfaceTest(SweepTestCase):
