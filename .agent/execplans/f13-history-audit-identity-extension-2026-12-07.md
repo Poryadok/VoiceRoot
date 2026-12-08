@@ -380,6 +380,21 @@ local_ci_routing.py:27-33). Verified by running both pin consumers before push.
   SAFETY_SURFACE) and `scripts/ci/fast-gate-routing_test.py` == `a76e918c…43b68` (SAFETY_SURFACE)
   — both pins match, no re-pin commit needed in M2 (C2). C3 doc updates remain deferred to M5.
   No code changes in scope C.
+- 2026-12-08 — Docs fix: RECORD_PUBLICATION.md line 76 reason code `sweep_record_only_additions`
+  corrected to the frozen `sweep_record_source_only` (matches SCHEMA.md:222 and module REASONS;
+  all 34 module codes verified present in SCHEMA.md). Commit a11596e.
+- 2026-12-08 — TT checkpoint c105 posted (M1+M2 complete). Branch pushed; PR #1251 opened against
+  master with the drafted body (expected non-gating audit red documented). CI triage on head
+  a11596e (run 47945854875): voice-history-audit red = expected/documented (pre-M3 inert, PR
+  events structurally rejected, class not in ci-gate needs); space-native-installer-integration
+  failed on TestProductionLegacy24LostEventNeverReplaysCommittedPrefix/after-initialization
+  (legacy24_runner_integration_test.go:203, unexpected EOF — timing race in a pre-existing Go
+  test last touched 2026-10-29, 08ff05cf42e0, already in master; this diff touches no Go code;
+  same branch passed the job 24 min earlier in run 47941813611 @ 74300b6, delta to a11596e is
+  one docs line) → classified flaky, failed jobs re-run; ci-gate failed only because of that job
+  ("affected checks did not succeed"); Owned NATS enrollment proof fails repo-wide on all recent
+  branches (target8 Go image identity mismatch) — pre-existing, separate workflow, not in ci-gate
+  needs. Triage comment on PR: issuecomment-7505612207.
 
 ## Decisions
 
