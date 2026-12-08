@@ -116,11 +116,16 @@ at freeze time (re-verified at publication from committed bytes).
 Executed-verifier self-binding (proof obligation 3, mirrors `f13_current_source._check_carrier`
 :334-347): `{"path": "scripts/ci/f13_sweep_anchor.py", "sha256": "<64-hex>"}` — the SHA256 of
 the committed blob bytes of the sweep verifier at `foundation`. Runtime rule (A3): the working
-tree bytes of `scripts/ci/f13_sweep_anchor.py` must hash to this value; arbitrary carrier drift
-rejects with `sweep_executed_carrier`. Only a versioned record chain (a later reviewed record
-version reached through the `predecessor` block) may admit an identity-repin delta; the v1
-record admits none. The carrier set is deliberately minimal — only the sweep verifier module —
-so ordinary CI changes elsewhere do not invalidate the sweep path (D3).
+tree bytes of `scripts/ci/f13_sweep_anchor.py` must equal the foundation blob modulo the
+identity-repin delta (reason table `sweep_executed_carrier`: "modulo the identity-repin delta")
+— exactly the two module-level identity-pin assignments (`SWEEP_RECORD_COMMIT`,
+`SWEEP_RECORD_SHA256`, `None` until the M3 follow-up commit lands them per
+`RECORD_PUBLICATION.md` step 7) may carry the pinned record identity, with the pin-line
+structure preserved; arbitrary carrier drift (any other byte) rejects with
+`sweep_executed_carrier`. Carrier changes beyond that delta require a versioned record chain
+(a later reviewed record version reached through the `predecessor` block). The carrier set is
+deliberately minimal — only the sweep verifier module — so ordinary CI changes elsewhere do not
+invalidate the sweep path (D3).
 
 ### owner_map
 
