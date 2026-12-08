@@ -235,6 +235,26 @@ class SourceTests(unittest.TestCase):
                 with self.assertRaises(nonnats_plan.PlanError):
                     source_plan.compile_plan(SOURCE, params, decoder, kube)
 
+    def test_replay_secrets_accept_documented_empty_password(self):
+        # Staging Redis has no auth (docs/DEPLOYMENT.md), so the principal
+        # replay guard connects without AUTH; an empty password is the correct
+        # provisioned state for all three replay contracts.
+        for name in ('voice-match-squad-replay', 'voice-p3-principal-replay', 'voice-match-squad-member-replay'):
+            with self.subTest(secret=name):
+                self.assertEqual(nonnats_plan.SECRET_CONTRACTS['principal-secrets'][name], {'password'})
+                kube, params = self.canonical_fixture()
+                kube.objects[('Secret', name)]['data']['password'] = ''
+                plan = source_plan.compile_plan(SOURCE, params, decoder, kube)
+                descriptor = next(o for check in plan['checks'] for o in check['objects']
+                                  if o['kind'] == 'Secret' and o['name'] == name)
+                self.assertEqual(descriptor['desired'].get('allow_empty'), ['password'])
+
+    def test_empty_password_is_rejected_for_non_replay_secret(self):
+        kube, params = self.canonical_fixture()
+        kube.objects[('Secret', 'voice-minio-credentials')]['data']['MINIO_ROOT_PASSWORD'] = ''
+        with self.assertRaisesRegex(nonnats_plan.PlanError, 'required_secret_key_invalid'):
+            source_plan.compile_plan(SOURCE, params, decoder, kube)
+
     def test_notification_principal_signing_and_tls_keys_are_required(self):
         expected = {
             'voice-notification-principal-signing': {'current.pem', 'next.pem', 'active-kid'},

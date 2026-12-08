@@ -25,6 +25,12 @@ PRINCIPAL_CONFIG = 'voice-p3-principal-publisher-config'
 # Exact reviewed HTTPS GET-only /realtime.json configuration, not a general
 # nginx workload that could expose its mounted TLS private key.
 PRINCIPAL_CONFIG_SHA256 = '6afc7058fb4fbef8ca8458bd642db1f83c4e79ef9bd9de63ff0d57408468fd08'
+# Staging Redis runs without auth (docs/DEPLOYMENT.md), so the principal replay
+# guard connects without AUTH and these password Secrets legitimately carry an
+# empty password. Only these three replay contracts permit an empty password;
+# every other required secret key must remain non-empty.
+REPLAY_EMPTY_PASSWORD_SECRETS = frozenset({
+    'voice-match-squad-replay', 'voice-p3-principal-replay', 'voice-match-squad-member-replay'})
 
 
 def principal_publisher_shape(row):
@@ -155,6 +161,8 @@ class _Source:
         desired = {'required_keys': sorted(keys)}
         if name == 'voice-media-jvm-trust' and 'truststore.p12' in keys:
             desired['binary_keys'] = ['truststore.p12']
+        if name in REPLAY_EMPTY_PASSWORD_SECRETS and 'password' in keys:
+            desired['allow_empty'] = ['password']
         if predicates:
             desired['predicates'] = predicates
         if secret_type:
@@ -166,6 +174,8 @@ class _Source:
                 existing['desired']['required_keys'] = sorted(set(existing['desired']['required_keys']) | set(keys))
                 if 'binary_keys' in desired:
                     existing['desired']['binary_keys'] = desired['binary_keys']
+                if 'allow_empty' in desired:
+                    existing['desired']['allow_empty'] = desired['allow_empty']
                 existing['desired'].setdefault('predicates', {}).update(predicates or {})
                 return live
         self.rows[row]['objects'].append({'kind': 'Secret', 'name': name, 'namespace': NS, 'desired': desired})
