@@ -411,6 +411,31 @@ local_ci_routing.py:27-33). Verified by running both pin consumers before push.
   spec clarified to match its own reason table (internal inconsistency; record shape + reason
   inventory unchanged). Fix changes carrier code, so it must land BEFORE the record ceremony;
   foundation re-frozen at the fix merge commit (D9).
+- 2026-12-09 — M3 ceremony executed (RECORD_PUBLICATION.md steps 1–7; step 8 owner sign-off pending):
+  foundation frozen at `54fa93f4bab5` (PR #1252 merge, D9). Manifests generated read-only against
+  the foundation tree only — every digest from `git cat-file` committed bytes, never transcribed:
+  1306 guarded paths via the frozen `f13_path_is_guarded` (contract shell :3395-3407 extracted
+  verbatim, executed via Git bash); 229 protected artifacts (SCHEMA bullet set: F54 archive + the
+  five prefixes + `f13-current-source-v1.json` + its directory; genesis ⇒ no predecessor-chain
+  artifacts); 192-member unit closure (archive blob == production pin `ba6a775f…`, transport
+  manifest == `01907e66…`, every member's byte count + object digest verified); 1306-entry owner
+  map (last-modified commit per guarded path at foundation); genesis reviewed catalog empty.
+  Independent review (c79/R6 precondition 2): distinct-session read-only auditor, verdict PASS,
+  findings []; reviewer string recorded in `source-review.json`
+  (`ci_review_f13_sweep_anchor_2026-12-09; independent read-only auditor; distinct session from
+  the M2 implementer`), sha256 `633261598acb3871cdfc34f5613cbef95db599bf2a1ae8ae6a42f3d89d0ff407`.
+  Record commit `2c2faeb306c9` — direct child of foundation, source-only (record JSON 459,672
+  bytes + 3 evidence files under `docs/testing/f13-sweep-anchor-v1/`). Pins landed from committed
+  bytes (step 6): `SWEEP_RECORD_COMMIT = 2c2faeb306c96a55d579cc7c928b3047e7404867`,
+  `SWEEP_RECORD_SHA256 = a6cab67a5d2c65e081a0b5e5278153d6d2a0ee677b1aa4a679a98681629479ca`;
+  pin commit `ce8cd9003614` carries exactly the two identity-pin lines (D9). Dry runs: (1)
+  in-memory patched pins at the record commit → full `qualify` PASS; (2) real pins in the
+  working-tree carrier → full `qualify` PASS via `workflow_dispatch` on the real repo — first
+  positive end-to-end sweep qualification, exercising the D9 identity-repin delta path
+  (working-tree carrier vs foundation blob, pin-line structure preserved). Local regression:
+  60 sweep tests OK (157.9s post-pin) + 69 predecessor tests OK (603s, skipped=13 platform) = 129.
+  Pre-M5 inertness preserved: the de-scope `if` still gates the audit job; schedule/dispatch on
+  master will qualify once M5 removes the gate. Commit: the commit containing this entry.
 
 ## Decisions
 
