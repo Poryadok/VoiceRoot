@@ -6693,9 +6693,7 @@ if [[ "${f13_sweep_rc}" == 0 ]]; then
     printf '%s\n' 'F13 oracle bug: qualified sweep prepare left native authority inactive' >&2
     exit 2
   }
-  [[ "${native_p3_source}" == "$(python3
-    -c 'import json,sys; print(json.load(open(sys.argv[1]))["foundation"])' \
-    "${TMP_DIR}/f13-native-p3-binding.json")" ]] || {
+  [[ "${native_p3_source}" == "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["foundation"])' "${TMP_DIR}/f13-native-p3-binding.json")" ]] || {
     printf '%s\n' 'F13 oracle bug: sweep prepare source is not the binding foundation' >&2
     exit 2
   }
