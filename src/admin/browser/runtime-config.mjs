@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
-import { startChrome } from './runtime-config-startup.mjs';
+import { startChromeWithRetry } from './runtime-config-startup.mjs';
 
 const root = resolve(process.argv[2]);
 const app = process.argv[3];
@@ -58,18 +58,18 @@ const webs = await Promise.all(['dev', 'stage'].map(async (env, number) => {
   return origin;
 }));
 
-const profile = await mkdtemp(join(tmpdir(), `voice-${app}-config-`));
-const chrome = startChrome(process.env.CHROME_BIN || (process.platform === 'win32'
-  ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : 'google-chrome'), [
-  '--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--no-first-run',
-  '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank',
-], profile);
+let chrome;
+let profile;
 let socket;
-let startupFailed = true;
 try {
-  const port = await chrome.port();
-  assert.ok(port, 'Chrome did not publish a DevTools port');
-  startupFailed = false;
+  const startup = await startChromeWithRetry(process.env.CHROME_BIN || (process.platform === 'win32'
+    ? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe' : 'google-chrome'),
+  launched => ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--no-first-run',
+    '--remote-debugging-port=0', `--user-data-dir=${launched}`, 'about:blank'],
+  () => mkdtemp(join(tmpdir(), `voice-${app}-config-`)));
+  assert.ok(startup, 'Chrome did not publish a DevTools port');
+  ({ chrome, profile } = startup);
+  const port = startup.port;
   const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   const page = pages.find(row => row.type === 'page');
   assert.ok(page);
@@ -159,11 +159,9 @@ try {
 } finally {
   socket?.close();
   try {
-    let removeProfile;
-    try { removeProfile = await chrome.close(); }
-    finally { if (startupFailed) console.error(JSON.stringify({ chrome_startup: chrome.diagnostic() })); }
-    if (removeProfile) await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-    else console.error('Chrome profile retained: descendant observation unavailable');
+    const removeProfile = chrome ? await chrome.close() : false;
+    if (profile && removeProfile) await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    else if (chrome) console.error('Chrome profile retained: descendant observation unavailable');
   } finally {
     await Promise.all(servers.map(server => new Promise(done => server.close(done))));
   }

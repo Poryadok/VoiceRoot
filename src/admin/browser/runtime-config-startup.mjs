@@ -1,6 +1,6 @@
 // Startup diagnostics and owned-process cleanup for the runtime config browser.
 import { spawn } from 'node:child_process';
-import { open, readFile, readdir, stat } from 'node:fs/promises';
+import { open, readFile, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -147,4 +147,29 @@ export function startChrome(binary, args, profile, observe = observeProfileProce
       return closePromise;
     },
   };
+}
+
+export const CHROME_STARTUP_ATTEMPTS = 3;
+
+// A transient runner stall can leave Chrome alive but silent past the single
+// startup deadline. Retry with a fresh isolated profile and keep the bounded,
+// redacted diagnostic for every attempt; a browser that never publishes a
+// DevTools port still fails the caller after the bounded attempts.
+export async function startChromeWithRetry(binary, argsForProfile, makeProfile, dependencies = {}) {
+  const start = dependencies.start ?? startChrome;
+  const log = dependencies.log ?? (line => console.error(line));
+  const attempts = dependencies.attempts ?? CHROME_STARTUP_ATTEMPTS;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const profile = await makeProfile();
+    const chrome = start(binary, argsForProfile(profile), profile);
+    const port = await chrome.port();
+    if (port) return { chrome, profile, port, attempts: attempt };
+    log(JSON.stringify({ chrome_startup_attempt: attempt, ...chrome.diagnostic() }));
+    try {
+      if (await chrome.close()) await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    } catch {
+      // Shutdown unconfirmed: the isolated profile keeps strays apart; retry.
+    }
+  }
+  return undefined;
 }
