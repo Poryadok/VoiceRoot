@@ -222,6 +222,58 @@ class SourceTests(unittest.TestCase):
                 {source_plan.PRINCIPAL_PUBLISHER+'/jwks':'docker.io/library/nginx@sha256:'+'e'*64},
                 {},{source_plan.PRINCIPAL_PUBLISHER},['deploy/staging/services.yaml'])
 
+    def test_principal_publisher_shape_tolerates_only_api_default_mode_420(self):
+        # Server dry-run on k3s normalizes ConfigMap volumes with the API
+        # default defaultMode 420 (0644); the same tolerance is already applied
+        # for Game Integration in gis_prerequisite. The reviewed publisher shape
+        # must accept that added value on the two ConfigMap volumes while every
+        # other key, the explicit tls 288, and the volume count stay strict.
+        def publisher_row():
+            return {'apiVersion': 'apps/v1', 'kind': 'Deployment',
+                'metadata': {'name': source_plan.PRINCIPAL_PUBLISHER, 'namespace': source_plan.NS},
+                'spec': {'selector': {'matchLabels': {'app': source_plan.PRINCIPAL_PUBLISHER}},
+                    'template': {'metadata': {'labels': {'app': source_plan.PRINCIPAL_PUBLISHER}},
+                        'spec': {
+                            'containers': [{'name': 'jwks', 'volumeMounts': [
+                                {'name': 'public', 'mountPath': '/srv/jwks', 'readOnly': True},
+                                {'name': 'tls', 'mountPath': '/etc/voice/tls', 'readOnly': True},
+                                {'name': 'config', 'mountPath': '/etc/nginx/conf.d', 'readOnly': True}]}],
+                            'volumes': [
+                                {'name': 'public', 'configMap': {'name': source_plan.PRINCIPAL_PUBLIC,
+                                    'items': [{'key': 'realtime.json', 'path': 'realtime.json'}]}},
+                                {'name': 'tls', 'secret': {'secretName': 'voice-p3-principal-jwks-tls',
+                                    'defaultMode': 288, 'items': [{'key': 'tls.crt', 'path': 'tls.crt'},
+                                                                  {'key': 'tls.key', 'path': 'tls.key'}]}},
+                                {'name': 'config', 'configMap': {'name': source_plan.PRINCIPAL_CONFIG}}]}}}}
+        # The raw reviewed source shape (no defaultMode in the ConfigMap sources) passes.
+        source_plan.principal_publisher_shape(publisher_row())
+        # Server dry-run adds defaultMode 420 inside both ConfigMap sources;
+        # tolerated, and the row is left unmutated for the compiler's reuse.
+        normalized = publisher_row()
+        for index in (0, 2):
+            normalized['spec']['template']['spec']['volumes'][index]['configMap']['defaultMode'] = 420
+        source_plan.principal_publisher_shape(normalized)
+        for index in (0, 2):
+            self.assertEqual(normalized['spec']['template']['spec']['volumes'][index]['configMap']['defaultMode'], 420)
+        for fault in ('zero-mode', 'top-level-mode', 'wrong-mode', 'string-mode', 'tls-relaxed', 'extra-volume'):
+            with self.subTest(fault=fault):
+                row = publisher_row()
+                volumes = row['spec']['template']['spec']['volumes']
+                if fault == 'zero-mode':
+                    volumes[0]['configMap']['defaultMode'] = 0
+                elif fault == 'top-level-mode':
+                    volumes[0]['defaultMode'] = 420
+                elif fault == 'wrong-mode':
+                    volumes[0]['configMap']['defaultMode'] = 384
+                elif fault == 'string-mode':
+                    volumes[2]['configMap']['defaultMode'] = '420'
+                elif fault == 'tls-relaxed':
+                    volumes[1]['secret']['defaultMode'] = 420
+                else:
+                    volumes.append({'name': 'extra', 'emptyDir': {}})
+                with self.assertRaisesRegex(source_plan.PlanError, 'canonical_principal_publisher_shape'):
+                    source_plan.principal_publisher_shape(row)
+
     def test_p3_principal_replay_secret_is_required(self):
         name = 'voice-p3-principal-replay'
         self.assertEqual(nonnats_plan.SECRET_CONTRACTS['principal-secrets'][name], {'password'})

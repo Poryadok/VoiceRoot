@@ -52,11 +52,31 @@ def principal_publisher_shape(row):
                 or row['spec']['template']['metadata']['labels'] != {'app': PRINCIPAL_PUBLISHER}):
             raise ValueError()
         volumes = spec['volumes']
-        if (len(volumes) != 3 or volumes[0] != {'name': 'public', 'configMap': {
-                'name': PRINCIPAL_PUBLIC, 'items': [{'key': 'realtime.json', 'path': 'realtime.json'}]}}
+        # Server dry-run defaults a ConfigMap volume to mode 420 (0644) inside
+        # its configMap source; the reviewed source omits that key. Tolerate
+        # only an absent or exactly-420 mode, strip it for comparison, reject
+        # any other mode, and never mutate the row. The tls volume keeps its
+        # explicit 288 (0440) and is compared strictly. This mirrors the
+        # established ConfigMap defaultMode normalization in gis_prerequisite.
+        def without_api_default_mode(volume):
+            if not isinstance(volume, dict):
+                return volume
+            source = volume.get('configMap')
+            if not isinstance(source, dict):
+                return volume
+            mode = source.get('defaultMode')
+            if mode is not None and mode != 420:
+                raise ValueError()
+            if mode is None:
+                return volume
+            return {**volume, 'configMap': {key: value for key, value in source.items()
+                                            if key != 'defaultMode'}}
+        if (len(volumes) != 3
+                or without_api_default_mode(volumes[0]) != {'name': 'public', 'configMap': {
+                    'name': PRINCIPAL_PUBLIC, 'items': [{'key': 'realtime.json', 'path': 'realtime.json'}]}}
                 or volumes[1] != {'name': 'tls', 'secret': {'secretName': 'voice-p3-principal-jwks-tls',
                     'defaultMode': 288, 'items': [{'key': 'tls.crt', 'path': 'tls.crt'}, {'key': 'tls.key', 'path': 'tls.key'}]}}
-                or volumes[2] != {'name': 'config', 'configMap': {'name': PRINCIPAL_CONFIG}}):
+                or without_api_default_mode(volumes[2]) != {'name': 'config', 'configMap': {'name': PRINCIPAL_CONFIG}}):
             raise ValueError()
     except (KeyError, TypeError, ValueError):
         _fail('canonical_principal_publisher_shape')
