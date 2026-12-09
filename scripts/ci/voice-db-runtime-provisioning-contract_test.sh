@@ -4054,10 +4054,11 @@ native_p3_path_bound() {
   grep -Fxq -- "${path}" "${native_p3_paths}"
 }
 
-# Sweep-anchor qualification (M2 Scope B). The module emits the binding JSON
-# only; the paths file stays empty so any path binding fails closed until the
-# M3/M4 sweep record lands. The event/ref gate mirrors native_p3_prepare's
-# GITHUB_EVENT_NAME with VOICE_CI_EVENT_NAME fallback.
+# Sweep-anchor qualification (M2 Scope B, post-M3). The module emits the
+# binding JSON only; the paths file it pre-creates stays empty because the
+# sweep anchor binds the guarded-manifest foundation, not per-path changes.
+# The event/ref gate mirrors native_p3_prepare's GITHUB_EVENT_NAME with
+# VOICE_CI_EVENT_NAME fallback.
 f13_sweep_anchor_qualify() {
   local binding_out="$1" paths_out="$2"
   local event="${GITHUB_EVENT_NAME:-${VOICE_CI_EVENT_NAME:-}}"
@@ -4079,10 +4080,11 @@ native_p3_prepare() {
   target="$(git -C "${ROOT}" rev-parse HEAD)" || return 1
   source="${target}"
   if [[ ("${event}" == schedule || "${event}" == workflow_dispatch) && "${GITHUB_REF:-}" == refs/heads/master ]]; then
-    # Sweep-anchor branch (M2 Scope B): schedule/dispatch on master binds the
-    # pinned sweep record foundation instead of the push/PR three-parent shape.
-    # Pre-M3 the module rejects with sweep_record_not_pinned, so this stays
-    # inert and the run falls back to the inactive authority path.
+    # Sweep-anchor branch (M2 Scope B, post-M3): schedule/dispatch on master
+    # binds the pinned sweep record foundation instead of the push/PR
+    # three-parent shape. A fail-closed rejection returns 1 and the caller
+    # stays inactive; the dead pre-M3 sweep_record_not_pinned reason can no
+    # longer occur because the record is pinned (SCHEMA reason table).
     native_p3_paths="${TMP_DIR}/f13-native-p3-paths"
     native_p3_binding="${TMP_DIR}/f13-native-p3-binding.json"
     f13_sweep_anchor_qualify "${native_p3_binding}" "${native_p3_paths}" || return 1
@@ -6586,11 +6588,11 @@ f13_develop_aggregate_enabled push refs/heads/develop || {
   exit 2
 }
 
-# BEGIN F13 sweep-anchor oracle (M2 Scope B)
-# Pre-M3 the sweep record is unpinned by design, so every real sweep-anchor
-# qualification fails closed. These fixtures pin the inert shell gate and the
-# collector's unqualified-input categories; the positive end-to-end path lands
-# with the M3/M4 record and the observer state machine.
+# BEGIN F13 sweep-anchor oracle (M2 Scope B, post-M3 expectations)
+# The sweep record is pinned since the M3 ceremony, so B1/B2 accept either
+# the full identity binding or a live fail-closed rejection; the dead pre-M3
+# sweep_record_not_pinned reason must never reappear. B3/B4 pin the routing
+# literals and the collector's unqualified-input categories.
 f13_sweep_saved_event_was_set=false
 f13_sweep_saved_event_value="${GITHUB_EVENT_NAME:-}"
 if [[ "${GITHUB_EVENT_NAME+x}" == x ]]; then
@@ -6628,46 +6630,98 @@ f13_sweep_binding_existed=false
 [[ ! -e "${TMP_DIR}/f13-native-p3-binding.json" ]] || f13_sweep_binding_existed=true
 f13_sweep_head="$(git -C "${ROOT}" rev-parse HEAD)"
 
-# B1: schedule on master reaches the real module and fails closed pre-M3 with
-# the frozen sweep_record_not_pinned reason; no binding is written.
+# B1: schedule on master reaches the real module. Post-M3 the record is
+# pinned: qualification either succeeds with the full identity binding or
+# fails closed with a live reason; no binding is written on rejection and the
+# dead pre-M3 sweep_record_not_pinned reason must never reappear.
 GITHUB_EVENT_NAME=schedule
 GITHUB_REF=refs/heads/master
 GITHUB_SHA="${f13_sweep_head}"
 f13_sweep_rc=0
 f13_sweep_anchor_qualify "${TMP_DIR}/f13-sweep-oracle-binding.json" "${TMP_DIR}/f13-sweep-oracle-paths" \
   2>"${TMP_DIR}/f13-sweep-oracle-stderr" || f13_sweep_rc=$?
-[[ "${f13_sweep_rc}" == 1 ]] || {
-  printf '%s\n' 'F13 oracle bug: sweep qualification did not fail closed pre-M3' >&2
+if [[ "${f13_sweep_rc}" == 0 ]]; then
+  f13_sweep_shape_rc=0
+  PYTHONPATH="${ROOT}/scripts/ci" python3 - "${TMP_DIR}/f13-sweep-oracle-binding.json" \
+    "${f13_sweep_head}" <<'PY' || f13_sweep_shape_rc=$?
+import json, sys
+import f13_sweep_anchor as sweep
+binding = json.load(open(sys.argv[1], encoding='utf-8'))
+assert binding['type'] == sweep.VERSION, 'binding type'
+assert binding['record'] == sweep.SWEEP_RECORD_COMMIT, 'binding record pin'
+assert binding['record_sha256'] == sweep.SWEEP_RECORD_SHA256, 'binding record sha256 pin'
+assert isinstance(binding['foundation'], str) and binding['foundation'], 'foundation'
+assert isinstance(binding['foundation_tree'], str) and binding['foundation_tree'], 'foundation_tree'
+assert binding['event'] == {'name': 'schedule', 'ref': 'refs/heads/master',
+                            'sha': sys.argv[2]}, 'event echo'
+assert set(binding['false_flags']) == set(sweep.FALSE_FLAGS), 'false_flags keys'
+assert all(value is False for value in binding['false_flags'].values()), 'false_flags values'
+PY
+  [[ "${f13_sweep_shape_rc}" == 0 ]] || {
+    printf '%s\n' 'F13 oracle bug: sweep binding lost its identity shape' >&2
+    exit 2
+  }
+elif [[ "${f13_sweep_rc}" == 1 ]]; then
+  [[ "$(<"${TMP_DIR}/f13-sweep-oracle-stderr")" == *'F13 sweep-anchor rejected: '* ]] || {
+    printf '%s\n' 'F13 oracle bug: sweep qualification lost its rejection contract' >&2
+    exit 2
+  }
+  [[ "$(<"${TMP_DIR}/f13-sweep-oracle-stderr")" != *'sweep_record_not_pinned'* ]] || {
+    printf '%s\n' 'F13 oracle bug: sweep qualification regressed to the dead pre-M3 reason' >&2
+    exit 2
+  }
+  [[ ! -e "${TMP_DIR}/f13-sweep-oracle-binding.json" ]] || {
+    printf '%s\n' 'F13 oracle bug: rejected sweep qualification wrote a binding' >&2
+    exit 2
+  }
+else
+  printf '%s\n' 'F13 oracle bug: sweep qualification exited outside {0,1}' >&2
   exit 2
-}
-[[ "$(<"${TMP_DIR}/f13-sweep-oracle-stderr")" == *'F13 sweep-anchor rejected: sweep_record_not_pinned'* ]] || {
-  printf '%s\n' 'F13 oracle bug: sweep qualification lost its frozen rejection reason' >&2
-  exit 2
-}
-[[ ! -e "${TMP_DIR}/f13-sweep-oracle-binding.json" ]] || {
-  printf '%s\n' 'F13 oracle bug: rejected sweep qualification wrote a binding' >&2
-  exit 2
-}
+fi
 
-# B2: prepare on schedule+master stays inactive pre-M3 with the same frozen
-# reason; an explicit non-sweep event never reaches sweep-anchor code.
+# B2: prepare on schedule+master binds the pinned foundation post-M3: on
+# success the authority activates with source==foundation; on a live
+# fail-closed rejection it stays inactive with the same dead-reason guard as
+# B1. An explicit non-sweep event never reaches sweep-anchor code.
 GITHUB_EVENT_NAME=schedule
 GITHUB_REF=refs/heads/master
 GITHUB_SHA="${f13_sweep_head}"
 f13_sweep_rc=0
 native_p3_prepare 2>"${TMP_DIR}/f13-sweep-oracle-prepare-stderr" || f13_sweep_rc=$?
-[[ "${f13_sweep_rc}" != 0 ]] || {
-  printf '%s\n' 'F13 oracle bug: sweep prepare activated pre-M3 authority' >&2
-  exit 2
-}
-[[ "${native_p3_active}" == false ]] || {
-  printf '%s\n' 'F13 oracle bug: rejected sweep prepare left native authority active' >&2
-  exit 2
-}
-[[ "$(<"${TMP_DIR}/f13-sweep-oracle-prepare-stderr")" == *'F13 sweep-anchor rejected: sweep_record_not_pinned'* ]] || {
-  printf '%s\n' 'F13 oracle bug: sweep prepare lost its frozen rejection reason' >&2
-  exit 2
-}
+if [[ "${f13_sweep_rc}" == 0 ]]; then
+  [[ "${native_p3_active}" == true ]] || {
+    printf '%s\n' 'F13 oracle bug: qualified sweep prepare left native authority inactive' >&2
+    exit 2
+  }
+  [[ "${native_p3_source}" == "$(python3
+    -c 'import json,sys; print(json.load(open(sys.argv[1]))["foundation"])' \
+    "${TMP_DIR}/f13-native-p3-binding.json")" ]] || {
+    printf '%s\n' 'F13 oracle bug: sweep prepare source is not the binding foundation' >&2
+    exit 2
+  }
+  [[ "${native_p3_target}" == "${f13_sweep_head}" &&
+    "${native_p3_snapshot}" == "${native_p3_source}" ]] || {
+    printf '%s\n' 'F13 oracle bug: sweep prepare target/snapshot shape drifted' >&2
+    exit 2
+  }
+else
+  [[ "${f13_sweep_rc}" == 1 ]] || {
+    printf '%s\n' 'F13 oracle bug: sweep prepare exited outside {0,1}' >&2
+    exit 2
+  }
+  [[ "${native_p3_active}" == false ]] || {
+    printf '%s\n' 'F13 oracle bug: rejected sweep prepare left native authority active' >&2
+    exit 2
+  }
+  [[ "$(<"${TMP_DIR}/f13-sweep-oracle-prepare-stderr")" == *'F13 sweep-anchor rejected: '* ]] || {
+    printf '%s\n' 'F13 oracle bug: sweep prepare lost its rejection contract' >&2
+    exit 2
+  }
+  [[ "$(<"${TMP_DIR}/f13-sweep-oracle-prepare-stderr")" != *'sweep_record_not_pinned'* ]] || {
+    printf '%s\n' 'F13 oracle bug: sweep prepare regressed to the dead pre-M3 reason' >&2
+    exit 2
+  }
+fi
 GITHUB_EVENT_NAME=push
 GITHUB_REF=refs/heads/develop
 GITHUB_SHA="${f13_sweep_head}"
@@ -6709,8 +6763,8 @@ native_p3_snapshot="${f13_sweep_saved_snapshot}"
 
 # B3: the dispatch arm is an exact literal pattern wired to the sweep
 # collector, and the dispatch default arm still refuses. Functional
-# non-master-ref rejection needs the F54 observer state machine and lands
-# with M4.
+# event/ref dispatch cases (including the non-master-ref rejection) are
+# covered by the routing tests restored with the M5 activation.
 f13_sweep_arm='    schedule:refs/heads/master|workflow_dispatch:refs/heads/master)'
 f13_sweep_arm_line="$(grep -Fx "${f13_sweep_arm}" "$0")" || {
   printf '%s\n' 'F13 oracle bug: sweep dispatch arm is missing' >&2
