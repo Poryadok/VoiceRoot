@@ -272,7 +272,7 @@ class FastGateRoutingTests(unittest.TestCase):
         for result in ('skipped', 'failure', 'cancelled'):
             self.assertNotEqual(policy.run_gate(values, 'chat-auth-java-integration', result).returncode, 0)
 
-    def test_history_audit_is_pr_event_only_and_excluded_from_fast_gate(self):
+    def test_history_audit_is_scheduled_and_excluded_from_fast_gate(self):
         values = policy.context('pull_request')
         values['github.head_ref'] = 'codex/ordinary'
         condition = policy.job_condition('voice-history-audit')
@@ -281,15 +281,20 @@ class FastGateRoutingTests(unittest.TestCase):
         values['github.head_ref'] = ''
         self.assertFalse(policy.evaluate(condition, values))
         self.assertNotIn('      - voice-history-audit', policy.block('ci-gate'))
-        # Owner decision 2026-12-07 (TT CI-HISTORY-AUDIT): the class was
-        # de-scoped from routine runs; schedule and full-profile dispatch no
-        # longer carry the audit obligation and must honestly skip it.
+        # Restored 2026-12-09 under the F13-SWEEP-ANCHOR-v1 identity (TT
+        # CI-HISTORY-AUDIT): schedule and full-profile dispatch carry the
+        # audit obligation again; dispatch is bound to refs/heads/master.
         for event in ('schedule', 'workflow_dispatch'):
             values = policy.context(event)
             values['github.head_ref'] = ''
             values['inputs.profile'] = 'full'
             values['needs.changes.result'] = 'skipped'
-            self.assertFalse(policy.evaluate(condition, values))
+            self.assertTrue(policy.evaluate(condition, values))
+        values = policy.context('workflow_dispatch')
+        values['github.head_ref'] = ''
+        values['inputs.profile'] = 'full'
+        values['github.ref'] = 'refs/heads/develop'
+        self.assertFalse(policy.evaluate(condition, values))
 
     def test_history_validator_changes_require_audit_on_pr(self):
         for path in ('scripts/ci/f13_native_p3_successor_integration_test.py',

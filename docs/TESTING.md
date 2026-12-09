@@ -1137,16 +1137,21 @@ make -j4 ci-script-tests-pr
 Полный прогон — `make ci-script-tests`; отдельно replay —
 `VOICE_CONTRACT_PROFILE=full bash scripts/ci/voice-db-runtime-provisioning-contract_test.sh`.
 
-Since the 2026-12-07 owner-approved de-scope (TT card CI-HISTORY-AUDIT; debt
-ledger [`todo/ci.md`](todo/ci.md)), the full `voice-history-audit` is a
-PR-event obligation only: it runs when the `history_audit` path filter selects
-it, while `schedule` and `workflow_dispatch` runs skip it (those runs were
-deterministically red by structure; the proper fix is deferred to the post-G1
-entry review). It is not a dependency of `ci-gate` or staging validation.
-Production deployment checks the exact image-tag commit against the latest
-successful scheduled audit and its intervening history; with the schedule
-trigger de-scoped, that baseline has no scheduled producer until the same
-post-G1 revisit redefines it. The baseline is reused
+Since the 2026-12-09 activation of the F13-SWEEP-ANCHOR-v1 identity (TT card
+CI-HISTORY-AUDIT; record
+[`testing/f13-sweep-anchor-v1.json`](testing/f13-sweep-anchor-v1.json),
+procedure
+[`testing/f13-sweep-anchor-v1/RECORD_PUBLICATION.md`](testing/f13-sweep-anchor-v1/RECORD_PUBLICATION.md)),
+the full `voice-history-audit` runs on `schedule` and on full-profile
+`workflow_dispatch` runs bound to `refs/heads/master`: those triggers qualify
+the pinned sweep-anchor state identity (reviewed foundation, guarded-path
+manifest, unit closure, owner map, reviewed catalog) instead of the push/PR
+bridge event, so the 2026-12-07 structural red no longer applies. PR events
+keep the `history_audit` path-filtered obligation. It is not a dependency of
+`ci-gate` or staging validation. Production deployment checks the exact
+image-tag commit against the latest successful scheduled audit and its
+intervening history; the scheduled baseline producer resumes with the
+restored schedule trigger. The baseline is reused
 only when the source is an ancestor and every intervening change is known to
 be unrelated; a new merge, unknown inputs, a missing baseline, or an unverifiable history
 cause a fresh full audit. The currently recognized unrelated scope is limited

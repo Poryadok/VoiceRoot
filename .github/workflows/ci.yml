@@ -504,16 +504,21 @@ jobs:
     needs:
       - changes
       - quarantine-list
-    # Owner decision 2026-12-07 (TT CI-HISTORY-AUDIT): de-scoped from
-    # schedule/workflow_dispatch runs — the F54 production collector requires
-    # native authority that only exact master push/PR-merge events can satisfy,
-    # so those runs were deterministically red by structure. The class survives
-    # only as a PR-event obligation; other runs skip it honestly. The proper
-    # fix is deferred to the post-G1 entry review (see docs/todo/ci.md).
+    # Restored 2026-12-09 under the F13-SWEEP-ANCHOR-v1 identity (TT
+    # CI-HISTORY-AUDIT; record docs/testing/f13-sweep-anchor-v1.json, pins in
+    # scripts/ci/f13_sweep_anchor.py): schedule runs and full-profile dispatch
+    # runs bound to refs/heads/master qualify the pinned sweep-anchor state
+    # identity (reviewed foundation, guarded-path manifest, unit closure,
+    # owner map, reviewed catalog) instead of the push/PR bridge event, so the
+    # 2026-12-07 structural red no longer applies. PR events keep the
+    # history_audit path-filtered obligation. This activation supersedes the
+    # 2026-12-07 de-scope (owner decision, TT c101-c103).
     if: >-
       !cancelled() &&
-      github.event_name == 'pull_request' &&
-      needs.changes.outputs.history_audit == 'true' &&
+      (github.event_name == 'schedule' ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' &&
+        inputs.profile == 'full') ||
+       (github.event_name == 'pull_request' && needs.changes.outputs.history_audit == 'true')) &&
       !contains(fromJSON(needs.quarantine-list.outputs.jobs || '[]'), 'voice-history-audit')
     runs-on: ubuntu-latest
     timeout-minutes: 360
