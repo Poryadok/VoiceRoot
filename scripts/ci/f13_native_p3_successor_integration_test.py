@@ -34,6 +34,13 @@ COLD_START_DOCUMENT_ENTRY = {'mode': '100644', 'type': 'blob',
 COMMUNITY_ROLE_DOCUMENT_COMMIT = '8c6557ae11ee53212c082d3708263e701c20e974'
 COMMUNITY_ROLE_DOCUMENT_ENTRY = {'mode': '100644', 'type': 'blob',
                                  'oid': '43217ef76502773259ab12f64baf5c097c8fb84a'}
+# Exact merged PR #1249 account-ban lease documentation (chunked account bans
+# within the admission observation lease), for this private historical fixture
+# only. Neither prior content nor disconnected history is admitted by this
+# tuple; no current/runtime authority.
+BAN_LEASE_DOCUMENT_COMMIT = '7bd9d871511f8c51c2a83955cb9dd9d34f8d7cf0'
+BAN_LEASE_DOCUMENT_ENTRY = {'mode': '100644', 'type': 'blob',
+                            'oid': '0c58abff063a691ab95e7de2b1caa71e545122dd'}
 AUDIO_DATA_STORES_COMMIT = '1c3c9630b2f61e22c6e8579290b3443f0425eaa1'
 AUDIO_DATA_STORES_ENTRY = {'mode': '100644', 'type': 'blob',
                            'oid': 'af464029d432a499f58db19b6fa440fb5c0c0d7c'}
@@ -126,7 +133,8 @@ def reviewed_cold_start_document(source):
     document = 'docs/microservices/space-service.md'
     for reviewed, expected in (
             (COLD_START_DOCUMENT_COMMIT, COLD_START_DOCUMENT_ENTRY),
-            (COMMUNITY_ROLE_DOCUMENT_COMMIT, COMMUNITY_ROLE_DOCUMENT_ENTRY)):
+            (COMMUNITY_ROLE_DOCUMENT_COMMIT, COMMUNITY_ROLE_DOCUMENT_ENTRY),
+            (BAN_LEASE_DOCUMENT_COMMIT, BAN_LEASE_DOCUMENT_ENTRY)):
         ancestor = subprocess.run(
             ['git', '-C', str(ROOT), 'merge-base', '--is-ancestor', reviewed, source],
             capture_output=True).returncode == 0
@@ -520,9 +528,13 @@ class ReviewedColdStartDocumentTest(unittest.TestCase):
         source = '8c6557ae11ee53212c082d3708263e701c20e974'
         expected = {'mode': '100644', 'type': 'blob',
                     'oid': '43217ef76502773259ab12f64baf5c097c8fb84a'}
+        document = 'docs/microservices/space-service.md'
+        # The historical source stays byte-exact; descendants are accepted by
+        # the reviewed-tuple loop (the document legitimately advanced past the
+        # community-role state with the merged PR #1249 lease documentation).
+        self.assertEqual(legacy.entry(ROOT, source, document), expected)
         for current in (source, git('rev-parse', 'HEAD')):
             with self.subTest(source=current):
-                self.assertEqual(legacy.entry(ROOT, current, 'docs/microservices/space-service.md'), expected)
                 self.assertTrue(reviewed_cold_start_document(current))
 
     def test_exact_reviewed_source_and_descendant(self):
@@ -564,6 +576,8 @@ class ReviewedCurrentDocumentSourcesTest(unittest.TestCase):
                 ('docs/DATA_STORES.md', CURSORS_DATA_STORES_COMMIT,
                  reviewed_stores_source),
                 ('docs/microservices/space-service.md', '8c6557ae11ee53212c082d3708263e701c20e974',
+                 reviewed_cold_start_document),
+                ('docs/microservices/space-service.md', BAN_LEASE_DOCUMENT_COMMIT,
                  reviewed_cold_start_document)):
             for variant in ('content', 'mode', 'missing', 'ancestry'):
                 with tempfile.TemporaryDirectory() as directory:
