@@ -311,6 +311,21 @@ class RoleSuccessorTest(unittest.TestCase):
                 and subprocess.run(['git','-C',str(ROOT),'merge-base','--is-ancestor',
                                     scope_commit,head],capture_output=True).returncode==0):
             expected.add(scope_path)
+        # The reviewed Space account-ban lease change ("fix(space): chunk large
+        # account bans within the admission observation lease", commit 7bd9d871)
+        # regenerated this record context path at current heads. Admit only this
+        # exact drifted blob with the reviewed ancestry; the fixture still restores
+        # the pinned historical blob below, confined to the private test target, and
+        # admits no later content.
+        space_commit='7bd9d871511f8c51c2a83955cb9dd9d34f8d7cf0'
+        space_path='src/backend/voice/pb/voice/space/v1/space.pb.go'
+        space_entry={'mode':'100644','type':'blob',
+                     'oid':'8103e5256e43c3dc7024f44906357a7292cee917'}
+        if (legacy.entry(ROOT,space_commit,space_path)==space_entry
+                and legacy.entry(ROOT,head,space_path)==space_entry
+                and subprocess.run(['git','-C',str(ROOT),'merge-base','--is-ancestor',
+                                    space_commit,head],capture_output=True).returncode==0):
+            expected.add(space_path)
         self.assertEqual({row['path'] for row in self.restored_context},expected)
         # These are the exact reviewed A2 changes to the real tree. Restoring
         # historical blobs below is confined to the private test target and
