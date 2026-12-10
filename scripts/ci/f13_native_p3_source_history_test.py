@@ -124,6 +124,7 @@ class NativeHistory(unittest.TestCase):
             'f13_git_tree_entry_record', 'f13_git_tree_entry', 'game_checkpoint_duplicate_owner_supersession_allowed',
             'f13_collect_master_release_pr_contributions', 'f13_collect_master_push_contributions',
             'f13_master_merge_push_enabled', 'f13_master_push_before_matches', 'game_checkpoint_aggregate_authorized',
+            'f13_master_sweep_event',
             'f13_migration_alias_reconciles_guarded_path', 'f13_migration_alias_record_load',
             'f13_evaluate_guarded_owner_qualifiers', 'f13_guarded_owner_transition_allowed',
             'f13_f54_exact_J_owner_permission',
