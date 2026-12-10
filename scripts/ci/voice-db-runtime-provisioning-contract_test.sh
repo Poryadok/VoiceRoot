@@ -6876,7 +6876,7 @@ done
 PYTHONPATH="${ROOT}/scripts/ci" python3 - "$0" <<'PY' || {
 import sys
 src = open(sys.argv[1], encoding='utf-8').read()
-sweep_call = 'f13_collect_master_sweep_contributions "${ROOT}" \'\' HEAD \\\n      "${TMP_DIR}/f13-contributions" "${TMP_DIR}/f13-failure-category" \\\n      "${native_p3_binding}" || f13_collect_status=$?'
+sweep_call = 'f13_collect_master_sweep_contributions "${ROOT}" \'\' "$(git -C "${ROOT}" rev-parse HEAD)" \\\n      "${TMP_DIR}/f13-contributions" "${TMP_DIR}/f13-failure-category" \\\n      "${native_p3_binding}" || f13_collect_status=$?'
 prod_call = 'f13_f54_collect_production_master_unit "${ROOT}" "${VOICE_R22_BASE_SHA:-}" HEAD \\\n      "${TMP_DIR}/f13-contributions" "${TMP_DIR}/f13-failure-category" || f13_collect_status=$?'
 assert src.count(sweep_call) == 1, 'sweep collector call not unique'
 assert src.count(prod_call) == 1, 'production collector call not unique'
@@ -6993,8 +6993,11 @@ if f13_f54_production_applicable || [[ "${f13_master_release_pr}" == true || "${
     # this branch only selects the entry point for events the bridge was
     # never meant to carry. An unqualified sweep event keeps native_p3_active
     # false and falls through to the frozen production arm, failing closed
-    # exactly as before.
-    f13_collect_master_sweep_contributions "${ROOT}" '' HEAD \
+    # exactly as before. The target argument is the resolved HEAD SHA, not
+    # the literal HEAD: the sweep collector's target guard compares against
+    # `git rev-parse HEAD` and rejects anything else as sweep_target (the B4
+    # oracle pins that rejection, B7 the positive path with the resolved SHA).
+    f13_collect_master_sweep_contributions "${ROOT}" '' "$(git -C "${ROOT}" rev-parse HEAD)" \
       "${TMP_DIR}/f13-contributions" "${TMP_DIR}/f13-failure-category" \
       "${native_p3_binding}" || f13_collect_status=$?
   elif f13_f54_production_applicable; then
