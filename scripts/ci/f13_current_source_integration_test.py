@@ -32,7 +32,11 @@ class CurrentSourceRealGitTest(unittest.TestCase):
             shutil.copyfile(ROOT / name, destination)
         cls.git('add', '--', *sorted(current.CARRIER_PATHS))
         cls.git('commit', '-qm', 'Fixture carrier')
-        cls.git('merge', '--no-ff', '-qm', 'Fixture merge PR1091 source', PR1091_SOURCE)
+        # Record the frozen PR1091 source as the carrier's second parent while
+        # keeping the carrier tree at the executed working-tree bytes; the
+        # carrier checks compare CARRIER_PATHS blobs against this working tree,
+        # so the merge must stay carrier-exact as master drifts.
+        cls.git('merge', '--no-ff', '-s', 'ours', '-qm', 'Fixture merge PR1091 source', PR1091_SOURCE)
         cls.carrier = cls.git('rev-parse', 'HEAD')
         cls.git('merge', '--no-ff', '-qm', 'Fixture incorporate actual base', FIXTURE_BASE)
         cls.source = cls.git('rev-parse', 'HEAD')
