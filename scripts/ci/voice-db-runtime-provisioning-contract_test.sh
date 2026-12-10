@@ -4072,6 +4072,14 @@ f13_sweep_anchor_qualify() {
   native_p3_binding_hash="$(git -C "${ROOT}" hash-object -- "${binding_out}")" || return 1
 }
 
+# Sweep-anchor event gate (post-M5 activation). Pure predicate mirroring the
+# event/ref shape f13_sweep_anchor_qualify and native_p3_prepare's sweep
+# branch use; it grants no qualification of its own.
+f13_master_sweep_event() {
+  local event="$1" ref="$2"
+  [[ ("${event}" == schedule || "${event}" == workflow_dispatch) && "${ref}" == refs/heads/master ]]
+}
+
 native_p3_prepare() {
   local source target parent_line event="${GITHUB_EVENT_NAME:-${VOICE_CI_EVENT_NAME:-}}"
   local verifier="${ROOT}/scripts/ci/f13_native_p3_source.py"
@@ -4142,6 +4150,22 @@ native_p3_duplicate_owner_qualified() {
 native_p3_audit_map() {
   [[ "${native_p3_active}" == true ]] || return 0
   local event="${GITHUB_EVENT_NAME:-${VOICE_CI_EVENT_NAME:-}}"
+  if f13_master_sweep_event "${event}" "${GITHUB_REF:-}"; then
+    # Sweep-anchor events (post-M5 activation) qualify through the
+    # independently typed sweep record: native_p3_prepare's sweep branch
+    # already verified the guarded surface, owner map and uniqueness,
+    # executed carrier, archive, closure, and source review. The native-P3
+    # authority rejects schedule/dispatch events through the frozen bridge by
+    # design, and the sweep collector's foundation..HEAD map has no record
+    # projection or history TSV to audit against, so there is no native map
+    # obligation on this path. Downstream consumers treat a missing approval
+    # as "no native authorization" (the provenance router falls through to
+    # the map/alias/generic checks; the state fingerprint records it as
+    # absent on both sides), and on sweep events the changed-file set is the
+    # empty diff against the checkout base, so no per-path native obligation
+    # arises. The bridge and every frozen rejection stay untouched.
+    return 0
+  fi
   local verifier="${ROOT}/scripts/ci/f13_native_p3_source.py"
   [[ ! -f "${ROOT}/scripts/ci/f13_native_p3_authority.py" ]] || verifier="${ROOT}/scripts/ci/f13_native_p3_authority.py"
   python3 "${verifier}" \
@@ -6826,6 +6850,79 @@ f13_collect_master_sweep_contributions "${ROOT}" '' "${f13_sweep_head}" \
   printf '%s\n' 'F13 oracle bug: sweep collector accepted a malformed foundation' >&2
   exit 2
 }
+
+# B5: the sweep-event gate predicate mirrors native_p3_prepare's gate exactly.
+f13_master_sweep_event schedule refs/heads/master || {
+  printf '%s\n' 'F13 oracle bug: sweep gate rejected schedule on master' >&2
+  exit 2
+}
+f13_master_sweep_event workflow_dispatch refs/heads/master || {
+  printf '%s\n' 'F13 oracle bug: sweep gate rejected workflow_dispatch on master' >&2
+  exit 2
+}
+for f13_sweep_gate_case in 'push refs/heads/master' 'schedule refs/heads/develop' \
+  'pull_request refs/heads/master' 'workflow_dispatch refs/heads/develop' \
+  'schedule refs/heads/main' 'push refs/heads/develop'; do
+  # shellcheck disable=SC2086
+  f13_master_sweep_event ${f13_sweep_gate_case} && {
+    printf '%s\n' 'F13 oracle bug: sweep gate accepted a non-sweep event shape' >&2
+    exit 2
+  }
+done
+
+# B6: the collector block routes sweep-qualified events to the sweep collector
+# BEFORE the frozen production unit, and the audit map skips the bridge-bound
+# native authority on sweep events. The frozen production lines stay intact.
+PYTHONPATH="${ROOT}/scripts/ci" python3 - "$0" <<'PY' || {
+import sys
+src = open(sys.argv[1], encoding='utf-8').read()
+sweep_call = 'f13_collect_master_sweep_contributions "${ROOT}" \'\' HEAD \\\n      "${TMP_DIR}/f13-contributions" "${TMP_DIR}/f13-failure-category" \\\n      "${native_p3_binding}" || f13_collect_status=$?'
+prod_call = 'f13_f54_collect_production_master_unit "${ROOT}" "${VOICE_R22_BASE_SHA:-}" HEAD \\\n      "${TMP_DIR}/f13-contributions" "${TMP_DIR}/f13-failure-category" || f13_collect_status=$?'
+assert src.count(sweep_call) == 1, 'sweep collector call not unique'
+assert src.count(prod_call) == 1, 'production collector call not unique'
+i_sweep = src.index(sweep_call)
+i_prod = src.index(prod_call)
+assert i_sweep < i_prod, 'sweep branch must precede the production unit'
+# the sweep branch sits inside the collector block, after the native_p3_active gate
+i_gate = src.rindex('if [[ "${native_p3_active:-false}" == true ]] &&', 0, i_sweep)
+i_block = src.rindex('f13_f54_production_applicable ||', 0, i_sweep)
+assert i_block < i_gate < i_sweep, 'sweep branch not gated inside the collector block'
+# audit map: sweep branch returns before invoking the bridge-bound verifier
+i_audit = src.index('native_p3_audit_map() {')
+i_verifier = src.index('local verifier=', i_audit)
+i_skip = src.index('f13_master_sweep_event "${event}" "${GITHUB_REF:-}"', i_audit)
+assert i_audit < i_skip < i_verifier, 'audit map sweep branch not before the verifier'
+assert src.count('return 0\n  fi\n  local verifier=') == 1, 'audit map sweep branch shape drifted'
+PY
+  printf '%s\n' 'F13 oracle bug: sweep collector routing lost its wiring or order' >&2
+  exit 2
+}
+
+# B7: with a qualified sweep binding the collector produces a well-formed
+# foundation..HEAD map — the first positive oracle for the sweep chain (the
+# pre-M3 design deliberately had none). A live B1 rejection skips the probe,
+# mirroring B1/B2's dual acceptance.
+if [[ -e "${TMP_DIR}/f13-sweep-oracle-binding.json" ]]; then
+  f13_sweep_rc=0
+  f13_collect_master_sweep_contributions "${ROOT}" '' "${f13_sweep_head}" \
+    "${TMP_DIR}/f13-sweep-oracle-map" "${TMP_DIR}/f13-sweep-oracle-category" \
+    "${TMP_DIR}/f13-sweep-oracle-binding.json" || f13_sweep_rc=$?
+  [[ "${f13_sweep_rc}" == 0 ]] || {
+    printf '%s\n' 'F13 oracle bug: a qualified sweep binding did not collect a map' >&2
+    exit 2
+  }
+  PYTHONPATH="${ROOT}/scripts/ci" python3 - "${TMP_DIR}/f13-sweep-oracle-map" <<'PY' || {
+import sys
+for line in open(sys.argv[1], encoding='utf-8').read().splitlines():
+    fields = line.split('\t')
+    assert len(fields) == 8, 'row shape'
+    assert fields[0] and fields[1] in ('true', 'false'), 'row fields'
+PY
+    printf '%s\n' 'F13 oracle bug: sweep map lost its row shape' >&2
+    exit 2
+  }
+fi
+
 game_checkpoint_aggregate_active="${f13_sweep_saved_agg_active}"
 game_checkpoint_aggregate_base="${f13_sweep_saved_agg_base}"
 game_checkpoint_aggregate_head="${f13_sweep_saved_agg_head}"
@@ -6884,7 +6981,23 @@ if f13_master_merge_push_enabled \
 fi
 if f13_f54_production_applicable || [[ "${f13_master_release_pr}" == true || "${f13_master_merge_push}" == true || "${native_p3_master_pr}" == true ]] || \
   f13_develop_aggregate_enabled "${GITHUB_EVENT_NAME:-${VOICE_CI_EVENT_NAME:-}}" "${GITHUB_REF:-}"; then
-  if f13_f54_production_applicable; then
+  if [[ "${native_p3_active:-false}" == true ]] &&
+    f13_master_sweep_event "${GITHUB_EVENT_NAME:-${VOICE_CI_EVENT_NAME:-}}" "${GITHUB_REF:-}"; then
+    # Sweep-anchor collector routing (post-M5 activation): schedule/dispatch
+    # on master qualify through the independently typed sweep record. The F54
+    # production unit and the native-P3 authority both reject these events
+    # through the frozen bridge (bridge_master_event) by design, so this arm
+    # invokes the sweep collector directly with the sweep binding — the same
+    # invocation shape the B1-B4 oracle uses. The native_p3_active guard,
+    # the bridge, and every frozen category stay byte-for-byte unchanged;
+    # this branch only selects the entry point for events the bridge was
+    # never meant to carry. An unqualified sweep event keeps native_p3_active
+    # false and falls through to the frozen production arm, failing closed
+    # exactly as before.
+    f13_collect_master_sweep_contributions "${ROOT}" '' HEAD \
+      "${TMP_DIR}/f13-contributions" "${TMP_DIR}/f13-failure-category" \
+      "${native_p3_binding}" || f13_collect_status=$?
+  elif f13_f54_production_applicable; then
     f13_f54_collect_production_master_unit "${ROOT}" "${VOICE_R22_BASE_SHA:-}" HEAD \
       "${TMP_DIR}/f13-contributions" "${TMP_DIR}/f13-failure-category" || f13_collect_status=$?
   elif [[ "${f13_master_release_pr}" == true || "${f13_master_merge_push}" == true || "${native_p3_master_pr}" == true ]]; then
