@@ -437,6 +437,24 @@ local_ci_routing.py:27-33). Verified by running both pin consumers before push.
   Pre-M5 inertness preserved: the de-scope `if` still gates the audit job; schedule/dispatch on
   master will qualify once M5 removes the gate. Commit: the commit containing this entry.
 - 2026-12-09 — M5 activation executed (single commit series per D5), branch `ci/f13-sweep-anchor-activation` from `b25313e38dea` (PR #1255 merge): ci.yml `voice-history-audit` `if` restored — `schedule` + full-profile `workflow_dispatch` bound to `refs/heads/master` (the dispatch arm gains the ref binding per D7; the pre-de-scope arm had none) + PR events keep the `history_audit` path filter; quarantine check unchanged. Routing tests restored: `fast-gate-routing_test.py` `test_history_audit_is_scheduled_and_excluded_from_fast_gate` (schedule/dispatch True again + new negative case: dispatch on a non-master ref False) and `full_validation_gate_test.py` audit-condition assertions. Safety surface re-pinned in the same commit per the gate-policy.md procedure: ci.yml `5c91bfeb…`→`5cc29dc2…` (WORKFLOW_SHA256 + SAFETY_SURFACE) and `fast-gate-routing_test.py` `a76e918c…`→`f5a88e66…` (changed in this commit). Docs synced: TESTING.md de-scope paragraph → sweep-anchor description; gate-policy.md F13 table row; docs/todo/ci.md ledger entries 226-228 closed with pointers (c60 acceptance evidence lands in TT after the first master-bound dispatch). Local verification: 61 routing/inventory tests OK; `local_preflight_test` 71/72 OK — the single error (`test_docs_only_plan_executes_real_merge_contract`, `resolve-go-matrix.sh` exit 1 in a temp repo) reproduces on clean master with the changes stashed: pre-existing Windows-platform failure, unrelated (the de-scope trip produced 2 pin-guard errors; this run produces 0). Commit: the commit containing this entry.
+- 2026-12-10 — M4 acceptance: post-activation fixes landed as separate small PRs (routing #1260
+  `f3266de8`, sweep-target conservative Option A #1261 `b452a7e2`, producer-pin canary resync
+  #1262 `17275be2` — the identity series legitimately extended the producer segment, fixture
+  PR1091 merge carrier-exact #1263 `3fd7a01d` with `-s ours`, DAG shape unchanged). c60 TERMINAL
+  PASS achieved: dispatch half run 48517598393 (master `3fd7a01d`, profile=full) voice-history-audit
+  SUCCESS job 149054311427 (TT c136); nightly half run 48587489256 (event=schedule, master
+  `3fd7a01d`) voice-history-audit SUCCESS, 17 suites / 282 tests OK incl. the 69-test historical
+  provenance suite, independent pin re-verification pin_match=true (TT c137); confirmations
+  48833875813 (11.12) and 48995660194 (12.12) both SUCCESS on `3fd7a01d`. c101 deferral thread
+  closed.
+- 2026-12-12 — M6 close-out: (1) `find_nightly` resolution re-verified locally against the live
+  GitHub API (read-only; target `3fd7a01dea97`) — picks scheduled run 48995660194 unchanged,
+  `run_audit=false`, reason "nightly baseline unchanged"; no mechanism change needed. (2) D7
+  recorded: prod-deploy dispatch audit on arbitrary image_tag checkouts stays operator-skip; no
+  separate identity. (3) c101 deferral resolved — original baseline mechanism resumes unchanged,
+  no docs/todo gap filing. TT checkpoint c138. Cleanup: temp baseline worktree
+  `D:\Git\Voice-f13-baseline` removed; consumed one-shot timers neutralized. Remaining:
+  RECORD_PUBLICATION step 8 owner sign-off (human action).
 
 ## Decisions
 
