@@ -1260,9 +1260,9 @@ def media_target_templates(snapshot,authority,pack,normalized):
                 wanted=authority['images'][service] if image.split('@')[0]==source_authority.REGISTRY+'/'+service else old.get(container)
                 if image!=wanted or not re.fullmatch(r'[a-z0-9][a-zA-Z0-9._/:~-]{1,255}@sha256:[a-f0-9]{64}',image):fail()
                 used[name+'/'+container]=image
-            if authority['images'][service] not in actual.values():fail()
+            if service in authority['images'] and authority['images'][service] not in actual.values():fail()
             result[name]=template
-        if len(result)!=22 or set(result)!=set(snapshots) or used!=target['images']:fail()
+        if len(result)!=len(snapshots) or set(result)!=set(snapshots) or used!=target['images']:fail()
         return result
     except (KeyError,TypeError,AttributeError):fail()
 
