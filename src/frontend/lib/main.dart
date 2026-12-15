@@ -25,6 +25,8 @@ import 'theme/profile_accent_storage.dart';
 import 'settings/theme_preference.dart';
 import 'theme/voice_theme_providers.dart';
 
+// Runtime gateway configuration is loaded only for web builds compiled with
+// VOICE_RUNTIME_CONFIG_REQUIRED=true; desktop and test builds start without it.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   const runtimeConfigRequired = bool.fromEnvironment(

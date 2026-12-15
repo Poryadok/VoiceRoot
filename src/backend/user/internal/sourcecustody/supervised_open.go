@@ -95,7 +95,17 @@ func (h *activationHandler) beginSupervision(ctx context.Context, claim OpenAtte
 		_ = c.CloseAdmission(closed)
 		_ = c.Shutdown(closed)
 		stopClose()
-		run.result = recoverSupervisedSource(c.pool, h.admin, claim)
+		// A fenced activation attempt (abortedOpen: the session was still live
+		// for this decision when abortOpenLocked ran) already closed admission
+		// and left the durable RECOVERY_REQUIRED phase for independent recovery;
+		// running recovery here would race the caller and hide the fence.
+		c.mu.Lock()
+		fenced := c.abortedOpen
+		c.mu.Unlock()
+		if !fenced {
+			// Local revocation without a durable fence still requires recovery.
+			run.result = recoverSupervisedSource(c.pool, h.admin, claim)
+		}
 	}()
 	return session.waitFor(ctx, claim)
 }

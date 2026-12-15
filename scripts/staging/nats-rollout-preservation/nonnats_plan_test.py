@@ -170,6 +170,29 @@ class PlanTests(unittest.TestCase):
         with self.assertRaises(subject.PlanError) as caught: subject.preflight(kube, plan, 'images-only')
         self.assertNotIn('private-new-token', str(caught.exception))
 
+    def test_allow_empty_permits_empty_password_but_requires_presence(self):
+        # Staging Redis runs without auth (docs/DEPLOYMENT.md): the principal
+        # replay guard connects without AUTH, so these password contracts
+        # legitimately carry an empty password. Presence and base64
+        # well-formedness stay required; only the non-empty rule is waived.
+        desired = {'required_keys': ['password'], 'allow_empty': ['password']}
+        subject._secret({'data': {'password': ''}}, desired)
+        subject._secret({'data': {'password': base64.b64encode(b'   ').decode()}}, desired)
+        subject._secret({'data': {'password': base64.b64encode(b'real').decode()}}, desired)
+        with self.assertRaises(subject.PlanError):
+            subject._secret({'data': {}}, desired)
+        with self.assertRaises(subject.PlanError):
+            subject._secret({'data': {'password': '!!!'}}, desired)
+    def test_empty_password_still_rejected_without_allow_empty(self):
+        for invalid in ('', base64.b64encode(b'   ').decode()):
+            with self.subTest(invalid=invalid), self.assertRaises(subject.PlanError):
+                subject._secret({'data': {'password': invalid}}, {'required_keys': ['password']})
+    def test_allow_empty_predicate_is_validated(self):
+        secret = {'data': {'password': ''}}
+        for bad in ('password', ['password', 'password'], ['other'], [''], ['password', '']):
+            with self.subTest(allow_empty=bad), self.assertRaises(subject.PlanError):
+                subject._secret(secret, {'required_keys': ['password'], 'allow_empty': bad})
+
     def test_valid_binding_is_private_and_revalidates(self):
         kube, plan = fixture()
         binding = subject.preflight(kube, plan, 'images-only')

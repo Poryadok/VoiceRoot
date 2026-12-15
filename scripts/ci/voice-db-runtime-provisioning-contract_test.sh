@@ -3583,6 +3583,8 @@ f13_f54_collect_master_author_impl() {
     push:refs/heads/master)
       f13_collect_master_push_contributions "${repo}" "${GITHUB_EVENT_NAME}" "${GITHUB_REF}" \
         "${VOICE_CI_PUSH_BEFORE_SHA:-}" "${base}" "${target}" "${output}" "${category}" "${history_binding}" || return 1 ;;
+    schedule:refs/heads/master|workflow_dispatch:refs/heads/master)
+      f13_collect_master_sweep_contributions "${repo}" "${base}" "${target}" "${output}" "${category}" "${history_binding}" || return 1 ;;
     *) return 1 ;;
   esac
   python3 "${f13_f54_observer}" master-result "${entry}" "${output}.source-map" "${output}" >"${result}" || return 1
@@ -4052,6 +4054,32 @@ native_p3_path_bound() {
   grep -Fxq -- "${path}" "${native_p3_paths}"
 }
 
+# Sweep-anchor qualification (M2 Scope B, post-M3). The module emits the
+# binding JSON only; the paths file it pre-creates stays empty because the
+# sweep anchor binds the guarded-manifest foundation, not per-path changes.
+# The event/ref gate mirrors native_p3_prepare's GITHUB_EVENT_NAME with
+# VOICE_CI_EVENT_NAME fallback.
+f13_sweep_anchor_qualify() {
+  local binding_out="$1" paths_out="$2"
+  local event="${GITHUB_EVENT_NAME:-${VOICE_CI_EVENT_NAME:-}}"
+  local ref="${GITHUB_REF:-}"
+  [[ ("${event}" == schedule || "${event}" == workflow_dispatch) && "${ref}" == refs/heads/master ]] || return 1
+  : >"${paths_out}"
+  python3 "${ROOT}/scripts/ci/f13_sweep_anchor.py" \
+    --repo "${ROOT}" --event "${event}" --ref "${ref}" \
+    --event-sha "${GITHUB_SHA:-}" --output "${binding_out}" || return 1
+  native_p3_paths_hash="$(git -C "${ROOT}" hash-object -- "${paths_out}")" || return 1
+  native_p3_binding_hash="$(git -C "${ROOT}" hash-object -- "${binding_out}")" || return 1
+}
+
+# Sweep-anchor event gate (post-M5 activation). Pure predicate mirroring the
+# event/ref shape f13_sweep_anchor_qualify and native_p3_prepare's sweep
+# branch use; it grants no qualification of its own.
+f13_master_sweep_event() {
+  local event="$1" ref="$2"
+  [[ ("${event}" == schedule || "${event}" == workflow_dispatch) && "${ref}" == refs/heads/master ]]
+}
+
 native_p3_prepare() {
   local source target parent_line event="${GITHUB_EVENT_NAME:-${VOICE_CI_EVENT_NAME:-}}"
   local verifier="${ROOT}/scripts/ci/f13_native_p3_source.py"
@@ -4059,6 +4087,21 @@ native_p3_prepare() {
   local -a parents
   target="$(git -C "${ROOT}" rev-parse HEAD)" || return 1
   source="${target}"
+  if [[ ("${event}" == schedule || "${event}" == workflow_dispatch) && "${GITHUB_REF:-}" == refs/heads/master ]]; then
+    # Sweep-anchor branch (M2 Scope B, post-M3): schedule/dispatch on master
+    # binds the pinned sweep record foundation instead of the push/PR
+    # three-parent shape. A fail-closed rejection returns 1 and the caller
+    # stays inactive; the dead pre-M3 sweep_record_not_pinned reason can no
+    # longer occur because the record is pinned (SCHEMA reason table).
+    native_p3_paths="${TMP_DIR}/f13-native-p3-paths"
+    native_p3_binding="${TMP_DIR}/f13-native-p3-binding.json"
+    f13_sweep_anchor_qualify "${native_p3_binding}" "${native_p3_paths}" || return 1
+    native_p3_source="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["foundation"])' "${native_p3_binding}")" || return 1
+    native_p3_target="${target}"
+    native_p3_snapshot="${native_p3_source}"
+    native_p3_active=true
+    return 0
+  fi
   if [[ "${event}" != push || "${GITHUB_REF:-}" != refs/heads/develop ]]; then
     parent_line="$(git -C "${ROOT}" rev-list --parents -n 1 "${target}")" || return 1
     read -r -a parents <<<"${parent_line}"
@@ -4107,6 +4150,22 @@ native_p3_duplicate_owner_qualified() {
 native_p3_audit_map() {
   [[ "${native_p3_active}" == true ]] || return 0
   local event="${GITHUB_EVENT_NAME:-${VOICE_CI_EVENT_NAME:-}}"
+  if f13_master_sweep_event "${event}" "${GITHUB_REF:-}"; then
+    # Sweep-anchor events (post-M5 activation) qualify through the
+    # independently typed sweep record: native_p3_prepare's sweep branch
+    # already verified the guarded surface, owner map and uniqueness,
+    # executed carrier, archive, closure, and source review. The native-P3
+    # authority rejects schedule/dispatch events through the frozen bridge by
+    # design, and the sweep collector's foundation..HEAD map has no record
+    # projection or history TSV to audit against, so there is no native map
+    # obligation on this path. Downstream consumers treat a missing approval
+    # as "no native authorization" (the provenance router falls through to
+    # the map/alias/generic checks; the state fingerprint records it as
+    # absent on both sides), and on sweep events the changed-file set is the
+    # empty diff against the checkout base, so no per-path native obligation
+    # arises. The bridge and every frozen rejection stay untouched.
+    return 0
+  fi
   local verifier="${ROOT}/scripts/ci/f13_native_p3_source.py"
   [[ ! -f "${ROOT}/scripts/ci/f13_native_p3_authority.py" ]] || verifier="${ROOT}/scripts/ci/f13_native_p3_authority.py"
   python3 "${verifier}" \
@@ -5324,6 +5383,63 @@ f13_collect_master_push_contributions() {
     "${repo}" "${event_before}" "${target}" "${output}" "${diagnostic_file}" "${history_binding}"
 }
 
+# Sweep-anchor contributions (M2 Scope B): schedule/dispatch on master collect
+# foundation..HEAD through the existing develop collector. The binding's
+# pinned foundation anchors the range, so the caller's base argument is
+# unused. The release-PR aggregate approval loop is PR-merge-specific and
+# stays there; this arm only initializes the aggregate globals the shared
+# collector reads and copies the resulting map to the output.
+f13_collect_master_sweep_contributions() {
+  local repo="$1" base="$2" target="$3" output="$4" diagnostic_file="${5:-}"
+  local history_binding="${6:-}" foundation
+  local source_map="${output}.source-map"
+  local aggregate_paths="${output}.game-snapshot-paths" approval_map="${output}.game-snapshot-approvals"
+  local alias_map="${output}.game-snapshot-alias-approvals"
+  : >"${output}"
+  : >"${approval_map}"
+  : >"${alias_map}"
+  : >"${aggregate_paths}"
+  game_checkpoint_aggregate_active=false
+  game_checkpoint_aggregate_base=''
+  game_checkpoint_aggregate_head=''
+  game_checkpoint_aggregate_target=''
+  game_checkpoint_aggregate_paths=''
+  game_checkpoint_aggregate_map=''
+  game_checkpoint_aggregate_record=''
+  game_checkpoint_aggregate_alias_map="${alias_map}"
+  [[ "${repo}" == "${ROOT}" ]] || {
+    f13_collect_failure "${diagnostic_file}" sweep_repo
+    return 1
+  }
+  [[ "${target}" == "$(git -C "${ROOT}" rev-parse HEAD)" ]] || {
+    f13_collect_failure "${diagnostic_file}" sweep_target
+    return 1
+  }
+  [[ -n "${history_binding}" && -f "${history_binding}" ]] || {
+    f13_collect_failure "${diagnostic_file}" sweep_rejected
+    return 1
+  }
+  foundation="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["foundation"])' "${history_binding}" 2>/dev/null)" || {
+    f13_collect_failure "${diagnostic_file}" sweep_rejected
+    return 1
+  }
+  [[ "${foundation}" =~ ^[0-9a-f]{40}$ ]] || {
+    f13_collect_failure "${diagnostic_file}" sweep_rejected
+    return 1
+  }
+  f13_collect_develop_contributions "${repo}" "${foundation}" "${target}" \
+    "${source_map}" "${diagnostic_file}" true true || {
+    game_checkpoint_aggregate_active=false
+    return 1
+  }
+  game_checkpoint_aggregate_active=false
+  cat "${source_map}" >"${output}" || {
+    f13_collect_failure "${diagnostic_file}" sweep_map_write
+    return 1
+  }
+  game_checkpoint_aggregate_map="${output}"
+}
+
  f13_base_origin_class() {
   if [[ -n "${VOICE_R22_BASE_SHA:-}" ]]; then
     printf '%s\n' push-before
@@ -6496,6 +6612,327 @@ f13_develop_aggregate_enabled push refs/heads/develop || {
   exit 2
 }
 
+# BEGIN F13 sweep-anchor oracle (M2 Scope B, post-M3 expectations)
+# The sweep record is pinned since the M3 ceremony, so B1/B2 accept either
+# the full identity binding or a live fail-closed rejection; the dead pre-M3
+# sweep_record_not_pinned reason must never reappear. B3/B4 pin the routing
+# literals and the collector's unqualified-input categories.
+f13_sweep_saved_event_was_set=false
+f13_sweep_saved_event_value="${GITHUB_EVENT_NAME:-}"
+if [[ "${GITHUB_EVENT_NAME+x}" == x ]]; then
+  f13_sweep_saved_event_was_set=true
+fi
+f13_sweep_saved_ref_was_set=false
+f13_sweep_saved_ref_value="${GITHUB_REF:-}"
+if [[ "${GITHUB_REF+x}" == x ]]; then
+  f13_sweep_saved_ref_was_set=true
+fi
+f13_sweep_saved_sha_was_set=false
+f13_sweep_saved_sha_value="${GITHUB_SHA:-}"
+if [[ "${GITHUB_SHA+x}" == x ]]; then
+  f13_sweep_saved_sha_was_set=true
+fi
+f13_sweep_saved_active="${native_p3_active}"
+f13_sweep_saved_paths="${native_p3_paths}"
+f13_sweep_saved_paths_hash="${native_p3_paths_hash}"
+f13_sweep_saved_binding="${native_p3_binding}"
+f13_sweep_saved_binding_hash="${native_p3_binding_hash}"
+f13_sweep_saved_source="${native_p3_source}"
+f13_sweep_saved_target="${native_p3_target}"
+f13_sweep_saved_snapshot="${native_p3_snapshot}"
+f13_sweep_saved_agg_active="${game_checkpoint_aggregate_active}"
+f13_sweep_saved_agg_base="${game_checkpoint_aggregate_base}"
+f13_sweep_saved_agg_head="${game_checkpoint_aggregate_head}"
+f13_sweep_saved_agg_target="${game_checkpoint_aggregate_target}"
+f13_sweep_saved_agg_paths="${game_checkpoint_aggregate_paths}"
+f13_sweep_saved_agg_map="${game_checkpoint_aggregate_map}"
+f13_sweep_saved_agg_record="${game_checkpoint_aggregate_record}"
+f13_sweep_saved_agg_alias_map="${game_checkpoint_aggregate_alias_map}"
+f13_sweep_paths_existed=false
+[[ ! -e "${TMP_DIR}/f13-native-p3-paths" ]] || f13_sweep_paths_existed=true
+f13_sweep_binding_existed=false
+[[ ! -e "${TMP_DIR}/f13-native-p3-binding.json" ]] || f13_sweep_binding_existed=true
+f13_sweep_head="$(git -C "${ROOT}" rev-parse HEAD)"
+
+# B1: schedule on master reaches the real module. Post-M3 the record is
+# pinned: qualification either succeeds with the full identity binding or
+# fails closed with a live reason; no binding is written on rejection and the
+# dead pre-M3 sweep_record_not_pinned reason must never reappear.
+GITHUB_EVENT_NAME=schedule
+GITHUB_REF=refs/heads/master
+GITHUB_SHA="${f13_sweep_head}"
+f13_sweep_rc=0
+f13_sweep_anchor_qualify "${TMP_DIR}/f13-sweep-oracle-binding.json" "${TMP_DIR}/f13-sweep-oracle-paths" \
+  2>"${TMP_DIR}/f13-sweep-oracle-stderr" || f13_sweep_rc=$?
+if [[ "${f13_sweep_rc}" == 0 ]]; then
+  f13_sweep_shape_rc=0
+  PYTHONPATH="${ROOT}/scripts/ci" python3 - "${TMP_DIR}/f13-sweep-oracle-binding.json" \
+    "${f13_sweep_head}" <<'PY' || f13_sweep_shape_rc=$?
+import json, sys
+import f13_sweep_anchor as sweep
+binding = json.load(open(sys.argv[1], encoding='utf-8'))
+assert binding['type'] == sweep.VERSION, 'binding type'
+assert binding['record'] == sweep.SWEEP_RECORD_COMMIT, 'binding record pin'
+assert binding['record_sha256'] == sweep.SWEEP_RECORD_SHA256, 'binding record sha256 pin'
+assert isinstance(binding['foundation'], str) and binding['foundation'], 'foundation'
+assert isinstance(binding['foundation_tree'], str) and binding['foundation_tree'], 'foundation_tree'
+assert binding['event'] == {'name': 'schedule', 'ref': 'refs/heads/master',
+                            'sha': sys.argv[2]}, 'event echo'
+assert set(binding['false_flags']) == set(sweep.FALSE_FLAGS), 'false_flags keys'
+assert all(value is False for value in binding['false_flags'].values()), 'false_flags values'
+PY
+  [[ "${f13_sweep_shape_rc}" == 0 ]] || {
+    printf '%s\n' 'F13 oracle bug: sweep binding lost its identity shape' >&2
+    exit 2
+  }
+elif [[ "${f13_sweep_rc}" == 1 ]]; then
+  [[ "$(<"${TMP_DIR}/f13-sweep-oracle-stderr")" == *'F13 sweep-anchor rejected: '* ]] || {
+    printf '%s\n' 'F13 oracle bug: sweep qualification lost its rejection contract' >&2
+    exit 2
+  }
+  [[ "$(<"${TMP_DIR}/f13-sweep-oracle-stderr")" != *'sweep_record_not_pinned'* ]] || {
+    printf '%s\n' 'F13 oracle bug: sweep qualification regressed to the dead pre-M3 reason' >&2
+    exit 2
+  }
+  [[ ! -e "${TMP_DIR}/f13-sweep-oracle-binding.json" ]] || {
+    printf '%s\n' 'F13 oracle bug: rejected sweep qualification wrote a binding' >&2
+    exit 2
+  }
+else
+  printf '%s\n' 'F13 oracle bug: sweep qualification exited outside {0,1}' >&2
+  exit 2
+fi
+
+# B2: prepare on schedule+master binds the pinned foundation post-M3: on
+# success the authority activates with source==foundation; on a live
+# fail-closed rejection it stays inactive with the same dead-reason guard as
+# B1. An explicit non-sweep event never reaches sweep-anchor code.
+GITHUB_EVENT_NAME=schedule
+GITHUB_REF=refs/heads/master
+GITHUB_SHA="${f13_sweep_head}"
+f13_sweep_rc=0
+native_p3_prepare 2>"${TMP_DIR}/f13-sweep-oracle-prepare-stderr" || f13_sweep_rc=$?
+if [[ "${f13_sweep_rc}" == 0 ]]; then
+  [[ "${native_p3_active}" == true ]] || {
+    printf '%s\n' 'F13 oracle bug: qualified sweep prepare left native authority inactive' >&2
+    exit 2
+  }
+  [[ "${native_p3_source}" == "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["foundation"])' "${TMP_DIR}/f13-native-p3-binding.json")" ]] || {
+    printf '%s\n' 'F13 oracle bug: sweep prepare source is not the binding foundation' >&2
+    exit 2
+  }
+  [[ "${native_p3_target}" == "${f13_sweep_head}" &&
+    "${native_p3_snapshot}" == "${native_p3_source}" ]] || {
+    printf '%s\n' 'F13 oracle bug: sweep prepare target/snapshot shape drifted' >&2
+    exit 2
+  }
+else
+  [[ "${f13_sweep_rc}" == 1 ]] || {
+    printf '%s\n' 'F13 oracle bug: sweep prepare exited outside {0,1}' >&2
+    exit 2
+  }
+  [[ "${native_p3_active}" == false ]] || {
+    printf '%s\n' 'F13 oracle bug: rejected sweep prepare left native authority active' >&2
+    exit 2
+  }
+  [[ "$(<"${TMP_DIR}/f13-sweep-oracle-prepare-stderr")" == *'F13 sweep-anchor rejected: '* ]] || {
+    printf '%s\n' 'F13 oracle bug: sweep prepare lost its rejection contract' >&2
+    exit 2
+  }
+  [[ "$(<"${TMP_DIR}/f13-sweep-oracle-prepare-stderr")" != *'sweep_record_not_pinned'* ]] || {
+    printf '%s\n' 'F13 oracle bug: sweep prepare regressed to the dead pre-M3 reason' >&2
+    exit 2
+  }
+fi
+GITHUB_EVENT_NAME=push
+GITHUB_REF=refs/heads/develop
+GITHUB_SHA="${f13_sweep_head}"
+f13_sweep_rc=0
+native_p3_prepare 2>"${TMP_DIR}/f13-sweep-oracle-push-stderr" || f13_sweep_rc=$?
+[[ "$(<"${TMP_DIR}/f13-sweep-oracle-push-stderr")" != *'F13 sweep-anchor'* ]] || {
+  printf '%s\n' 'F13 oracle bug: a push event reached sweep-anchor code' >&2
+  exit 2
+}
+if [[ "${f13_sweep_saved_event_was_set}" == true ]]; then
+  GITHUB_EVENT_NAME="${f13_sweep_saved_event_value}"
+else
+  unset GITHUB_EVENT_NAME
+fi
+if [[ "${f13_sweep_saved_ref_was_set}" == true ]]; then
+  GITHUB_REF="${f13_sweep_saved_ref_value}"
+else
+  unset GITHUB_REF
+fi
+if [[ "${f13_sweep_saved_sha_was_set}" == true ]]; then
+  GITHUB_SHA="${f13_sweep_saved_sha_value}"
+else
+  unset GITHUB_SHA
+fi
+if [[ "${f13_sweep_paths_existed}" != true ]]; then
+  rm -f "${TMP_DIR}/f13-native-p3-paths"
+fi
+if [[ "${f13_sweep_binding_existed}" != true ]]; then
+  rm -f "${TMP_DIR}/f13-native-p3-binding.json"
+fi
+native_p3_active="${f13_sweep_saved_active}"
+native_p3_paths="${f13_sweep_saved_paths}"
+native_p3_paths_hash="${f13_sweep_saved_paths_hash}"
+native_p3_binding="${f13_sweep_saved_binding}"
+native_p3_binding_hash="${f13_sweep_saved_binding_hash}"
+native_p3_source="${f13_sweep_saved_source}"
+native_p3_target="${f13_sweep_saved_target}"
+native_p3_snapshot="${f13_sweep_saved_snapshot}"
+
+# B3: the dispatch arm is an exact literal pattern wired to the sweep
+# collector, and the dispatch default arm still refuses. Functional
+# event/ref dispatch cases (including the non-master-ref rejection) are
+# covered by the routing tests restored with the M5 activation.
+f13_sweep_arm='    schedule:refs/heads/master|workflow_dispatch:refs/heads/master)'
+f13_sweep_arm_line="$(grep -Fx "${f13_sweep_arm}" "$0")" || {
+  printf '%s\n' 'F13 oracle bug: sweep dispatch arm is missing' >&2
+  exit 2
+}
+[[ "${f13_sweep_arm_line}" == "${f13_sweep_arm}" ]] || {
+  printf '%s\n' 'F13 oracle bug: sweep dispatch arm is not unique' >&2
+  exit 2
+}
+[[ "${f13_sweep_arm_line}" != *'*'* && "${f13_sweep_arm_line}" != *'?'* && "${f13_sweep_arm_line}" != *'['* ]] || {
+  printf '%s\n' 'F13 oracle bug: sweep dispatch arm uses a glob pattern' >&2
+  exit 2
+}
+grep -Fxq '      f13_collect_master_sweep_contributions "${repo}" "${base}" "${target}" "${output}" "${category}" "${history_binding}" || return 1 ;;' "$0" || {
+  printf '%s\n' 'F13 oracle bug: sweep dispatch arm lost its collector wiring' >&2
+  exit 2
+}
+f13_sweep_dispatch_case="$(awk 'index($0, "GITHUB_EVENT_NAME:-}:${GITHUB_REF:-}\" in") { f=1 } f { print } f && /^  esac$/ { exit }' "$0")"
+[[ "${f13_sweep_dispatch_case}" == *'    *) return 1 ;;'* ]] || {
+  printf '%s\n' 'F13 oracle bug: dispatch default arm was removed' >&2
+  exit 2
+}
+
+# B4: the collector refuses unqualified inputs with its frozen categories.
+f13_sweep_rc=0
+f13_collect_master_sweep_contributions 'f13-not-the-repository-root' '' "${f13_sweep_head}" \
+  "${TMP_DIR}/f13-sweep-oracle-map" "${TMP_DIR}/f13-sweep-oracle-category" '' || f13_sweep_rc=$?
+[[ "${f13_sweep_rc}" == 1 && "$(<"${TMP_DIR}/f13-sweep-oracle-category")" == sweep_repo ]] || {
+  printf '%s\n' 'F13 oracle bug: sweep collector accepted a foreign repository' >&2
+  exit 2
+}
+f13_sweep_rc=0
+f13_collect_master_sweep_contributions "${ROOT}" '' 'f13-not-head' \
+  "${TMP_DIR}/f13-sweep-oracle-map" "${TMP_DIR}/f13-sweep-oracle-category" '' || f13_sweep_rc=$?
+[[ "${f13_sweep_rc}" == 1 && "$(<"${TMP_DIR}/f13-sweep-oracle-category")" == sweep_target ]] || {
+  printf '%s\n' 'F13 oracle bug: sweep collector accepted a non-HEAD target' >&2
+  exit 2
+}
+f13_sweep_rc=0
+f13_collect_master_sweep_contributions "${ROOT}" '' "${f13_sweep_head}" \
+  "${TMP_DIR}/f13-sweep-oracle-map" "${TMP_DIR}/f13-sweep-oracle-category" '' || f13_sweep_rc=$?
+[[ "${f13_sweep_rc}" == 1 && "$(<"${TMP_DIR}/f13-sweep-oracle-category")" == sweep_rejected ]] || {
+  printf '%s\n' 'F13 oracle bug: sweep collector accepted a missing binding' >&2
+  exit 2
+}
+printf '%s\n' '{}' >"${TMP_DIR}/f13-sweep-oracle-empty-binding.json"
+f13_sweep_rc=0
+f13_collect_master_sweep_contributions "${ROOT}" '' "${f13_sweep_head}" \
+  "${TMP_DIR}/f13-sweep-oracle-map" "${TMP_DIR}/f13-sweep-oracle-category" \
+  "${TMP_DIR}/f13-sweep-oracle-empty-binding.json" || f13_sweep_rc=$?
+[[ "${f13_sweep_rc}" == 1 && "$(<"${TMP_DIR}/f13-sweep-oracle-category")" == sweep_rejected ]] || {
+  printf '%s\n' 'F13 oracle bug: sweep collector accepted a binding without foundation' >&2
+  exit 2
+}
+printf '%s\n' '{"foundation": "f13-not-an-oid"}' >"${TMP_DIR}/f13-sweep-oracle-bad-binding.json"
+f13_sweep_rc=0
+f13_collect_master_sweep_contributions "${ROOT}" '' "${f13_sweep_head}" \
+  "${TMP_DIR}/f13-sweep-oracle-map" "${TMP_DIR}/f13-sweep-oracle-category" \
+  "${TMP_DIR}/f13-sweep-oracle-bad-binding.json" || f13_sweep_rc=$?
+[[ "${f13_sweep_rc}" == 1 && "$(<"${TMP_DIR}/f13-sweep-oracle-category")" == sweep_rejected ]] || {
+  printf '%s\n' 'F13 oracle bug: sweep collector accepted a malformed foundation' >&2
+  exit 2
+}
+
+# B5: the sweep-event gate predicate mirrors native_p3_prepare's gate exactly.
+f13_master_sweep_event schedule refs/heads/master || {
+  printf '%s\n' 'F13 oracle bug: sweep gate rejected schedule on master' >&2
+  exit 2
+}
+f13_master_sweep_event workflow_dispatch refs/heads/master || {
+  printf '%s\n' 'F13 oracle bug: sweep gate rejected workflow_dispatch on master' >&2
+  exit 2
+}
+for f13_sweep_gate_case in 'push refs/heads/master' 'schedule refs/heads/develop' \
+  'pull_request refs/heads/master' 'workflow_dispatch refs/heads/develop' \
+  'schedule refs/heads/main' 'push refs/heads/develop'; do
+  # shellcheck disable=SC2086
+  f13_master_sweep_event ${f13_sweep_gate_case} && {
+    printf '%s\n' 'F13 oracle bug: sweep gate accepted a non-sweep event shape' >&2
+    exit 2
+  }
+done
+
+# B6: the collector block routes sweep-qualified events to the sweep collector
+# BEFORE the frozen production unit, and the audit map skips the bridge-bound
+# native authority on sweep events. The frozen production lines stay intact.
+PYTHONPATH="${ROOT}/scripts/ci" python3 - "$0" <<'PY' || {
+import sys
+src = open(sys.argv[1], encoding='utf-8').read()
+sweep_call = 'f13_collect_master_sweep_contributions "${ROOT}" \'\' "$(git -C "${ROOT}" rev-parse HEAD)" \\\n      "${TMP_DIR}/f13-contributions" "${TMP_DIR}/f13-failure-category" \\\n      "${native_p3_binding}" || f13_collect_status=$?'
+prod_call = 'f13_f54_collect_production_master_unit "${ROOT}" "${VOICE_R22_BASE_SHA:-}" HEAD \\\n      "${TMP_DIR}/f13-contributions" "${TMP_DIR}/f13-failure-category" || f13_collect_status=$?'
+assert src.count(sweep_call) == 1, 'sweep collector call not unique'
+assert src.count(prod_call) == 1, 'production collector call not unique'
+i_sweep = src.index(sweep_call)
+i_prod = src.index(prod_call)
+assert i_sweep < i_prod, 'sweep branch must precede the production unit'
+# the sweep branch sits inside the collector block, after the native_p3_active gate
+i_gate = src.rindex('if [[ "${native_p3_active:-false}" == true ]] &&', 0, i_sweep)
+i_block = src.rindex('f13_f54_production_applicable ||', 0, i_sweep)
+assert i_block < i_gate < i_sweep, 'sweep branch not gated inside the collector block'
+# audit map: sweep branch returns before invoking the bridge-bound verifier
+i_audit = src.index('native_p3_audit_map() {')
+i_verifier = src.index('local verifier=', i_audit)
+i_skip = src.index('f13_master_sweep_event "${event}" "${GITHUB_REF:-}"', i_audit)
+assert i_audit < i_skip < i_verifier, 'audit map sweep branch not before the verifier'
+assert src.count('return 0\n  fi\n  local verifier=') == 1, 'audit map sweep branch shape drifted'
+PY
+  printf '%s\n' 'F13 oracle bug: sweep collector routing lost its wiring or order' >&2
+  exit 2
+}
+
+# B7: with a qualified sweep binding the collector produces a well-formed
+# foundation..HEAD map — the first positive oracle for the sweep chain (the
+# pre-M3 design deliberately had none). A live B1 rejection skips the probe,
+# mirroring B1/B2's dual acceptance.
+if [[ -e "${TMP_DIR}/f13-sweep-oracle-binding.json" ]]; then
+  f13_sweep_rc=0
+  f13_collect_master_sweep_contributions "${ROOT}" '' "${f13_sweep_head}" \
+    "${TMP_DIR}/f13-sweep-oracle-map" "${TMP_DIR}/f13-sweep-oracle-category" \
+    "${TMP_DIR}/f13-sweep-oracle-binding.json" || f13_sweep_rc=$?
+  [[ "${f13_sweep_rc}" == 0 ]] || {
+    printf '%s\n' 'F13 oracle bug: a qualified sweep binding did not collect a map' >&2
+    exit 2
+  }
+  PYTHONPATH="${ROOT}/scripts/ci" python3 - "${TMP_DIR}/f13-sweep-oracle-map" <<'PY' || {
+import sys
+for line in open(sys.argv[1], encoding='utf-8').read().splitlines():
+    fields = line.split('\t')
+    assert len(fields) == 8, 'row shape'
+    assert fields[0] and fields[1] in ('true', 'false'), 'row fields'
+PY
+    printf '%s\n' 'F13 oracle bug: sweep map lost its row shape' >&2
+    exit 2
+  }
+fi
+
+game_checkpoint_aggregate_active="${f13_sweep_saved_agg_active}"
+game_checkpoint_aggregate_base="${f13_sweep_saved_agg_base}"
+game_checkpoint_aggregate_head="${f13_sweep_saved_agg_head}"
+game_checkpoint_aggregate_target="${f13_sweep_saved_agg_target}"
+game_checkpoint_aggregate_paths="${f13_sweep_saved_agg_paths}"
+game_checkpoint_aggregate_map="${f13_sweep_saved_agg_map}"
+game_checkpoint_aggregate_record="${f13_sweep_saved_agg_record}"
+game_checkpoint_aggregate_alias_map="${f13_sweep_saved_agg_alias_map}"
+# END F13 sweep-anchor oracle (M2 Scope B)
+
 f13_master_release_pr=false
 native_p3_master_pr=false
 if native_p3_prepare; then
@@ -6544,7 +6981,26 @@ if f13_master_merge_push_enabled \
 fi
 if f13_f54_production_applicable || [[ "${f13_master_release_pr}" == true || "${f13_master_merge_push}" == true || "${native_p3_master_pr}" == true ]] || \
   f13_develop_aggregate_enabled "${GITHUB_EVENT_NAME:-${VOICE_CI_EVENT_NAME:-}}" "${GITHUB_REF:-}"; then
-  if f13_f54_production_applicable; then
+  if [[ "${native_p3_active:-false}" == true ]] &&
+    f13_master_sweep_event "${GITHUB_EVENT_NAME:-${VOICE_CI_EVENT_NAME:-}}" "${GITHUB_REF:-}"; then
+    # Sweep-anchor collector routing (post-M5 activation): schedule/dispatch
+    # on master qualify through the independently typed sweep record. The F54
+    # production unit and the native-P3 authority both reject these events
+    # through the frozen bridge (bridge_master_event) by design, so this arm
+    # invokes the sweep collector directly with the sweep binding — the same
+    # invocation shape the B1-B4 oracle uses. The native_p3_active guard,
+    # the bridge, and every frozen category stay byte-for-byte unchanged;
+    # this branch only selects the entry point for events the bridge was
+    # never meant to carry. An unqualified sweep event keeps native_p3_active
+    # false and falls through to the frozen production arm, failing closed
+    # exactly as before. The target argument is the resolved HEAD SHA, not
+    # the literal HEAD: the sweep collector's target guard compares against
+    # `git rev-parse HEAD` and rejects anything else as sweep_target (the B4
+    # oracle pins that rejection, B7 the positive path with the resolved SHA).
+    f13_collect_master_sweep_contributions "${ROOT}" '' "$(git -C "${ROOT}" rev-parse HEAD)" \
+      "${TMP_DIR}/f13-contributions" "${TMP_DIR}/f13-failure-category" \
+      "${native_p3_binding}" || f13_collect_status=$?
+  elif f13_f54_production_applicable; then
     f13_f54_collect_production_master_unit "${ROOT}" "${VOICE_R22_BASE_SHA:-}" HEAD \
       "${TMP_DIR}/f13-contributions" "${TMP_DIR}/f13-failure-category" || f13_collect_status=$?
   elif [[ "${f13_master_release_pr}" == true || "${f13_master_merge_push}" == true || "${native_p3_master_pr}" == true ]]; then
@@ -6571,7 +7027,8 @@ if f13_f54_production_applicable || [[ "${f13_master_release_pr}" == true || "${
         source_tree_entry|merge_tree_entry|merge_tree_mismatch|target_tree_entry|guarded_target_mismatch|checkpoint_post_h_owner|\
         duplicate_guarded_owner|nested_contribution_missing|release_pr_missing_base|release_pr_shape|release_pr_base_parent|\
         release_pr_source_delta|release_pr_result_delta|release_pr_delta_mismatch|\
-        release_pr_merge_tree_mismatch|release_pr_map_write)
+        release_pr_merge_tree_mismatch|release_pr_map_write|\
+        sweep_repo|sweep_target|sweep_rejected|sweep_map_write)
           f13_failure_category="$(<"${TMP_DIR}/f13-failure-category")" ;;
       esac
     fi

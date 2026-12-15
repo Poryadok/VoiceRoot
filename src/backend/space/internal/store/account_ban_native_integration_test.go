@@ -121,16 +121,57 @@ func nativeBanExecute(t *testing.T, st *SpaceStore, space, account, actor, opera
 	return nativeBanExecuteReason(t, st, space, account, actor, operation, hint, nil, authorize)
 }
 
+// nativeBanExecuteReason drives one flagged BanMember RPC and requires a
+// complete operation. Component fixtures stay far below accountBanChunkSize,
+// so the flagged single RPC is identical to legacy; multi-chunk fixtures
+// drive nativeBanExecuteChunked instead. The flag mirrors the production
+// gateway, keeping the real receiver path under test.
 func nativeBanExecuteReason(t *testing.T, st *SpaceStore, space, account, actor, operation uuid.UUID, hint *uuid.UUID, reason *string, authorize func(context.Context) error) error {
 	t.Helper()
-	r := &spacev1.BanMemberRequest{SpaceId: space.String(), AccountId: account.String(), Reason: reason}
+	r := &spacev1.BanMemberRequest{SpaceId: space.String(), AccountId: account.String(), Reason: reason, ChunkedRetirementSupported: true}
 	if hint != nil {
 		value := hint.String()
 		r.ProfileId = &value
 	}
 	nativeBanIntentField(t, r, operation)
 	ctx, call := nativeBanCall(t, r, actor)
-	return st.BanAccount(ctx, AccountBanInput{SpaceID: space, AccountID: account, ActorProfileID: actor, ProfileHint: hint, Reason: reason, InitiatingCall: call, Request: r, Authorize: authorize})
+	complete, err := st.BanAccount(ctx, AccountBanInput{SpaceID: space, AccountID: account, ActorProfileID: actor, ProfileHint: hint, Reason: reason, InitiatingCall: call, Request: r, Authorize: authorize})
+	if err == nil {
+		require.True(t, complete, "single-chunk flagged ban must complete; use nativeBanExecuteChunked for larger cohorts")
+	}
+	return err
+}
+
+// nativeBanExecuteChunked drives a flagged account ban to completion through
+// repeated byte-identical BanMember RPCs — the gateway loop contract: the
+// request is built once, every attempt carries a fresh signed admission, and
+// committed chunks persist while the operation stays CAPTURING until the
+// final chunk reports complete. The bound mirrors the gateway cap; onChunk
+// observes every attempt (1-based, elapsed, complete) as it returns.
+func nativeBanExecuteChunked(t *testing.T, st *SpaceStore, space, account, actor, operation uuid.UUID, hint *uuid.UUID, reason *string, authorize func(context.Context) error, onChunk func(attempt int, elapsed time.Duration, complete bool)) error {
+	t.Helper()
+	r := &spacev1.BanMemberRequest{SpaceId: space.String(), AccountId: account.String(), Reason: reason, ChunkedRetirementSupported: true}
+	if hint != nil {
+		value := hint.String()
+		r.ProfileId = &value
+	}
+	nativeBanIntentField(t, r, operation)
+	for attempt := 1; attempt <= 64; attempt++ {
+		ctx, call := nativeBanCall(t, r, actor)
+		started := time.Now()
+		complete, err := st.BanAccount(ctx, AccountBanInput{SpaceID: space, AccountID: account, ActorProfileID: actor, ProfileHint: hint, Reason: reason, InitiatingCall: call, Request: r, Authorize: authorize})
+		elapsed := time.Since(started)
+		if onChunk != nil {
+			onChunk(attempt, elapsed, complete)
+		}
+		if err != nil {
+			return err
+		}
+		if complete {
+			return nil
+		}
+	}
+	return fmt.Errorf("chunked account ban did not complete within 64 attempts")
 }
 
 func nativeBanAssertNoEffect(t *testing.T, pool *pgxpool.Pool, space uuid.UUID) {
@@ -344,4 +385,132 @@ func TestAccountBanNative50(t *testing.T) {
 		require.NoError(t, serving.QueryRow(ctx, `SELECT count(*) FROM space_members WHERE space_id=$1 AND profile_id=$2`, space, nativeBanProfile(9)).Scan(&published))
 		require.Zero(t, published)
 	})
+}
+
+// TestAccountBanChunkedRetirement50 pins the chunked contract end-to-end on
+// the real transition50 fixture at a test-overridden chunk size (K=2), which
+// splits account 2's matched set {2,3,5} into two chunks:
+//   - chunk 1 commits {2,3}; the roster-retained profile 2 never leaves the
+//     cohort (native_membership_guard.cohort keeps revoked roster rows), so
+//     chunk 2 re-matches {2,5} and retires the remainder as the final chunk;
+//   - hinted profile 3 is a plain member: chunk 1 retires it out of the
+//     cohort entirely, so chunk 2's capture cannot see it and the retirement
+//     TX must qualify its history under this operation (hint deferral);
+//   - the second RPC's capture fails before any retire write: committed
+//     chunk 1 stays durable while the operation stays CAPTURING (P3);
+//   - resume completes the operation, commits the reconstructed full matched
+//     set {2,3,5} and publishes the ban head exactly once;
+//   - the completed intent replays as an authenticated no-op.
+//
+// Runs after TestAccountBanNative50, which enrolled space 14; this test only
+// checks readiness through the serving login and never re-enrolls.
+func TestAccountBanChunkedRetirement50(t *testing.T) {
+	ctx := context.Background()
+	dsn := os.Getenv("SPACE_BAN_TEST_DATABASE_URL")
+	require.NotEmpty(t, dsn, "real45-transition50 seeded fixture required")
+	owner, err := pgxpool.New(ctx, dsn)
+	require.NoError(t, err)
+	t.Cleanup(owner.Close)
+	space := nativeBanSpace(14)
+	serving := projectionServingLogin(t, ctx, owner)
+	read := &SpaceStore{Pool: serving}
+	require.NoError(t, read.withOwnershipScope(ctx, []uuid.UUID{space}, func(scoped *SpaceStore) error {
+		return scoped.RequireScopedNativeMembershipReadiness(ctx, space)
+	}), "space 14 must already be enrolled by TestAccountBanNative50")
+	oldChunkSize := accountBanChunkSize
+	accountBanChunkSize = 2
+	t.Cleanup(func() { accountBanChunkSize = oldChunkSize })
+
+	calls := 0
+	const failCaptureCall = 2
+	st := &SpaceStore{Pool: serving, AccountCaptures: nativeBanCaptureFixture(func(_ context.Context, r *userv1.CaptureSpaceMemberAccountBindingsRequest) (*userv1.CaptureSpaceMemberAccountBindingsResponse, error) {
+		calls++
+		if calls == failCaptureCall {
+			return nil, fmt.Errorf("injected chunked capture failure")
+		}
+		return nativeBanOwnerFixture(r), nil
+	})}
+	allow := func(context.Context) error { return nil }
+	hint := nativeBanProfile(3)
+	operation := uuid.New()
+
+	qualifiedAccount2 := func() []uuid.UUID {
+		rows, err := serving.Query(ctx, `SELECT DISTINCT profile_id FROM space_account_qualifications WHERE space_id=$1 AND account_id=$2 ORDER BY profile_id`, space, nativeBanAccount(2))
+		require.NoError(t, err)
+		var profiles []uuid.UUID
+		for rows.Next() {
+			var profile uuid.UUID
+			require.NoError(t, rows.Scan(&profile))
+			profiles = append(profiles, profile)
+		}
+		require.NoError(t, rows.Err())
+		rows.Close()
+		return profiles
+	}
+	memberProfiles := func() []uuid.UUID {
+		rows, err := serving.Query(ctx, `SELECT profile_id FROM space_members WHERE space_id=$1 ORDER BY profile_id`, space)
+		require.NoError(t, err)
+		var profiles []uuid.UUID
+		for rows.Next() {
+			var profile uuid.UUID
+			require.NoError(t, rows.Scan(&profile))
+			profiles = append(profiles, profile)
+		}
+		require.NoError(t, rows.Err())
+		rows.Close()
+		return profiles
+	}
+	assertCapturingNoPublication := func() {
+		var state string
+		require.NoError(t, serving.QueryRow(ctx, `SELECT state FROM space_account_ban_operations WHERE actor_profile_id=$1 AND client_operation_id=$2`, nativeBanProfile(1), operation).Scan(&state))
+		require.Equal(t, "CAPTURING", state, "an unfinished chunked operation never publishes COMMITTED")
+		var matchedNull bool
+		require.NoError(t, serving.QueryRow(ctx, `SELECT matched_profiles IS NULL FROM space_account_ban_operations WHERE actor_profile_id=$1 AND client_operation_id=$2`, nativeBanProfile(1), operation).Scan(&matchedNull))
+		require.True(t, matchedNull, "CAPTURING publishes no matched set")
+		nativeBanAssertNoEffect(t, serving, space)
+	}
+	assertSliceRetirement := func() {
+		var roster2Revoked, roster5Live int
+		require.NoError(t, serving.QueryRow(ctx, `SELECT (SELECT count(*) FROM community_roster_members WHERE space_id=$1 AND profile_id=$2 AND revoked_at IS NOT NULL),(SELECT count(*) FROM community_roster_members WHERE space_id=$1 AND profile_id=$3 AND revoked_at IS NULL)`, space, nativeBanProfile(2), nativeBanProfile(5)).Scan(&roster2Revoked, &roster5Live))
+		require.Equal(t, 1, roster2Revoked, "the sliced roster row is revoked")
+		require.Equal(t, 1, roster5Live, "the roster profile outside the slice stays live until the final chunk")
+	}
+
+	// Chunk 1 commits {2,3}; the next RPC's capture fails before any retire
+	// write. P3: the committed chunk stays durable, nothing is published.
+	err = nativeBanExecuteChunked(t, st, space, nativeBanAccount(2), nativeBanProfile(1), operation, &hint, nil, allow, func(attempt int, _ time.Duration, complete bool) {
+		if attempt == 1 {
+			require.False(t, complete, "the first chunk of two must not complete the operation")
+			assertCapturingNoPublication()
+			require.Equal(t, []uuid.UUID{nativeBanProfile(2), nativeBanProfile(3), nativeBanProfile(5)}, qualifiedAccount2(), "the first chunk qualifies the whole matched set")
+			require.Equal(t, []uuid.UUID{nativeBanProfile(1), nativeBanProfile(6)}, memberProfiles(), "the first chunk retired its slice")
+			assertSliceRetirement()
+		}
+	})
+	require.ErrorIs(t, err, ErrAccountBanUnavailable)
+	require.Equal(t, 2, calls)
+	assertCapturingNoPublication()
+	require.Equal(t, []uuid.UUID{nativeBanProfile(2), nativeBanProfile(3), nativeBanProfile(5)}, qualifiedAccount2(), "a failed chunk rolls back only itself; committed chunk 1 stays durable (P3)")
+	assertSliceRetirement()
+
+	// Resume with the byte-identical request: the re-claim replans the shrunken
+	// cohort, the deferred hint 3 is qualified from chunk 1's history, and the
+	// final chunk commits the reconstructed full matched set.
+	require.NoError(t, nativeBanExecuteChunked(t, st, space, nativeBanAccount(2), nativeBanProfile(1), operation, &hint, nil, allow, func(_ int, _ time.Duration, complete bool) {
+		require.True(t, complete, "resume drives the remaining cohort in one final chunk")
+	}))
+	var matched int
+	require.NoError(t, serving.QueryRow(ctx, `SELECT cardinality(matched_profiles) FROM space_account_ban_operations WHERE actor_profile_id=$1 AND client_operation_id=$2 AND state='COMMITTED'`, nativeBanProfile(1), operation).Scan(&matched))
+	require.Equal(t, 3, matched, "the final COMMITTED reconstructs the full matched set across chunks")
+	var banned, audit, revoked int
+	require.NoError(t, serving.QueryRow(ctx, `SELECT (SELECT count(*) FROM space_bans WHERE space_id=$1 AND account_id=$2),(SELECT count(*) FROM audit_log WHERE space_id=$1 AND action='member_banned'),(SELECT count(*) FROM community_roster_members WHERE space_id=$1 AND revoked_at IS NOT NULL)`, space, nativeBanAccount(2)).Scan(&banned, &audit, &revoked))
+	require.Equal(t, 1, banned, "the ban head publishes exactly once, only at the final chunk")
+	require.Equal(t, 1, audit)
+	require.Equal(t, 2, revoked, "the final chunk retires the remaining roster profile")
+	require.Equal(t, []uuid.UUID{nativeBanProfile(1), nativeBanProfile(6)}, memberProfiles())
+	// The completed intent replays as an authenticated no-op through the same
+	// flagged single-RPC path.
+	require.NoError(t, nativeBanExecute(t, st, space, nativeBanAccount(2), nativeBanProfile(1), operation, &hint, allow))
+	require.NoError(t, serving.QueryRow(ctx, `SELECT cardinality(matched_profiles) FROM space_account_ban_operations WHERE actor_profile_id=$1 AND client_operation_id=$2 AND state='COMMITTED'`, nativeBanProfile(1), operation).Scan(&matched))
+	require.Equal(t, 3, matched, "replay never mutates the committed operation")
 }

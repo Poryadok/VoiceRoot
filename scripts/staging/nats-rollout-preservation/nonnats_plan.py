@@ -101,19 +101,22 @@ def semantic(obj):
 
 
 def _secret(obj, desired):
-    if set(desired) - {'required_keys', 'min_lengths', 'predicates', 'type', 'binary_keys'}:
+    if set(desired) - {'required_keys', 'min_lengths', 'predicates', 'type', 'binary_keys', 'allow_empty'}:
         _fail('secret_predicate_invalid')
     keys = desired.get('required_keys')
     lengths = desired.get('min_lengths', {})
     predicates = desired.get('predicates', {})
     binary = desired.get('binary_keys', [])
+    allow_empty = desired.get('allow_empty', [])
     if (not isinstance(keys, list) or not keys or any(not isinstance(k, str) or not k for k in keys)
             or len(set(keys)) != len(keys) or not isinstance(lengths, dict)
             or any(k not in keys or type(v) is not int or v < 1 for k, v in lengths.items())
             or not isinstance(predicates, dict) or set(predicates) - {'auth_mail'}
             or any(v is not True for v in predicates.values())
             or not isinstance(binary,list) or binary not in ([],['truststore.p12'])
-            or any(k not in keys for k in binary)):
+            or any(k not in keys for k in binary)
+            or not isinstance(allow_empty, list) or any(not isinstance(k, str) or not k for k in allow_empty)
+            or len(set(allow_empty)) != len(allow_empty) or any(k not in keys for k in allow_empty)):
         _fail('secret_predicate_invalid')
     if 'type' in desired and obj.get('type', 'Opaque') != desired['type']:
         _fail('secret_type_mismatch')
@@ -122,7 +125,7 @@ def _secret(obj, desired):
         for key in keys:
             raw = base64.b64decode(obj['data'][key], validate=True)
             value = raw if key in binary else raw.decode('utf-8')
-            if not value.strip() or len(value) < lengths.get(key, 1):
+            if key not in allow_empty and (not value.strip() or len(value) < lengths.get(key, 1)):
                 _fail('required_secret_key_invalid')
             values[key] = value
     except (KeyError, ValueError, TypeError, UnicodeError):

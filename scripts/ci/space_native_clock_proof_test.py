@@ -22,6 +22,7 @@ class ClockFixtureCleanupTests(unittest.TestCase):
         transition50 = text.index("receipt account-ban-transition50", transition45)
         ordered = [
             ('account-ban-native', 'space_account_ban_native50_required.json', 'TestAccountBanNative50'),
+            ('account-ban-chunked', 'space_account_ban_chunked50_required.json', 'TestAccountBanChunkedRetirement50'),
             ('account-ban-ledger', 'space_account_ban_ledger50_required.json', 'TestAccountBanLedgerGuards50'),
             ('account-ban-expiry', 'space_account_ban_expiry_required.json', 'TestAccountBanFixtureClockExpiry'),
         ]

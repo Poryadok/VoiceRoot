@@ -119,10 +119,11 @@ func TestAccountBanLockWaitExhaustsOriginalBudget50(t *testing.T) {
 	verified, call := nativeBanCall(t, r, nativeBanProfile(1))
 	result := make(chan error, 1)
 	go func() {
-		result <- st.BanAccount(verified, AccountBanInput{SpaceID: space, AccountID: nativeBanAccount(2), ActorProfileID: nativeBanProfile(1), InitiatingCall: call, Request: r, Authorize: func(context.Context) error {
+		_, err := st.BanAccount(verified, AccountBanInput{SpaceID: space, AccountID: nativeBanAccount(2), ActorProfileID: nativeBanProfile(1), InitiatingCall: call, Request: r, Authorize: func(context.Context) error {
 			t.Error("expired actor must not reach a fresh Role observation")
 			return nil
 		}})
+		result <- err
 	}()
 	// The actual DB fence is held across the original opaque ingress budget.
 	// No fake request timestamp, renewed proof or transaction-start DB time.

@@ -622,7 +622,7 @@ Promtail ставит label **`namespace`** из pod metadata; **`request_id`** 
 
 | Изменения в | Локально                                                          |
 |-------------|-------------------------------------------------------------------|
-| Репозиторий целиком (sign-off / tier 3) | **`make build-all`** + **`make flutter-ci`** — как nightly **`local-ci-parity`**; на каждый коммит не обязательно |
+| Репозиторий целиком (sign-off / tier 3) | **`make build-all`** + **`make flutter-ci`**; nightly **`local-ci-parity`** использует параллельный CI-вариант **`make build-all-ci`** + **`make flutter-ci`**; на каждый коммит не обязательно |
 | Flutter (как в CI, на хосте с SDK) | из корня: **`make flutter-ci`** — tokens/contrast/a11y-web-axe, `flutter pub get`, `flutter analyze`, `flutter test` в `src/frontend/` (в т.ч. якорный `test/e2e_readiness_test.dart`). Device-driver host matrix: `flutter test integration_test/device_driver_smoke_test.dart -d flutter-tester` (CI job **`flutter-device-driver`**). Android emulator (skips without device): `flutter test integration_test/android_emulator_deeplink_test.dart -d emulator-5554`. См. [`integration_test/README.md`](../src/frontend/integration_test/README.md) и скилл `flutter-web-client-testing` |
 | Go-сервис   | `cd src/backend/<service> && CGO_ENABLED=0 go test ./...`; общий прогон — **`make golangci-ci`** из корня или `golangci-lint run ./...` в каталоге модуля; для Gateway дополнительно `CGO_ENABLED=1 go test -race ./...` (цель **`gateway-test-race-ci`**, входит в `build-all`) |
 | Voice R22.3 D1 | Из `src/backend/voice`: `go test ./internal/roomlifecycle -run '^Test(VoiceDBRedisDivergenceMigration|PostgresLifecycleStore)_D1[^0-9].*$' -count=1`; Testcontainers владеет изолированной PostgreSQL DB и cleanup, shared Compose data не используется. |
@@ -1056,7 +1056,7 @@ Friendship Pending (§4.3) remains distinct from stranger-DM requests
 (§1.1b/1.3a); full original DoD and deployment acceptance require the current
 head's actual artifacts and independent review.
 
-Файлы workflow лежат в репозитории; **они начинают выполняться только после** публикации репозитория на GitHub и включения Actions (ветки, secrets для GHCR/staging — [DEPLOYMENT.md](DEPLOYMENT.md)). Локально перед PR — минимум по затронутому коду (таблица выше); полный sign-off: **`make build-all`** + **`make flutter-ci`** (как nightly job **`local-ci-parity`**).
+Файлы workflow лежат в репозитории; **они начинают выполняться только после** публикации репозитория на GitHub и включения Actions (ветки, secrets для GHCR/staging — [DEPLOYMENT.md](DEPLOYMENT.md)). Локально перед PR — минимум по затронутому коду (таблица выше); полный sign-off: **`make build-all`** + **`make flutter-ci`** (nightly job **`local-ci-parity`** использует параллельный CI-вариант **`make build-all-ci`**).
 
 ### Node.js в workflow и фронтовых пакетах
 
@@ -1079,9 +1079,9 @@ Self-hosted runner на staging: версия runner **≥ 2.327.1** для node
 
 | Tier | Когда | Что |
 |------|--------|-----|
-| **1 — fast** | каждый PR; push в `master` | path-filtered: protobuf, compose-config, `flutter` (analyze+test), golangci и `backend-go` matrix **только затронутые** сервисы (`go test -short`), **`backend-go-integration-pr`** (полный `go test` по matrix на PR), job **`ci-gate`**. Docker build verify на PR; push в GHCR — только изменённые образы на `master` + **promote** остальных с `github.event.before`. |
+| **1 — fast** | каждый PR; push в `master` | **every PR, always run**: **`ci-gate`**, **`current-diff-contract`** (exact PR parents, clean merge tree, immutable migrations), **`affected-check-plan`** (planner artifact), **`changes`** (path selector). **path-selected на PR** (skipped когда paths unchanged): protobuf, compose-config, `ci-script-tests` (4 shards `policy`/`runtime`/`staging`/`proofs`), `compose-e2e` (PR leg на global/`ci_global`/`flutter_live_suite` — plus schedule + master-push legs), `flutter-unit-plan`+`flutter-unit-tests` (4 shards)+`flutter-unit-receipts`, `flutter` и proofs (`music`/`help`/`startup`/`device-driver`/key-backup goldens), golangci, `backend-go-pkg`, `backend-go` matrix, `backend-go-integration-pr` (полный `go test` по matrix на PR) + `backend-go-integration-evidence`, per-service proofs (`story-lfp`, `user-association`, `notification-quota`, `role-space-receipt`, `realtime-lifecycle`, `chat-lifecycle`, `chat-auth-java` — global/CI wiring only, `space-native-installer`, `space-autovacuum`, `messaging-threadlist`, `voice-ledger`, `bot-membership`, `role-migration`, `analytics-clickhouse`, `local-docker-isolation`, `t31-critical`, `a1-attachment-restart-proof`), Auth (`backend-auth` + `backend-auth-image` build verify), Developer Portal, web, admin. Docker build verify на PR (`push: false`); push в GHCR — только изменённые образы на `master` + **promote** остальных с `github.event.before`. |
 | **2 — platform / E2E** | push в `master` (и `workflow_dispatch` → `full`) | selective **build** + **promote** + artifact `stack.lock.yaml`; job **`deploy-staging`** (`workflow_call`) при `STAGING_DEPLOY_ENABLED=true`; Flutter platform smokes (`run_flutter_tier2`); **`compose-e2e`** при изменениях compose, frontend, global, admin или developer-portal (не при Go-only backend diff). |
-| **3 — parity** | cron 02:00 UTC; `workflow_dispatch` → `tier3-only` или `full` | **`local-ci-parity`** (`make build-all` + `make flutter-ci`), **`backend-go-integration`** (полный `go test` без `-short`), **`compose-e2e`** на schedule. |
+| **3 — parity** | cron 02:00 UTC; `workflow_dispatch` → `tier3-only` или `full` | **`local-ci-parity`** (`make build-all-ci` + `make flutter-ci`), **`backend-go-integration`** (полный `go test` без `-short`), **`compose-e2e`** на schedule. |
 
 Ручной запуск CI: **Actions → CI → Run workflow** — профиль `auto` (как PR по diff), `tier3-only` (ночной набор), `full` (все тиры).
 
@@ -1137,10 +1137,21 @@ make -j4 ci-script-tests-pr
 Полный прогон — `make ci-script-tests`; отдельно replay —
 `VOICE_CONTRACT_PROFILE=full bash scripts/ci/voice-db-runtime-provisioning-contract_test.sh`.
 
-The full `voice-history-audit` runs nightly at 02:00 UTC and on a manual full
-CI dispatch. It is not a dependency of `ci-gate` or staging validation.
-Production deployment checks the exact image-tag commit against the latest
-successful scheduled audit and its intervening history. The baseline is reused
+Since the 2026-12-09 activation of the F13-SWEEP-ANCHOR-v1 identity (TT card
+CI-HISTORY-AUDIT; record
+[`testing/f13-sweep-anchor-v1.json`](testing/f13-sweep-anchor-v1.json),
+procedure
+[`testing/f13-sweep-anchor-v1/RECORD_PUBLICATION.md`](testing/f13-sweep-anchor-v1/RECORD_PUBLICATION.md)),
+the full `voice-history-audit` runs on `schedule` and on full-profile
+`workflow_dispatch` runs bound to `refs/heads/master`: those triggers qualify
+the pinned sweep-anchor state identity (reviewed foundation, guarded-path
+manifest, unit closure, owner map, reviewed catalog) instead of the push/PR
+bridge event, so the 2026-12-07 structural red no longer applies. PR events
+keep the `history_audit` path-filtered obligation. It is not a dependency of
+`ci-gate` or staging validation. Production deployment checks the exact
+image-tag commit against the latest successful scheduled audit and its
+intervening history; the scheduled baseline producer resumes with the
+restored schedule trigger. The baseline is reused
 only when the source is an ancestor and every intervening change is known to
 be unrelated; a new merge, unknown inputs, a missing baseline, or an unverifiable history
 cause a fresh full audit. The currently recognized unrelated scope is limited
@@ -1202,6 +1213,7 @@ live smoke duration, provider coverage or product acceptance.
 - The live MatchFound Compose scenario layers `docker-compose.voice-space-media.yml` over the base stack. On Linux, generate its fixture with `PHASE0_MATCHSQUAD_FIXTURE_UID=65532` so the image's existing nonroot Chat and Matchmaking processes can read only their owner-only provider material; mounts remain read-only. The fixture supplies a disposable Matchmaking signer/JWKS, dedicated mTLS material for Chat and Voice provisioning, and the paired Gateway-to-Voice delegated-member listener required by Voice's fail-closed startup contract. CI proof wrappers restore only these fixture paths to the runner before removing their temporary directory. Production still needs its separately managed Matchmaking signing keys, published JWKS, trust configuration, and certificates.
 - **A1 isolated Flutter proof:** `make compose-a1-flutter-profile-handoff` runs ordered T-055 profile handoff, T-106 soft-delete, T-107 folders/Quick Access persistence, and pending-email logout → fresh login → verification against its own Compose project and ports.
 - On PR/master runs, `ci-gate` requires literal success from each selected acceptance job, including the A1 proofs, Flutter key-backup matrix/platform jobs, and analytics integration/smoke jobs. Their existing path/event selectors remain authoritative; intentionally unselected jobs may skip. CI-only changes still check selected jobs even when the `code` filter is false. Offline selector/result coverage runs with `make verify-required-jobs-test`.
+- Temporary quarantine (CI-UNBLOCK): broken non-essential jobs listed in [`.github/ci/quarantine.json`](../.github/ci/quarantine.json) are skipped on all events and logged by the gate as "QUARANTINED ... not validated". The exemption applies only to `skipped` results; a real failure still blocks. Return is a fix-PR removing the entry with a green run of that job. Ordinary master code pushes no longer trigger tier-3 full validation; the nightly cron, explicit full dispatch and the source-owned full application request retain it. See [gate policy](../.github/ci/gate-policy.md).
 - T-055 fixture readiness observes the selected fresh DM's Chat `last_message_at` projection before recording the handoff. Messaging preview visibility alone does not prove that Chat's asynchronous ordering projection has settled. The measured two-page/item/cursor/hello-order assertions remain unchanged.
 - Манифест фич: [`.github/ci/e2e-features.yml`](../.github/ci/e2e-features.yml).
 - Flutter live helper `registerUser` завершает публичный email verification flow через compose-only Resend fixture: `otp/send` → `GET /emails/latest?to=<unique-email>` → `otp/verify`. Compose публикует fixture только на loopback; изолированный runner передаёт его URL через `VOICE_AUTH_MAIL_STUB_URL`. Staging/production сохраняют стандартный endpoint `https://api.resend.com/emails`.

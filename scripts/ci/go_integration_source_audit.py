@@ -93,6 +93,8 @@ DEDICATED = {
         'space-native-installer-integration',
     ('space', 'voice/backend/space/internal/store', 'TestAccountBanNative50'):
         'space-native-installer-integration',
+    ('space', 'voice/backend/space/internal/store', 'TestAccountBanChunkedRetirement50'):
+        'space-native-installer-integration',
     ('space', 'voice/backend/space/internal/store', 'TestAccountBanLedgerGuards50'):
         'space-native-installer-integration',
     ('space', 'voice/backend/space/internal/store', 'TestAccountBanFixtureClockExpiry'):
@@ -108,6 +110,28 @@ DEDICATED = {
     ('space', 'voice/backend/space/internal/store', 'TestNative51FixtureCommitTrusted50'):
         'space-native-installer-integration',
     ('space', 'voice/backend/space/internal/store', 'TestNative51FreezeRequiresBoundProofAndPreservesMembership'):
+        'space-native-installer-integration',
+    ('space', 'voice/backend/space/internal/store', 'TestAccountBanOver100Retry50'):
+        'space-native-installer-integration',
+    ('space', 'voice/backend/space/internal/store', 'TestNative51FixtureFailedOver100Capture'):
+        'space-native-installer-integration',
+    ('space', 'voice/backend/space/internal/store', 'TestNative51Over100BanOnlyCatalogCalls'):
+        'space-native-installer-integration',
+    ('space', 'voice/backend/space/internal/nativeinstaller', 'TestProductionLegacy24InspectReadOnlyWithActiveClient'):
+        'space-native-installer-integration',
+    ('space', 'voice/backend/space/internal/nativeinstaller', 'TestLegacy24LogicalRestoreCanonicalEquivalence'):
+        'space-native-installer-integration',
+    ('space', 'voice/backend/space/internal/nativeinstaller', 'TestProductionLegacy24OriginalVerifyAndNoAdoption'):
+        'space-native-installer-integration',
+    ('space', 'voice/backend/space/internal/nativeinstaller', 'TestProductionLegacy24FixedSearchPath'):
+        'space-native-installer-integration',
+    ('space', 'voice/backend/space/internal/nativeinstaller', 'TestProductionLegacy24LostEventNeverReplaysCommittedPrefix'):
+        'space-native-installer-integration',
+    ('space', 'voice/backend/space/internal/nativeinstaller', 'TestLegacy24Exact25TransitionPreservesSourceRows'):
+        'space-native-installer-integration',
+    ('space', 'voice/backend/space/internal/nativeinstaller', 'TestProductionLegacy24PopulatedChain'):
+        'space-native-installer-integration',
+    ('space', 'voice/backend/space/internal/nativeinstaller', 'TestProductionLegacy25PopulatedChainAndRetainedVerify'):
         'space-native-installer-integration',
 }
 

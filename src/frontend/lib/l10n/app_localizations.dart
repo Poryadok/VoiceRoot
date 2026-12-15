@@ -398,6 +398,78 @@ abstract class AppLocalizations {
   /// **'Invalid or expired code.'**
   String get authErrorInvalidOtp;
 
+  /// No description provided for @registerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Create your account'**
+  String get registerTitle;
+
+  /// No description provided for @registerSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill in the details to create your account.'**
+  String get registerSubtitle;
+
+  /// No description provided for @registerTypePickerLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Account type'**
+  String get registerTypePickerLabel;
+
+  /// No description provided for @registerTypePersonal.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal'**
+  String get registerTypePersonal;
+
+  /// No description provided for @registerTypeOrganization.
+  ///
+  /// In en, this message translates to:
+  /// **'Organization'**
+  String get registerTypeOrganization;
+
+  /// No description provided for @registerDisplayNameOrganization.
+  ///
+  /// In en, this message translates to:
+  /// **'Organization name'**
+  String get registerDisplayNameOrganization;
+
+  /// No description provided for @registerTagOrganizationLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Organization tag'**
+  String get registerTagOrganizationLabel;
+
+  /// No description provided for @registerTagPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Free tag: @{base}'**
+  String registerTagPreview(String base);
+
+  /// No description provided for @registerTagAssignedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'If this tag is taken, the system adds a short ending.'**
+  String get registerTagAssignedHint;
+
+  /// No description provided for @registerErrorTagRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a tag.'**
+  String get registerErrorTagRequired;
+
+  /// No description provided for @registerSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Account created. Sign in to enter.'**
+  String get registerSuccess;
+
+  /// No description provided for @registerBackToLogin.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to login'**
+  String get registerBackToLogin;
+
   /// No description provided for @passwordResetTitle.
   ///
   /// In en, this message translates to:
@@ -491,7 +563,7 @@ abstract class AppLocalizations {
   /// No description provided for @backendUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Social and chat features are unavailable. Start the full API stack (docker compose --profile app).'**
+  /// **'The service is temporarily unavailable. Please try again.'**
   String get backendUnavailable;
 
   /// No description provided for @socialTabSearch.
@@ -698,6 +770,42 @@ abstract class AppLocalizations {
   /// **'Could not complete search'**
   String get globalSearchLoadError;
 
+  /// No description provided for @globalSearchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get globalSearchTitle;
+
+  /// No description provided for @globalSearchContactsAndChats.
+  ///
+  /// In en, this message translates to:
+  /// **'Contacts and chats'**
+  String get globalSearchContactsAndChats;
+
+  /// No description provided for @globalSearchLoadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Show more'**
+  String get globalSearchLoadMore;
+
+  /// No description provided for @globalSearchClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get globalSearchClear;
+
+  /// No description provided for @globalSearchRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get globalSearchRetry;
+
+  /// No description provided for @globalSearchBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get globalSearchBack;
+
   /// No description provided for @inChatSearchHint.
   ///
   /// In en, this message translates to:
@@ -851,7 +959,7 @@ abstract class AppLocalizations {
   /// No description provided for @socialFriendsBackendUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Friends are unavailable. Start the full API stack (docker compose --profile app).'**
+  /// **'The service is temporarily unavailable. Please try again.'**
   String get socialFriendsBackendUnavailable;
 
   /// No description provided for @socialRequestsLoadError.
@@ -1247,7 +1355,7 @@ abstract class AppLocalizations {
   /// No description provided for @chatListBackendUnavailable.
   ///
   /// In en, this message translates to:
-  /// **'Chats are unavailable. Start the full API stack (docker compose --profile app).'**
+  /// **'The service is temporarily unavailable. Please try again.'**
   String get chatListBackendUnavailable;
 
   /// No description provided for @chatListDmFallback.
@@ -1621,6 +1729,138 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Unable to install bot.'**
   String get botInstallActionError;
+
+  /// No description provided for @botWebhookTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Interaction webhook'**
+  String get botWebhookTitle;
+
+  /// No description provided for @botWebhookLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the endpoint.'**
+  String get botWebhookLoadError;
+
+  /// No description provided for @botWebhookSaveError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the endpoint. Try again.'**
+  String get botWebhookSaveError;
+
+  /// No description provided for @botWebhookSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Endpoint saved'**
+  String get botWebhookSaved;
+
+  /// No description provided for @botWebhookPollingConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to polling?'**
+  String get botWebhookPollingConfirmTitle;
+
+  /// No description provided for @botWebhookPollingConfirmMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Outgoing webhook delivery will stop. Your bot can receive interactions by polling.'**
+  String get botWebhookPollingConfirmMessage;
+
+  /// No description provided for @botWebhookKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep webhook'**
+  String get botWebhookKeep;
+
+  /// No description provided for @botWebhookOwnerOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the bot owner can configure this endpoint.'**
+  String get botWebhookOwnerOnly;
+
+  /// No description provided for @botWebhookPollingEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Polling enabled'**
+  String get botWebhookPollingEnabled;
+
+  /// No description provided for @botWebhookEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Webhook enabled'**
+  String get botWebhookEnabled;
+
+  /// No description provided for @botWebhookDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice sends interactions to your bot at this endpoint. Use polling for local development.'**
+  String get botWebhookDescription;
+
+  /// No description provided for @botWebhookEndpoint.
+  ///
+  /// In en, this message translates to:
+  /// **'Endpoint'**
+  String get botWebhookEndpoint;
+
+  /// No description provided for @botWebhookEndpointHint.
+  ///
+  /// In en, this message translates to:
+  /// **'https://your-bot.example/interactions'**
+  String get botWebhookEndpointHint;
+
+  /// No description provided for @botWebhookInvalidEndpoint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid HTTPS endpoint.'**
+  String get botWebhookInvalidEndpoint;
+
+  /// No description provided for @botWebhookSavedEndpoint.
+  ///
+  /// In en, this message translates to:
+  /// **'SAVED ENDPOINT'**
+  String get botWebhookSavedEndpoint;
+
+  /// No description provided for @botWebhookCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Endpoint copied'**
+  String get botWebhookCopied;
+
+  /// No description provided for @botWebhookCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy endpoint'**
+  String get botWebhookCopy;
+
+  /// No description provided for @botWebhookSwitchToPolling.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to polling'**
+  String get botWebhookSwitchToPolling;
+
+  /// No description provided for @botWebhookSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get botWebhookSaving;
+
+  /// No description provided for @botWebhookSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save endpoint'**
+  String get botWebhookSave;
+
+  /// No description provided for @botWebhookClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get botWebhookClose;
+
+  /// No description provided for @botWebhookConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get botWebhookConfirm;
 
   /// No description provided for @commonActionFailed.
   ///
@@ -2054,6 +2294,30 @@ abstract class AppLocalizations {
   /// **'Could not save profile: {message}'**
   String profileEditSaveError(String message);
 
+  /// No description provided for @profileEditPhoneBadgeComingSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Without phone'**
+  String get profileEditPhoneBadgeComingSoon;
+
+  /// No description provided for @profileEditBannerComingSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile banner'**
+  String get profileEditBannerComingSoon;
+
+  /// No description provided for @profileEditCleanUsernameComingSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean @username'**
+  String get profileEditCleanUsernameComingSoon;
+
+  /// No description provided for @profileEditSetPrimaryComingSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Set as primary'**
+  String get profileEditSetPrimaryComingSoon;
+
   /// No description provided for @createProfileTitle.
   ///
   /// In en, this message translates to:
@@ -2179,6 +2443,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Cancel'**
   String get commonCancel;
+
+  /// No description provided for @commonDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get commonDiscard;
 
   /// No description provided for @shareLinkAction.
   ///
@@ -2329,6 +2599,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'When someone you do not know messages you, their chat appears here.'**
   String get chatMessageRequestsEmptyHint;
+
+  /// No description provided for @chatContactRequestsFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact requests'**
+  String get chatContactRequestsFolder;
+
+  /// No description provided for @chatContactRequestsNoticeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Why this matters'**
+  String get chatContactRequestsNoticeTitle;
+
+  /// No description provided for @chatContactRequestsNoticeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Until this person is added to your contacts, their messages are marked as coming from an unknown user. Do not open links, and do not share personal data.'**
+  String get chatContactRequestsNoticeBody;
 
   /// No description provided for @chatTyping.
   ///
@@ -2570,6 +2858,12 @@ abstract class AppLocalizations {
   /// **'Pinned messages'**
   String get chatPinnedMessagesTitle;
 
+  /// No description provided for @chatPinnedBarPosition.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinned message {position} of {count}'**
+  String chatPinnedBarPosition(int position, int count);
+
   /// No description provided for @chatPinnedMessagesOpen.
   ///
   /// In en, this message translates to:
@@ -2761,6 +3055,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Delete for everyone'**
   String get chatMessageDeleteForEveryone;
+
+  /// No description provided for @chatMessageSelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Select'**
+  String get chatMessageSelect;
+
+  /// No description provided for @chatMessagesSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected: {count}'**
+  String chatMessagesSelected(int count);
+
+  /// No description provided for @chatBatchDeleteResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted {deleted} of {total}'**
+  String chatBatchDeleteResult(int deleted, int total);
+
+  /// No description provided for @chatRoomScrollToBottom.
+  ///
+  /// In en, this message translates to:
+  /// **'Scroll to bottom'**
+  String get chatRoomScrollToBottom;
 
   /// No description provided for @chatEditMessageTitle.
   ///
@@ -3494,6 +3812,72 @@ abstract class AppLocalizations {
   /// **'Could not load members'**
   String get spaceMembersLoadError;
 
+  /// No description provided for @spaceMembersBansTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Bans'**
+  String get spaceMembersBansTab;
+
+  /// No description provided for @spaceMembersBanCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No bans} one{{count} ban} other{{count} bans}}'**
+  String spaceMembersBanCount(int count);
+
+  /// No description provided for @spaceMembersSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search members'**
+  String get spaceMembersSearchHint;
+
+  /// No description provided for @spaceMembersBansSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search bans'**
+  String get spaceMembersBansSearchHint;
+
+  /// No description provided for @spaceMembersSearchNoMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'No members match the search'**
+  String get spaceMembersSearchNoMatches;
+
+  /// No description provided for @spaceMembersBansSearchNoMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'No bans match the search'**
+  String get spaceMembersBansSearchNoMatches;
+
+  /// No description provided for @spaceMembersBansEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No bans'**
+  String get spaceMembersBansEmpty;
+
+  /// No description provided for @spaceMembersBansLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load bans'**
+  String get spaceMembersBansLoadError;
+
+  /// No description provided for @spaceMembersUnban.
+  ///
+  /// In en, this message translates to:
+  /// **'Unban'**
+  String get spaceMembersUnban;
+
+  /// No description provided for @spaceMembersUnbanNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Unbanned members can rejoin this space by invitation.'**
+  String get spaceMembersUnbanNotice;
+
+  /// No description provided for @spaceMembersUnbanError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not unban member: {message}'**
+  String spaceMembersUnbanError(String message);
+
   /// No description provided for @spaceMemberYou.
   ///
   /// In en, this message translates to:
@@ -3547,6 +3931,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not ban member: {message}'**
   String spaceBanError(String message);
+
+  /// No description provided for @spaceBanReasonHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason (optional)'**
+  String get spaceBanReasonHint;
 
   /// No description provided for @spaceTimeout.
   ///
@@ -4004,6 +4394,42 @@ abstract class AppLocalizations {
   /// **'Chat themes'**
   String get settingsChatThemes;
 
+  /// No description provided for @chatThemesIncomingSample.
+  ///
+  /// In en, this message translates to:
+  /// **'A message'**
+  String get chatThemesIncomingSample;
+
+  /// No description provided for @chatThemesOutgoingSample.
+  ///
+  /// In en, this message translates to:
+  /// **'Your message'**
+  String get chatThemesOutgoingSample;
+
+  /// No description provided for @contactProfileCall.
+  ///
+  /// In en, this message translates to:
+  /// **'Call'**
+  String get contactProfileCall;
+
+  /// No description provided for @settingsTextScale.
+  ///
+  /// In en, this message translates to:
+  /// **'Text scale'**
+  String get settingsTextScale;
+
+  /// No description provided for @settingsUnsavedChangesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard unsaved changes?'**
+  String get settingsUnsavedChangesTitle;
+
+  /// No description provided for @settingsUnsavedChangesMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Your changes have not been saved.'**
+  String get settingsUnsavedChangesMessage;
+
   /// No description provided for @chatThemesPlusLabel.
   ///
   /// In en, this message translates to:
@@ -4214,6 +4640,36 @@ abstract class AppLocalizations {
   /// **'Configurable on desktop'**
   String get settingsPttKeybindDesktopHint;
 
+  /// No description provided for @settingsAccessibilityTextScale.
+  ///
+  /// In en, this message translates to:
+  /// **'Text scale'**
+  String get settingsAccessibilityTextScale;
+
+  /// No description provided for @settingsAccessibilityTextScaleMin.
+  ///
+  /// In en, this message translates to:
+  /// **'100%'**
+  String get settingsAccessibilityTextScaleMin;
+
+  /// No description provided for @settingsAccessibilityTextScaleMax.
+  ///
+  /// In en, this message translates to:
+  /// **'200%'**
+  String get settingsAccessibilityTextScaleMax;
+
+  /// No description provided for @settingsReducedMotionSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Animations and GIFs show statically'**
+  String get settingsReducedMotionSubtitle;
+
+  /// No description provided for @settingsAccessibilityKeyboardNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'All controls are reachable by keyboard and keep a visible focus outline.'**
+  String get settingsAccessibilityKeyboardNotice;
+
   /// No description provided for @trayQuit.
   ///
   /// In en, this message translates to:
@@ -4411,6 +4867,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Subscription'**
   String get subscriptionSettingsTitle;
+
+  /// No description provided for @subscriptionPlusAnnual.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice Plus · annual'**
+  String get subscriptionPlusAnnual;
+
+  /// No description provided for @subscriptionPlusMonthly.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice Plus · monthly'**
+  String get subscriptionPlusMonthly;
+
+  /// No description provided for @subscriptionPlusBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'PLUS'**
+  String get subscriptionPlusBadge;
 
   /// No description provided for @subscriptionCurrentPlan.
   ///
@@ -4820,6 +5294,18 @@ abstract class AppLocalizations {
   /// **'Organization verification unavailable'**
   String get verificationOrganizationUnavailable;
 
+  /// No description provided for @verificationProviderLinkUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider linking is unavailable until OAuth return and provider configuration are enabled.'**
+  String get verificationProviderLinkUnavailable;
+
+  /// No description provided for @verificationDomainEligibilityUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Domain verification is unavailable until organization eligibility and pending DNS details can be read back.'**
+  String get verificationDomainEligibilityUnavailable;
+
   /// No description provided for @verifiedBadgePersonal.
   ///
   /// In en, this message translates to:
@@ -5117,7 +5603,7 @@ abstract class AppLocalizations {
   /// No description provided for @notificationGlobalEnabled.
   ///
   /// In en, this message translates to:
-  /// **'Notifications enabled'**
+  /// **'Chat message notifications'**
   String get notificationGlobalEnabled;
 
   /// No description provided for @notificationChatEnabled.
@@ -5135,7 +5621,7 @@ abstract class AppLocalizations {
   /// No description provided for @notificationTypeNewMessage.
   ///
   /// In en, this message translates to:
-  /// **'Direct messages'**
+  /// **'Chat messages'**
   String get notificationTypeNewMessage;
 
   /// No description provided for @notificationTypeMessageRequest.
@@ -5177,8 +5663,14 @@ abstract class AppLocalizations {
   /// No description provided for @notificationTypeSystem.
   ///
   /// In en, this message translates to:
-  /// **'System'**
+  /// **'System / security'**
   String get notificationTypeSystem;
+
+  /// No description provided for @notificationTypeVoiceMemberJoined.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone joins a voice room'**
+  String get notificationTypeVoiceMemberJoined;
 
   /// No description provided for @notificationQuietHoursTitle.
   ///
@@ -5203,6 +5695,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'End'**
   String get notificationQuietHoursEnd;
+
+  /// No description provided for @notificationQuietHoursTimezone.
+  ///
+  /// In en, this message translates to:
+  /// **'Time zone'**
+  String get notificationQuietHoursTimezone;
 
   /// No description provided for @notificationQuietHoursOverrideMentions.
   ///
@@ -5438,6 +5936,18 @@ abstract class AppLocalizations {
   /// **'You are not a member of any spaces'**
   String get privacyAudienceSpacesEmpty;
 
+  /// No description provided for @privacyDiscardChangesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard changes?'**
+  String get privacyDiscardChangesTitle;
+
+  /// No description provided for @privacyDiscardChangesMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Your privacy changes have not been saved.'**
+  String get privacyDiscardChangesMessage;
+
   /// No description provided for @privacyActionsTitle.
   ///
   /// In en, this message translates to:
@@ -5585,7 +6095,7 @@ abstract class AppLocalizations {
   /// No description provided for @reportAcceptedMessage.
   ///
   /// In en, this message translates to:
-  /// **'We will review it shortly. You will not receive status updates.'**
+  /// **'We will review it shortly.'**
   String get reportAcceptedMessage;
 
   /// No description provided for @authTotpStepTitle.
@@ -5780,6 +6290,60 @@ abstract class AppLocalizations {
   /// **'Waiting for screen video…'**
   String get screenShareWaitingForVideo;
 
+  /// No description provided for @screenShareWatchStream.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch stream'**
+  String get screenShareWatchStream;
+
+  /// No description provided for @screenShareCloseViewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Close viewer'**
+  String get screenShareCloseViewer;
+
+  /// No description provided for @screenShareStreamPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Stream paused'**
+  String get screenShareStreamPaused;
+
+  /// No description provided for @screenSharePausedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused'**
+  String get screenSharePausedLabel;
+
+  /// No description provided for @screenSharePanelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen shares'**
+  String get screenSharePanelTitle;
+
+  /// No description provided for @screenShareChooseStream.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a stream'**
+  String get screenShareChooseStream;
+
+  /// No description provided for @screenShareWatching.
+  ///
+  /// In en, this message translates to:
+  /// **'Watching'**
+  String get screenShareWatching;
+
+  /// No description provided for @screenShareStreamCaption.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · Screen share'**
+  String screenShareStreamCaption(String name);
+
+  /// No description provided for @screenSharePausedParticipant.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, paused'**
+  String screenSharePausedParticipant(String name);
+
   /// No description provided for @platformWebSystemAudioUnavailable.
   ///
   /// In en, this message translates to:
@@ -5929,6 +6493,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Allow member posts'**
   String get channelSettingsMemberPosts;
+
+  /// No description provided for @groupSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Group settings'**
+  String get groupSettingsTitle;
+
+  /// No description provided for @groupSettingsIdentityHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Change name and avatar'**
+  String get groupSettingsIdentityHint;
+
+  /// No description provided for @groupSettingsSectionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get groupSettingsSectionLabel;
+
+  /// No description provided for @groupSettingsAdminsSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Administrators'**
+  String get groupSettingsAdminsSection;
+
+  /// No description provided for @groupSettingsAdditionsEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled'**
+  String get groupSettingsAdditionsEnabled;
+
+  /// No description provided for @groupSettingsAdditionsAdminsOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Admins only'**
+  String get groupSettingsAdditionsAdminsOnly;
+
+  /// No description provided for @groupSettingsNameField.
+  ///
+  /// In en, this message translates to:
+  /// **'Group name'**
+  String get groupSettingsNameField;
 
   /// No description provided for @privacyShowOnlineIncludeGuests.
   ///
@@ -6722,6 +7328,36 @@ abstract class AppLocalizations {
   /// **'Highlights'**
   String get storyHighlightsTitle;
 
+  /// No description provided for @storySuggestionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share your match'**
+  String get storySuggestionTitle;
+
+  /// No description provided for @storySuggestionCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Match completed'**
+  String get storySuggestionCompleted;
+
+  /// No description provided for @storySuggestionEditPublish.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit & publish'**
+  String get storySuggestionEditPublish;
+
+  /// No description provided for @storySuggestionDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get storySuggestionDismiss;
+
+  /// No description provided for @storySuggestionDraft.
+  ///
+  /// In en, this message translates to:
+  /// **'Match completed · {game}'**
+  String storySuggestionDraft(String game);
+
   /// No description provided for @storyLfpTitle.
   ///
   /// In en, this message translates to:
@@ -6955,6 +7591,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stories'**
   String get storyHighlightStoriesSection;
+
+  /// No description provided for @storyHighlightCover.
+  ///
+  /// In en, this message translates to:
+  /// **'Cover'**
+  String get storyHighlightCover;
+
+  /// No description provided for @storyHighlightCoverChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Change cover'**
+  String get storyHighlightCoverChange;
+
+  /// No description provided for @storyHighlightSelectStory.
+  ///
+  /// In en, this message translates to:
+  /// **'Select story'**
+  String get storyHighlightSelectStory;
+
+  /// No description provided for @storyHighlightUnselectStory.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove story'**
+  String get storyHighlightUnselectStory;
+
+  /// No description provided for @storyHighlightNeedsStories.
+  ///
+  /// In en, this message translates to:
+  /// **'Select at least one story to save'**
+  String get storyHighlightNeedsStories;
 
   /// No description provided for @storyHighlightStoryCount.
   ///
@@ -7202,6 +7868,12 @@ abstract class AppLocalizations {
   /// **'Playing {title}'**
   String contactProfilePlayingGame(String title);
 
+  /// No description provided for @contactProfileAccountDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Account deleted'**
+  String get contactProfileAccountDeleted;
+
   /// No description provided for @matchSquadOpenChat.
   ///
   /// In en, this message translates to:
@@ -7405,6 +8077,342 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No role preference'**
   String get queueSearchNoRolePreference;
+
+  /// No description provided for @subscriptionCancelConfirmation.
+  ///
+  /// In en, this message translates to:
+  /// **'Your paid benefits remain available until the end of the paid period. Cancel your subscription?'**
+  String get subscriptionCancelConfirmation;
+
+  /// No description provided for @subscriptionUpdatePayment.
+  ///
+  /// In en, this message translates to:
+  /// **'Update payment method'**
+  String get subscriptionUpdatePayment;
+
+  /// No description provided for @subscriptionBillingUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Billing details are not available for this subscription.'**
+  String get subscriptionBillingUnavailable;
+
+  /// No description provided for @subscriptionBillingEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No billing activity yet.'**
+  String get subscriptionBillingEmpty;
+
+  /// No description provided for @subscriptionBillingEvent.
+  ///
+  /// In en, this message translates to:
+  /// **'Billing event'**
+  String get subscriptionBillingEvent;
+
+  /// No description provided for @subscriptionPaymentSucceeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment received'**
+  String get subscriptionPaymentSucceeded;
+
+  /// No description provided for @subscriptionPaymentFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Payment failed'**
+  String get subscriptionPaymentFailed;
+
+  /// No description provided for @subscriptionPlanCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription cancelled'**
+  String get subscriptionPlanCancelled;
+
+  /// No description provided for @subscriptionGraceUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'Grace period until {date}'**
+  String subscriptionGraceUntil(String date);
+
+  /// No description provided for @subscriptionBillingHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Billing history'**
+  String get subscriptionBillingHistory;
+
+  /// No description provided for @subscriptionRestorePurchases.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore purchases'**
+  String get subscriptionRestorePurchases;
+
+  /// No description provided for @subscriptionPurchasesUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Purchases are not available yet.'**
+  String get subscriptionPurchasesUnavailable;
+
+  /// No description provided for @subscriptionCleanUsername.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean @username'**
+  String get subscriptionCleanUsername;
+
+  /// No description provided for @subscriptionResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume subscription'**
+  String get subscriptionResume;
+
+  /// No description provided for @stickerSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Stickers'**
+  String get stickerSettingsTitle;
+
+  /// No description provided for @stickerSettingsInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed'**
+  String get stickerSettingsInstalled;
+
+  /// No description provided for @stickerSettingsUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload your pack'**
+  String get stickerSettingsUpload;
+
+  /// No description provided for @stickerSettingsUploadRules.
+  ///
+  /// In en, this message translates to:
+  /// **'PNG or WebP, up to 512×512 and 512 KB per sticker after processing.'**
+  String get stickerSettingsUploadRules;
+
+  /// No description provided for @stickerSettingsUploadUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Pack uploads are currently unavailable. Your installed packs are still available.'**
+  String get stickerSettingsUploadUnavailable;
+
+  /// No description provided for @stickerSettingsSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System pack'**
+  String get stickerSettingsSystem;
+
+  /// No description provided for @stickerSettingsOwn.
+  ///
+  /// In en, this message translates to:
+  /// **'Your pack'**
+  String get stickerSettingsOwn;
+
+  /// No description provided for @stickerSettingsSystemHint.
+  ///
+  /// In en, this message translates to:
+  /// **'System packs cannot be removed.'**
+  String get stickerSettingsSystemHint;
+
+  /// No description provided for @stickerSettingsOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get stickerSettingsOpen;
+
+  /// No description provided for @stickerSettingsClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get stickerSettingsClose;
+
+  /// No description provided for @stickerSettingsRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get stickerSettingsRemove;
+
+  /// No description provided for @stickerSettingsRemoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove this pack?'**
+  String get stickerSettingsRemoveTitle;
+
+  /// No description provided for @stickerSettingsRemoveHint.
+  ///
+  /// In en, this message translates to:
+  /// **'It will no longer appear in your installed packs.'**
+  String get stickerSettingsRemoveHint;
+
+  /// No description provided for @stickerSettingsPreviewUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This sticker preview is unavailable.'**
+  String get stickerSettingsPreviewUnavailable;
+
+  /// No description provided for @stickerSettingsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} stickers'**
+  String stickerSettingsCount(int count);
+
+  /// No description provided for @appealPendingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Appeal under review'**
+  String get appealPendingTitle;
+
+  /// No description provided for @appealCaseIdLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Appeal ID'**
+  String get appealCaseIdLabel;
+
+  /// No description provided for @appealClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close appeal'**
+  String get appealClose;
+
+  /// No description provided for @appealOneSubmissionNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'One appeal per sanction · Review within 7 business days.'**
+  String get appealOneSubmissionNotice;
+
+  /// No description provided for @appIconPreferenceLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Your saved app icon could not be loaded. Retry to keep your device preference.'**
+  String get appIconPreferenceLoadError;
+
+  /// No description provided for @reportReasonLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason'**
+  String get reportReasonLabel;
+
+  /// No description provided for @reportModerationNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Your report will be sent to the moderation team. The author will not see your name.'**
+  String get reportModerationNotice;
+
+  /// No description provided for @reportSignInRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to send a report.'**
+  String get reportSignInRequired;
+
+  /// No description provided for @storyViewerNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next story'**
+  String get storyViewerNext;
+
+  /// No description provided for @storyViewerPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous story'**
+  String get storyViewerPrevious;
+
+  /// No description provided for @storyViewerProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Story {current} of {total}'**
+  String storyViewerProgress(int current, int total);
+
+  /// No description provided for @storyViewerDeleteConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete this story?'**
+  String get storyViewerDeleteConfirm;
+
+  /// No description provided for @storyViewerDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Story deleted'**
+  String get storyViewerDeleted;
+
+  /// No description provided for @storyViewerPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause story'**
+  String get storyViewerPause;
+
+  /// No description provided for @storyViewerResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume story'**
+  String get storyViewerResume;
+
+  /// No description provided for @privacyShowLastSeen.
+  ///
+  /// In en, this message translates to:
+  /// **'Last seen'**
+  String get privacyShowLastSeen;
+
+  /// No description provided for @privacyBlockedUsers.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked users'**
+  String get privacyBlockedUsers;
+
+  /// No description provided for @privacyBlockedUsersCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No blocked users} one{# blocked user} other{# blocked users}}'**
+  String privacyBlockedUsersCount(int count);
+
+  /// No description provided for @commonClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get commonClose;
+
+  /// No description provided for @storyLfpJoinSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Join request sent'**
+  String get storyLfpJoinSent;
+
+  /// No description provided for @storyLfpInviteSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite sent'**
+  String get storyLfpInviteSent;
+
+  /// No description provided for @storyLfpInactive.
+  ///
+  /// In en, this message translates to:
+  /// **'This announcement is no longer active'**
+  String get storyLfpInactive;
+
+  /// No description provided for @privacyApplyAudience.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get privacyApplyAudience;
+
+  /// No description provided for @privacyAudienceSelectedSpaces.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected spaces: {count}'**
+  String privacyAudienceSelectedSpaces(int count);
+
+  /// No description provided for @chatInfoMembersTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 member} other{{count} members}}'**
+  String chatInfoMembersTotal(int count);
+
+  /// No description provided for @chatSharedMediaTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 file} other{{count} files}}'**
+  String chatSharedMediaTotal(int count);
+
+  /// No description provided for @chatInfoBotsConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 connected} other{{count} connected}}'**
+  String chatInfoBotsConnected(int count);
 }
 
 class _AppLocalizationsDelegate

@@ -793,6 +793,19 @@ Owner Ban retains characterized generic `412 failed_precondition`; unrelated
 typed details/methods keep their existing mapping. Separately owned lifecycle,
 hidden-resource and permission disclosure rules remain authoritative.
 
+For large account bans the gateway drives a bounded chunked-retirement loop.
+It sets `chunked_retirement_supported` on the signed request programmatically
+(clients cannot) and, while the Space reports an explicit
+`operation_complete=false`, repeats the byte-identical logical request under a
+fresh transport admission for each further chunk; an absent completion field
+means a legacy Space finished in one shot. Chunk errors are never retried by
+the gateway — a failed chunk leaves durable state and the client's next
+identical request resumes it — and a Space that never completes exhausts the
+64-attempt bound into `429 resource_exhausted`. The stable intent, body binding
+and error mapping above are unchanged across chunks. See
+[space-service.md](space-service.md#ban-and-unban-operation-identity) for the
+receiver-side chunk semantics.
+
 Completed outcome retention uses strict database wall time `< completed_at + 30
 days`; equality expires. An authenticated exact matching retained expired intent
 returns `412 failed_precondition`, without saved response, new effect or root

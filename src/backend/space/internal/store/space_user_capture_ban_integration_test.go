@@ -177,7 +177,8 @@ func TestNativeBanThroughUserProcessCapture(t *testing.T) {
 		if err != nil {
 			return nil, err
 		}
-		return nil, st.BanAccount(verified, AccountBanInput{SpaceID: space.ID, AccountID: targetAccount, ActorProfileID: actorProfile, InitiatingCall: call, Request: ban, Authorize: func(context.Context) error { return nil }})
+		_, banErr := st.BanAccount(verified, AccountBanInput{SpaceID: space.ID, AccountID: targetAccount, ActorProfileID: actorProfile, InitiatingCall: call, Request: ban, Authorize: func(context.Context) error { return nil }})
+		return nil, banErr
 	})
 	require.NoError(t, err, "Space Ban must finish through the actual User capture endpoint")
 	var banned, remaining, audit, matched int

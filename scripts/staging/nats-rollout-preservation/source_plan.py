@@ -25,6 +25,12 @@ PRINCIPAL_CONFIG = 'voice-p3-principal-publisher-config'
 # Exact reviewed HTTPS GET-only /realtime.json configuration, not a general
 # nginx workload that could expose its mounted TLS private key.
 PRINCIPAL_CONFIG_SHA256 = '6afc7058fb4fbef8ca8458bd642db1f83c4e79ef9bd9de63ff0d57408468fd08'
+# Staging Redis runs without auth (docs/DEPLOYMENT.md), so the principal replay
+# guard connects without AUTH and these password Secrets legitimately carry an
+# empty password. Only these three replay contracts permit an empty password;
+# every other required secret key must remain non-empty.
+REPLAY_EMPTY_PASSWORD_SECRETS = frozenset({
+    'voice-match-squad-replay', 'voice-p3-principal-replay', 'voice-match-squad-member-replay'})
 
 
 def principal_publisher_shape(row):
@@ -46,11 +52,31 @@ def principal_publisher_shape(row):
                 or row['spec']['template']['metadata']['labels'] != {'app': PRINCIPAL_PUBLISHER}):
             raise ValueError()
         volumes = spec['volumes']
-        if (len(volumes) != 3 or volumes[0] != {'name': 'public', 'configMap': {
-                'name': PRINCIPAL_PUBLIC, 'items': [{'key': 'realtime.json', 'path': 'realtime.json'}]}}
+        # Server dry-run defaults a ConfigMap volume to mode 420 (0644) inside
+        # its configMap source; the reviewed source omits that key. Tolerate
+        # only an absent or exactly-420 mode, strip it for comparison, reject
+        # any other mode, and never mutate the row. The tls volume keeps its
+        # explicit 288 (0440) and is compared strictly. This mirrors the
+        # established ConfigMap defaultMode normalization in gis_prerequisite.
+        def without_api_default_mode(volume):
+            if not isinstance(volume, dict):
+                return volume
+            source = volume.get('configMap')
+            if not isinstance(source, dict):
+                return volume
+            mode = source.get('defaultMode')
+            if mode is not None and mode != 420:
+                raise ValueError()
+            if mode is None:
+                return volume
+            return {**volume, 'configMap': {key: value for key, value in source.items()
+                                            if key != 'defaultMode'}}
+        if (len(volumes) != 3
+                or without_api_default_mode(volumes[0]) != {'name': 'public', 'configMap': {
+                    'name': PRINCIPAL_PUBLIC, 'items': [{'key': 'realtime.json', 'path': 'realtime.json'}]}}
                 or volumes[1] != {'name': 'tls', 'secret': {'secretName': 'voice-p3-principal-jwks-tls',
                     'defaultMode': 288, 'items': [{'key': 'tls.crt', 'path': 'tls.crt'}, {'key': 'tls.key', 'path': 'tls.key'}]}}
-                or volumes[2] != {'name': 'config', 'configMap': {'name': PRINCIPAL_CONFIG}}):
+                or without_api_default_mode(volumes[2]) != {'name': 'config', 'configMap': {'name': PRINCIPAL_CONFIG}}):
             raise ValueError()
     except (KeyError, TypeError, ValueError):
         _fail('canonical_principal_publisher_shape')
@@ -155,6 +181,8 @@ class _Source:
         desired = {'required_keys': sorted(keys)}
         if name == 'voice-media-jvm-trust' and 'truststore.p12' in keys:
             desired['binary_keys'] = ['truststore.p12']
+        if name in REPLAY_EMPTY_PASSWORD_SECRETS and 'password' in keys:
+            desired['allow_empty'] = ['password']
         if predicates:
             desired['predicates'] = predicates
         if secret_type:
@@ -166,6 +194,8 @@ class _Source:
                 existing['desired']['required_keys'] = sorted(set(existing['desired']['required_keys']) | set(keys))
                 if 'binary_keys' in desired:
                     existing['desired']['binary_keys'] = desired['binary_keys']
+                if 'allow_empty' in desired:
+                    existing['desired']['allow_empty'] = desired['allow_empty']
                 existing['desired'].setdefault('predicates', {}).update(predicates or {})
                 return live
         self.rows[row]['objects'].append({'kind': 'Secret', 'name': name, 'namespace': NS, 'desired': desired})

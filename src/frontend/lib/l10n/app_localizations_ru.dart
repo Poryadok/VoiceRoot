@@ -184,6 +184,45 @@ class AppLocalizationsRu extends AppLocalizations {
   String get authErrorInvalidOtp => 'Неверный или просроченный код.';
 
   @override
+  String get registerTitle => 'Возз аккаунт';
+
+  @override
+  String get registerSubtitle => 'Введите данные для возз аккаунт.';
+
+  @override
+  String get registerTypePickerLabel => 'Тип аккаунт';
+
+  @override
+  String get registerTypePersonal => 'Personal';
+
+  @override
+  String get registerTypeOrganization => 'Organization';
+
+  @override
+  String get registerDisplayNameOrganization => 'Название организации';
+
+  @override
+  String get registerTagOrganizationLabel => 'Тег организации';
+
+  @override
+  String registerTagPreview(String base) {
+    return 'available tag: @$base';
+  }
+
+  @override
+  String get registerTagAssignedHint =>
+      'Систем назначает короткий ending по taken tag.';
+
+  @override
+  String get registerErrorTagRequired => 'Enter tag.';
+
+  @override
+  String get registerSuccess => 'Аккаунт создан. Войдите для вход.';
+
+  @override
+  String get registerBackToLogin => 'Назад ко входу';
+
+  @override
   String get passwordResetTitle => 'Сброс пароля';
 
   @override
@@ -239,7 +278,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get backendUnavailable =>
-      'Социальные функции и чаты недоступны. Запустите полный API-стек (docker compose --profile app).';
+      'Сервис временно недоступен. Попробуйте ещё раз.';
 
   @override
   String get socialTabSearch => 'Поиск';
@@ -360,6 +399,24 @@ class AppLocalizationsRu extends AppLocalizations {
   String get globalSearchLoadError => 'Не удалось выполнить поиск';
 
   @override
+  String get globalSearchTitle => 'Поиск';
+
+  @override
+  String get globalSearchContactsAndChats => 'Чаты и контакты';
+
+  @override
+  String get globalSearchLoadMore => 'Показать ещё';
+
+  @override
+  String get globalSearchClear => 'Очистить';
+
+  @override
+  String get globalSearchRetry => 'Попробовать снова';
+
+  @override
+  String get globalSearchBack => 'Назад';
+
+  @override
   String get inChatSearchHint => 'Поиск в этом чате';
 
   @override
@@ -440,7 +497,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get socialFriendsBackendUnavailable =>
-      'Друзья недоступны. Запустите полный API-стек (docker compose --profile app).';
+      'Сервис временно недоступен. Попробуйте ещё раз.';
 
   @override
   String get socialRequestsLoadError => 'Не удалось загрузить заявки';
@@ -687,7 +744,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get chatListBackendUnavailable =>
-      'Чаты недоступны. Запустите полный API-стек (docker compose --profile app).';
+      'Сервис временно недоступен. Попробуйте ещё раз.';
 
   @override
   String chatListDmFallback(String id) {
@@ -903,6 +960,76 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get botInstallActionError => 'Не удалось установить бота.';
+
+  @override
+  String get botWebhookTitle => 'Webhook для взаимодействий';
+
+  @override
+  String get botWebhookLoadError => 'Не удалось загрузить endpoint.';
+
+  @override
+  String get botWebhookSaveError =>
+      'Не удалось сохранить endpoint. Повторите попытку.';
+
+  @override
+  String get botWebhookSaved => 'Endpoint сохранён';
+
+  @override
+  String get botWebhookPollingConfirmTitle => 'Переключиться на polling?';
+
+  @override
+  String get botWebhookPollingConfirmMessage =>
+      'Доставка через исходящий webhook прекратится. Бот сможет получать взаимодействия через polling.';
+
+  @override
+  String get botWebhookKeep => 'Оставить webhook';
+
+  @override
+  String get botWebhookOwnerOnly =>
+      'Только владелец бота может настроить этот endpoint.';
+
+  @override
+  String get botWebhookPollingEnabled => 'Polling включён';
+
+  @override
+  String get botWebhookEnabled => 'Webhook включён';
+
+  @override
+  String get botWebhookDescription =>
+      'Voice отправляет взаимодействия вашему боту на этот endpoint. Для локальной разработки используйте polling.';
+
+  @override
+  String get botWebhookEndpoint => 'Endpoint';
+
+  @override
+  String get botWebhookEndpointHint => 'https://your-bot.example/interactions';
+
+  @override
+  String get botWebhookInvalidEndpoint => 'Введите корректный HTTPS endpoint.';
+
+  @override
+  String get botWebhookSavedEndpoint => 'СОХРАНЁННЫЙ ENDPOINT';
+
+  @override
+  String get botWebhookCopied => 'Endpoint скопирован';
+
+  @override
+  String get botWebhookCopy => 'Копировать endpoint';
+
+  @override
+  String get botWebhookSwitchToPolling => 'Переключиться на polling';
+
+  @override
+  String get botWebhookSaving => 'Сохранение…';
+
+  @override
+  String get botWebhookSave => 'Сохранить endpoint';
+
+  @override
+  String get botWebhookClose => 'Закрыть';
+
+  @override
+  String get botWebhookConfirm => 'Подтвердить';
 
   @override
   String get commonActionFailed => 'Не удалось выполнить действие.';
@@ -1146,6 +1273,18 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get profileEditPhoneBadgeComingSoon => 'без телефона';
+
+  @override
+  String get profileEditBannerComingSoon => 'Баннер';
+
+  @override
+  String get profileEditCleanUsernameComingSoon => 'Чистый @username';
+
+  @override
+  String get profileEditSetPrimaryComingSoon => 'Основной профиль';
+
+  @override
   String get createProfileTitle => 'Добавить профиль';
 
   @override
@@ -1217,6 +1356,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get commonCancel => 'Отмена';
+
+  @override
+  String get commonDiscard => 'Сбросить';
 
   @override
   String get shareLinkAction => 'Копировать ссылку';
@@ -1295,6 +1437,16 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get chatMessageRequestsEmptyHint =>
+      'Сообщения от незнакомцев появятся здесь.';
+
+  @override
+  String get chatContactRequestsFolder => 'Запросы';
+
+  @override
+  String get chatContactRequestsNoticeTitle => 'Почему это важно';
+
+  @override
+  String get chatContactRequestsNoticeBody =>
       'Сообщения от незнакомцев появятся здесь.';
 
   @override
@@ -1427,6 +1579,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get chatPinnedMessagesTitle => 'Закреплённые сообщения';
 
   @override
+  String chatPinnedBarPosition(int position, int count) {
+    return 'Закреплённое сообщение $position из $count';
+  }
+
+  @override
   String get chatPinnedMessagesOpen => 'Открыть все закреплённые сообщения';
 
   @override
@@ -1537,6 +1694,22 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get chatMessageDeleteForEveryone => 'Удалить у всех';
+
+  @override
+  String get chatMessageSelect => 'Выбрать';
+
+  @override
+  String chatMessagesSelected(int count) {
+    return 'Выбран: $count';
+  }
+
+  @override
+  String chatBatchDeleteResult(int deleted, int total) {
+    return 'Удалено $deleted из $total';
+  }
+
+  @override
+  String get chatRoomScrollToBottom => 'Ke послед сообщ';
 
   @override
   String get chatEditMessageTitle => 'Изменить сообщение';
@@ -1944,6 +2117,51 @@ class AppLocalizationsRu extends AppLocalizations {
   String get spaceMembersLoadError => 'Не удалось загрузить участников';
 
   @override
+  String get spaceMembersBansTab => 'Блокировки';
+
+  @override
+  String spaceMembersBanCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Блокировки',
+      one: '$count Блокировки',
+      zero: 'Нет Блокировки',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get spaceMembersSearchHint => 'Поиск участников';
+
+  @override
+  String get spaceMembersBansSearchHint => 'Поиск в блокировках';
+
+  @override
+  String get spaceMembersSearchNoMatches => 'Участники не найдены';
+
+  @override
+  String get spaceMembersBansSearchNoMatches => 'Блокировки не найдены';
+
+  @override
+  String get spaceMembersBansEmpty => 'Нет Блокировки';
+
+  @override
+  String get spaceMembersBansLoadError => 'Не удалось загрузить Блокировки';
+
+  @override
+  String get spaceMembersUnban => 'Разблокировать';
+
+  @override
+  String get spaceMembersUnbanNotice =>
+      'Разблокированный участник сможет снова вступить по приглашению.';
+
+  @override
+  String spaceMembersUnbanError(String message) {
+    return 'Не удалось Разблокировать участников: $message';
+  }
+
+  @override
   String spaceMemberYou(String name) {
     return '$name (вы)';
   }
@@ -1979,6 +2197,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String spaceBanError(String message) {
     return 'Не удалось забанить участника: $message';
   }
+
+  @override
+  String get spaceBanReasonHint => 'Причина (optional)';
 
   @override
   String get spaceTimeout => 'Таймаут';
@@ -2244,6 +2465,24 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsChatThemes => 'Темы чатов';
 
   @override
+  String get chatThemesIncomingSample => 'Сообщение';
+
+  @override
+  String get chatThemesOutgoingSample => 'Ваше сообщение';
+
+  @override
+  String get contactProfileCall => 'Позвонить';
+
+  @override
+  String get settingsTextScale => 'Масштаб текста';
+
+  @override
+  String get settingsUnsavedChangesTitle => 'Сбросить несохранённые изменения?';
+
+  @override
+  String get settingsUnsavedChangesMessage => 'Изменения ещё не сохранены.';
+
+  @override
   String get chatThemesPlusLabel => 'Voice Plus';
 
   @override
@@ -2262,11 +2501,10 @@ class AppLocalizationsRu extends AppLocalizations {
   String get chatThemesReset => 'Сбросить';
 
   @override
-  String get appIconTitle => 'Значок приложения';
+  String get appIconTitle => 'Иконка приложения';
 
   @override
-  String get appIconDeviceNotice =>
-      'Этот выбор применяется только на этом устройстве.';
+  String get appIconDeviceNotice => 'Иконка меняется на этом устройстве.';
 
   @override
   String get appIconPlusRequired =>
@@ -2301,7 +2539,7 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get appIconSelected => 'Выбран';
+  String get appIconSelected => 'Выбрана';
 
   @override
   String get settingsTheme => 'Тема';
@@ -2359,6 +2597,23 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get settingsPttKeybindDesktopHint => 'Настраивается на desktop';
+
+  @override
+  String get settingsAccessibilityTextScale => 'Масштаб текста';
+
+  @override
+  String get settingsAccessibilityTextScaleMin => '100%';
+
+  @override
+  String get settingsAccessibilityTextScaleMax => '200%';
+
+  @override
+  String get settingsReducedMotionSubtitle =>
+      'Анимации и GIF показывает статично';
+
+  @override
+  String get settingsAccessibilityKeyboardNotice =>
+      'Все элементы доступны с клавиатуры; видимый focus outline включено.';
 
   @override
   String get trayQuit => 'Выйти';
@@ -2469,6 +2724,15 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get subscriptionSettingsTitle => 'Подписка';
+
+  @override
+  String get subscriptionPlusAnnual => 'Voice Plus · годовой';
+
+  @override
+  String get subscriptionPlusMonthly => 'Voice Plus · месячный';
+
+  @override
+  String get subscriptionPlusBadge => 'PLUS';
 
   @override
   String get subscriptionCurrentPlan => 'Текущий план';
@@ -2699,6 +2963,14 @@ class AppLocalizationsRu extends AppLocalizations {
       'Верификация организации недоступна';
 
   @override
+  String get verificationProviderLinkUnavailable =>
+      'Привязка платформ недоступна, пока не настроены возврат после OAuth и конфигурация провайдера.';
+
+  @override
+  String get verificationDomainEligibilityUnavailable =>
+      'Проверка домена недоступна, пока нельзя подтвердить право организации на верификацию и восстановить текущие DNS-инструкции.';
+
+  @override
   String get verifiedBadgePersonal => 'Верифицирован';
 
   @override
@@ -2861,7 +3133,7 @@ class AppLocalizationsRu extends AppLocalizations {
       'Настройки сохранены, но тихие часы не синхронизированы';
 
   @override
-  String get notificationGlobalEnabled => 'Уведомления включены';
+  String get notificationGlobalEnabled => 'Уведомления о сообщениях в чатах';
 
   @override
   String get notificationChatEnabled => 'Уведомления для этого чата';
@@ -2870,7 +3142,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get notificationEventTypesTitle => 'Типы событий';
 
   @override
-  String get notificationTypeNewMessage => 'Личные сообщения';
+  String get notificationTypeNewMessage => 'Сообщения в чатах';
 
   @override
   String get notificationTypeMessageRequest => 'Запросы сообщений';
@@ -2891,7 +3163,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get notificationTypeMatchFound => 'Матч найден';
 
   @override
-  String get notificationTypeSystem => 'Системные';
+  String get notificationTypeSystem => 'Системные / безопасность';
+
+  @override
+  String get notificationTypeVoiceMemberJoined =>
+      'Кто-то вошёл в голосовую комнату';
 
   @override
   String get notificationQuietHoursTitle => 'Тихие часы';
@@ -2904,6 +3180,9 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get notificationQuietHoursEnd => 'Конец';
+
+  @override
+  String get notificationQuietHoursTimezone => 'Часовой пояс';
 
   @override
   String get notificationQuietHoursOverrideMentions =>
@@ -3026,6 +3305,13 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get privacyAudienceSpacesEmpty => 'Вы не состоите ни в одном спейсе';
+
+  @override
+  String get privacyDiscardChangesTitle => 'Отменить изменения?';
+
+  @override
+  String get privacyDiscardChangesMessage =>
+      'Изменения настроек конфиденциальности не сохранены.';
 
   @override
   String get privacyActionsTitle => 'Действия';
@@ -3213,6 +3499,37 @@ class AppLocalizationsRu extends AppLocalizations {
   String get screenShareWaitingForVideo => 'Ожидание видео…';
 
   @override
+  String get screenShareWatchStream => 'Смотреть трансляцию';
+
+  @override
+  String get screenShareCloseViewer => 'Закрыть просмотр';
+
+  @override
+  String get screenShareStreamPaused => 'Трансляция приостановлена';
+
+  @override
+  String get screenSharePausedLabel => 'Пауза';
+
+  @override
+  String get screenSharePanelTitle => 'Демонстрации экрана';
+
+  @override
+  String get screenShareChooseStream => 'Выбрать трансляцию';
+
+  @override
+  String get screenShareWatching => 'Просмотр';
+
+  @override
+  String screenShareStreamCaption(String name) {
+    return '$name · Демонстрация экрана';
+  }
+
+  @override
+  String screenSharePausedParticipant(String name) {
+    return '$name, пауза';
+  }
+
+  @override
   String get platformWebSystemAudioUnavailable =>
       'Захват системного звука недоступен на этой платформе';
 
@@ -3294,6 +3611,27 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get channelSettingsMemberPosts => 'Разрешить публикации участников';
+
+  @override
+  String get groupSettingsTitle => 'Настройки группы';
+
+  @override
+  String get groupSettingsIdentityHint => 'Изменить имя и аватар';
+
+  @override
+  String get groupSettingsSectionLabel => 'Разрешения';
+
+  @override
+  String get groupSettingsAdminsSection => 'Administrators';
+
+  @override
+  String get groupSettingsAdditionsEnabled => 'Включено';
+
+  @override
+  String get groupSettingsAdditionsAdminsOnly => 'Только администраторы';
+
+  @override
+  String get groupSettingsNameField => 'Group name';
 
   @override
   String get privacyShowOnlineIncludeGuests =>
@@ -3720,7 +4058,24 @@ class AppLocalizationsRu extends AppLocalizations {
   String get storyReactSent => 'Реакция отправлена';
 
   @override
-  String get storyHighlightsTitle => 'Избранное';
+  String get storyHighlightsTitle => 'Актуальное';
+
+  @override
+  String get storySuggestionTitle => 'Поделиться матчем';
+
+  @override
+  String get storySuggestionCompleted => 'Матч завершён';
+
+  @override
+  String get storySuggestionEditPublish => 'Редактировать и опубликовать';
+
+  @override
+  String get storySuggestionDismiss => 'Не сейчас';
+
+  @override
+  String storySuggestionDraft(String game) {
+    return 'Матч завершён · $game';
+  }
 
   @override
   String get storyLfpTitle => 'Ищу пати';
@@ -3851,6 +4206,22 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get storyHighlightStoriesSection => 'Сторис';
+
+  @override
+  String get storyHighlightCover => 'Обложка';
+
+  @override
+  String get storyHighlightCoverChange => 'Изменить обложку';
+
+  @override
+  String get storyHighlightSelectStory => 'Выбрать Сторис';
+
+  @override
+  String get storyHighlightUnselectStory => 'Удалить Сторис';
+
+  @override
+  String get storyHighlightNeedsStories =>
+      'Выберите Сторис — сохранить избранное';
 
   @override
   String storyHighlightStoryCount(int count) {
@@ -4003,6 +4374,9 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
+  String get contactProfileAccountDeleted => 'Аккаунт удалён';
+
+  @override
   String get matchSquadOpenChat => 'Открыть чат';
 
   @override
@@ -4109,4 +4483,230 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get queueSearchNoRolePreference => 'Без предпочтения роли';
+
+  @override
+  String get subscriptionCancelConfirmation =>
+      'Оплаченные возможности останутся доступны до конца оплаченного периода. Отменить подписку?';
+
+  @override
+  String get subscriptionUpdatePayment => 'Обновить способ оплаты';
+
+  @override
+  String get subscriptionBillingUnavailable =>
+      'Платёжные данные этой подписки недоступны.';
+
+  @override
+  String get subscriptionBillingEmpty => 'Платёжной активности пока нет.';
+
+  @override
+  String get subscriptionBillingEvent => 'Событие подписки';
+
+  @override
+  String get subscriptionPaymentSucceeded => 'Оплата получена';
+
+  @override
+  String get subscriptionPaymentFailed => 'Оплата не прошла';
+
+  @override
+  String get subscriptionPlanCancelled => 'Подписка отменена';
+
+  @override
+  String subscriptionGraceUntil(String date) {
+    return 'Льготный период до $date';
+  }
+
+  @override
+  String get subscriptionBillingHistory => 'История платежей';
+
+  @override
+  String get subscriptionRestorePurchases => 'Восстановить покупки';
+
+  @override
+  String get subscriptionPurchasesUnavailable => 'Покупки пока недоступны.';
+
+  @override
+  String get subscriptionCleanUsername => 'Чистый @username';
+
+  @override
+  String get subscriptionResume => 'Возобновить подписку';
+
+  @override
+  String get stickerSettingsTitle => 'Стикеры';
+
+  @override
+  String get stickerSettingsInstalled => 'Установленные';
+
+  @override
+  String get stickerSettingsUpload => 'Загрузить свой набор';
+
+  @override
+  String get stickerSettingsUploadRules =>
+      'PNG или WebP, до 512×512 и 512 КБ на стикер после обработки.';
+
+  @override
+  String get stickerSettingsUploadUnavailable =>
+      'Загрузка наборов пока недоступна. Установленные наборы по-прежнему доступны.';
+
+  @override
+  String get stickerSettingsSystem => 'Системный набор';
+
+  @override
+  String get stickerSettingsOwn => 'Ваш набор';
+
+  @override
+  String get stickerSettingsSystemHint => 'Системные наборы нельзя удалить.';
+
+  @override
+  String get stickerSettingsOpen => 'Открыть';
+
+  @override
+  String get stickerSettingsClose => 'Закрыть';
+
+  @override
+  String get stickerSettingsRemove => 'Удалить';
+
+  @override
+  String get stickerSettingsRemoveTitle => 'Удалить этот набор?';
+
+  @override
+  String get stickerSettingsRemoveHint =>
+      'Он больше не будет отображаться в установленных наборах.';
+
+  @override
+  String get stickerSettingsPreviewUnavailable =>
+      'Предпросмотр этого стикера недоступен.';
+
+  @override
+  String stickerSettingsCount(int count) {
+    return 'Стикеров: $count';
+  }
+
+  @override
+  String get appealPendingTitle => 'Апелляция на рассмотрении';
+
+  @override
+  String get appealCaseIdLabel => 'ID апелляции';
+
+  @override
+  String get appealClose => 'Закрыть апелляцию';
+
+  @override
+  String get appealOneSubmissionNotice =>
+      'Одна апелляция на санкцию · Рассмотрение до 7 рабочих дней.';
+
+  @override
+  String get appIconPreferenceLoadError =>
+      'Не удалось загрузить сохранённую иконку приложения. Повторите попытку, чтобы сохранить выбор для этого устройства.';
+
+  @override
+  String get reportReasonLabel => 'Причина';
+
+  @override
+  String get reportModerationNotice =>
+      'Жалоба будет отправлена команде модерации. Автор объекта не увидит ваше имя.';
+
+  @override
+  String get reportSignInRequired => 'Войдите, чтобы отправить жалобу.';
+
+  @override
+  String get storyViewerNext => 'Следующая история';
+
+  @override
+  String get storyViewerPrevious => 'Предыдущая история';
+
+  @override
+  String storyViewerProgress(int current, int total) {
+    return 'История $current из $total';
+  }
+
+  @override
+  String get storyViewerDeleteConfirm => 'Удалить эту историю?';
+
+  @override
+  String get storyViewerDeleted => 'История удалена';
+
+  @override
+  String get storyViewerPause => 'Приостановить историю';
+
+  @override
+  String get storyViewerResume => 'Продолжить историю';
+
+  @override
+  String get privacyShowLastSeen => 'Последний раз в сети';
+
+  @override
+  String get privacyBlockedUsers => 'Заблокированные пользователи';
+
+  @override
+  String privacyBlockedUsersCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '# заблокированного пользователя',
+      many: '# заблокированных пользователей',
+      few: '# заблокированных пользователя',
+      one: '# заблокированный пользователь',
+      zero: 'Нет заблокированных пользователей',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get commonClose => 'Закрыть';
+
+  @override
+  String get storyLfpJoinSent => 'Запрос на присоединение отправлен';
+
+  @override
+  String get storyLfpInviteSent => 'Приглашение отправлено';
+
+  @override
+  String get storyLfpInactive => 'Объявление больше не актуально';
+
+  @override
+  String get privacyApplyAudience => 'Применить';
+
+  @override
+  String privacyAudienceSelectedSpaces(int count) {
+    return 'Выбранные спейсы: $count';
+  }
+
+  @override
+  String chatInfoMembersTotal(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count участники',
+      many: '$count участники',
+      few: '$count участники',
+      one: '$count участник',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatSharedMediaTotal(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count файлов',
+      many: '$count файлов',
+      few: '$count файлов',
+      one: '$count файлов',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatInfoBotsConnected(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count bots подключено',
+      many: '$count bots подключено',
+      few: '$count bots подключено',
+      one: '$count bot подключено',
+    );
+    return '$_temp0';
+  }
 }

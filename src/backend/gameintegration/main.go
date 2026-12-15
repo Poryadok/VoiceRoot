@@ -138,6 +138,20 @@ func main() {
 	if cfg.AuthBindingClient != nil {
 		go httpapi.RunBindingCompletionOutbox(workerCtx, applications, cfg.AuthBindingClient)
 	}
+	if len(cfg.CredentialKey) == 32 {
+		// T51 signed game-event intake with the durable publication outbox. The
+		// exact route wins over the "/api/v1/game-integrations/" prefix handler.
+		// The Publisher seam stays nil until the GIS→Bot service-principal
+		// transport is configured, so queued rows fail closed and nothing is
+		// dispatched.
+		gameEventOrchestrator := registry.NewGameEventOrchestrator(applications)
+		mux.Handle("/api/v1/game-integrations/events", httpapi.NewGameEventHandler(
+			httpapi.RegistryGameEventCredentialVerifier{Store: applications, Key: cfg.CredentialKey},
+			gameEventOrchestrator))
+		if gameEventOrchestrator.Publisher != nil {
+			go registry.RunGameEventWorker(workerCtx, gameEventOrchestrator, 250*time.Millisecond)
+		}
+	}
 	mux.Handle("/api/v1/game-integrations/", api)
 	if sessionOrchestrator != nil {
 		sessionHandler := httpapi.NewSessionHandler(httpapi.RegistrySessionCredentialVerifier{Store: applications, Key: cfg.CredentialKey}, sessionOrchestrator)

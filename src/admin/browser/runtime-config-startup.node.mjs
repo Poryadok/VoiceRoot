@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { observeProfileProcesses, startChrome } from './runtime-config-startup.mjs';
+import { observeProfileProcesses, startChrome, startChromeWithRetry } from './runtime-config-startup.mjs';
 
 // Descendant custody uses Linux /proc; non-Linux retains the profile instead.
 const linuxTest = (name, fn) => test(name, { skip: process.platform !== 'linux' }, fn);
@@ -117,4 +117,53 @@ for (const dropMarker of [false, true]) linuxTest(`escaped descendant prevents p
     await rm(profile, { recursive: true, force: true });
   }
   if (cleanupError) throw cleanupError;
+});
+
+test('startup retry publishes a port after a failed attempt', async () => {
+  const profiles = [];
+  const closed = [];
+  const handles = [
+    { port: async () => undefined, diagnostic: () => ({ state: 'port_missing' }), close: async () => { closed.push(0); return false; } },
+    { port: async () => 4321, diagnostic: () => ({ state: 'ready' }), close: async () => { closed.push(1); return true; } },
+  ];
+  let index = 0;
+  const logs = [];
+  const result = await startChromeWithRetry('chrome', dir => [dir], async () => {
+    const profile = '/profile-' + profiles.length;
+    profiles.push(profile);
+    return profile;
+  }, { start: () => handles[index++], log: line => logs.push(line) });
+  assert.equal(result.port, 4321);
+  assert.equal(result.attempts, 2);
+  assert.deepEqual(profiles, ['/profile-0', '/profile-1']);
+  assert.deepEqual(closed, [0], 'the failed attempt is settled before the retry');
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /"chrome_startup_attempt":1/);
+  assert.match(logs[0], /"state":"port_missing"/);
+});
+
+test('startup retry exhausts bounded attempts and reports every diagnostic', async () => {
+  const closed = [];
+  const logs = [];
+  const result = await startChromeWithRetry('chrome', dir => [dir], async () => '/profile', {
+    start: () => ({ port: async () => undefined, diagnostic: () => ({ state: 'port_missing' }), close: async () => { closed.push(0); return false; } }),
+    log: line => logs.push(line),
+  });
+  assert.equal(result, undefined);
+  assert.equal(logs.length, 3, 'default bounded attempt count');
+  assert.equal(closed.length, 3);
+  assert.ok(logs.every(line => line.startsWith('{') && line.endsWith('}')));
+});
+
+test('startup retry survives an unconfirmed shutdown between attempts', async () => {
+  const handles = [
+    { port: async () => undefined, diagnostic: () => ({ state: 'early_exit' }), close: async () => { throw new Error('Chrome shutdown not confirmed; profile retained'); } },
+    { port: async () => 9, diagnostic: () => ({ state: 'ready' }), close: async () => true },
+  ];
+  let index = 0;
+  const result = await startChromeWithRetry('chrome', dir => [dir], async () => '/p', {
+    start: () => handles[index++], log: () => {},
+  });
+  assert.equal(result.port, 9);
+  assert.equal(result.attempts, 2);
 });

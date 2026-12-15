@@ -65,7 +65,21 @@ _Пока пусто — критичные клиентские блокеры 
   under PLAN A5, followed by H/V and runtime verification. This subset does not
   complete the original creation-window acceptance.
 
+- [ ] **UIV3-PANEL-SEARCH-GLOBAL — message-row display metadata and full acceptance** — the ported v3 panel (`global_search_panel.dart`) renders contacts/chats/spaces and message rows with chat name + `<mark>` snippet only. `SearchGlobal` message DTO carries no sender profile, `created_at`, or posted-as-chat discriminator, so the panel does not label who posted a hit or where it was posted (BLOCKER contract: fabricated sender/date is forbidden); see the Search item in [backend.md](backend.md) and the BE-H1 anchor contract. Bounded `openDmWithProfile` fence consumption landed in `src/frontend/lib/state/chat_providers.dart` (co-owners 43/66 keep the rest of that scope). Panel chrome l10n keys `globalSearchTitle/ContactsAndChats/LoadMore/Clear/Retry/Back` landed EN+RU. H/V capture PNGs (`global-search-<scenario>-<layout>.png`) are local visual proof, not deployed acceptance; this subset does not close the original panel acceptance window.
+
 - [ ] **Commit waves A–J (Flutter client)** — один PR: state/ui/l10n/tests из аудита 2026-07-15; после merge — `make flutter-ci` на CI.
+
+- [ ] **UIV3-SCREEN-MATCHMAKING-GAMEDETAIL — card picks are not transported into QueueSearch criteria** — the v3 card (`src/frontend/lib/ui/matchmaking/game_detail_screen.dart`) collects region, own role, own rank and sought min/max rank through pickers that mirror the `QueueSearchScreen._dropdown` contract and gates Start with the frozen `criteria_json` rules (region required; role iff mode `roles_required`; own rank iff `rank_required` and a member of mode ranks; bounds both-or-none and ordered by rank value — see `src/backend/matchmaking/internal/criteria/criteria.go:127` and `:135`, and the `self.role`/`self.rank` errors at `:17`–`:20`, `sought.rank_min`/`rank_max` at `:33`–`:34`). The Start route (`game_detail_screen.dart:216`) still transports only `game`, `mode` and `spaceId`; no documented contract carries the card's picks into `criteria_json`, so QueueSearchScreen stays the sole writer of criteria and the card never prefills them. Closing this needs a prefills/transport entry in the existing matchmaking contract (`docs/features/matchmaking.md`), not invented fields.
+
+### Subscription v3 control gaps — [docs/design/screen-controls.md §5.4](../design/screen-controls.md#54-subscription)
+
+- [ ] **UIV3-SCREEN-SETTINGS-SUBSCRIPTION-PLAN-CYCLE — §5.4 #4 "Manage plan" change plan (monthly ↔ annual)** — the v3 screen (`src/frontend/lib/ui/settings/subscription_settings_screen.dart`) renders the current cycle (`Billing: Yearly`) but exposes no control to change it; `billing_period` is a stored service field (`src/backend/subscription/internal/store/lifecycle.go:22`) with no documented client switch contract. Blocked on a product UI decision; do not invent a cycle-change flow.
+
+- [ ] **UIV3-SCREEN-SETTINGS-SUBSCRIPTION-RESTORE-PURCHASES — §5.4 #7 "Restore purchases" (H+V)** — no restore control on Settings/Subscription; the client billing path is browser `checkoutUrl` via `GatewayOpenExternal` (`subscription_settings_screen.dart` `_openManageBilling`) and no documented service operation performs a purchase restore. Blocked: needs a provider restore contract before any client flow.
+
+- [ ] **UIV3-SCREEN-SETTINGS-SUBSCRIPTION-CLEAN-USERNAME-PERK — §5.4 #9 purchase clean @username for extra profile** — product intent exists (`docs/features/subscription.md:39`: clean @username for an additional profile, purchased separately) but no entitlement read or separate-purchase control exists in the client, and the related Profile Edit v3 follow-up already tracks username mutation / clean-name entitlement purchase (the Profile Edit v3 item in `docs/todo/client.md`). Blocked on that contract; do not infer premium enablement from HTML controls.
+
+Tracking: fresh production suite `src/frontend/test/uiv3_subscription_settings_controls_v3_test.dart` verified §5.4 controls 5 (billing history via Gateway `GET /api/v1/subscription/billing/history`, `src/backend/gateway/transcode_subscription.go:75`), 6 (manage profiles) and 8 (payment-failure grace banner); #10 Space Pro management remains tracked in `docs/todo/backend.md:564` and the service `GetBillingHistory` stub in `docs/todo/backend.md:560`.
 
 ### Space catalog v3 residual
 
@@ -142,6 +156,21 @@ DoD; see [PLAN.md](../PLAN.md) A6 and G1's unfinished-rich-type limitation.
 - [x] **AuthScreen: email registration + OTP** — email is the alpha default in [auth-and-contacts.md](../features/auth-and-contacts.md); `auth_screen.dart` resumes authoritative pending-email status after registration, login, and reload, and supplies verify/resend, bounded promotion retry, and logout. The initial authenticated send remains owned by Auth and is never replayed by recovery.
 - [x] **Auth UI: password-reset** — `PasswordResetScreen` (email OTP → new password); forgot-password on `AuthScreen`; `VoiceAuthClient.sendPasswordResetOtp` / `resetPassword` (**Batch 30a**). **Sessions/revoke UI shipped** (`ActiveSessionsScreen`, Security settings, **Batch 29b**).
 - [x] **Auth UI: delete-account** — `SecuritySettingsScreen` confirm+password → `POST /api/v1/auth/delete-account`; guest blocked; logout on success (**Batch 28b**). Restore-account UI deferred.
+- [ ] **UIV3-AUTH-REGISTER — register v3 controls без документada register-time carrier** —
+  [`§16`](../design/screen-controls.md#16-registration-screen--auth--register) controls
+  landed as `RegisterScreen` (`src/frontend/lib/ui/auth/register_screen.dart`), but
+  submit stays on the existing contract: `auth_controller.dart:328` `register` →
+  `auth_client.dart:219` sends only `RegisterRequest(email,password)`. The type picker
+  (`register_screen.dart:185`), display-name field (`:210`) and tag base (`:219`) are
+  UI-only until a register-time carrier exists — no `RegisterRequest` field and no
+  documented profile-provisioning contract carries account type, display name or tag
+  ([auth-and-contacts.md](../features/auth-and-contacts.md)). No client API reports
+  tag availability or the final `@base#discriminator` at register time; the screen
+  echoes `@base` (`:229` `registerTagPreview`) with the assigned-suffix hint (`:233`).
+  Phone row stays hidden (post-alpha per §16) and `auth_client.dart:219` exposes no
+  `RegisterRequest.phone`. Login #8 «Register» still routes the `AuthScreen` inline
+  flow; switching the entry to `RegisterScreen` is a follow-up. Evidence:
+  `uiv3_register_screen_test.dart` (15 widget tests).
 - [ ] **Verification OAuth callback and client resume** — Implement the default-off [transport v1 contract](#oauth-callbackresume-transport-contract-v1--target) below across Auth/Gateway/Flutter and prove Web/Windows resume, bound state/PKCE, replay/cancel/expiry and authoritative rereads. Exact registrations/origins/secrets are deployment configuration. YouTube positive membership+verified-channel evidence remains a separate qualification gap; long-upload permission must not grant/revoke a badge. No provider is enabled by this documentation. See [verification.md](../features/verification.md).
 
 - [ ] **Organization verification eligibility and pending challenge readback** — The User/Gateway routes and payloads exist: `GET /api/v1/users/me/verification` returns only effective profile status/badge; organization `POST` starts with `domain` and returns `domain`/`txt_record`; `POST .../check` returns effective status. The settings design exposes the domain field only for Organization accounts, but Auth session type is only `guest|regular`, User Profile has no personal/organization kind, and `CreateProfileRequest.preset` only supports `personal|gaming|work`; Start currently checks profile ownership but does not enforce organization kind. Do not expose Start until an authoritative account/profile kind and eligibility enforcement are defined. GET status does not return the current pending request/domain/TXT/expiry, so pending instructions cannot be restored after leaving/reloading Settings. Define those readback semantics before persisting or presenting a restored pending state; keep organization controls unavailable meanwhile. See [verification.md](../features/verification.md), [user-service.md](../microservices/user-service.md), and [api-gateway.md](../microservices/api-gateway.md).
@@ -505,6 +534,7 @@ Baseline onboarding/deep-links/a11y — [PLAN.md](../PLAN.md); остаток vs
   switch, reload, изменение с другого устройства и OS fallback;
   `voice_app_i18n_test.dart` и `api_error_messages_test.dart` проверяют безопасные
   локализованные API errors. Live cross-device/backend acceptance отдельно.
+- [ ] **Chat §3.5 batch delete — no batch RPC in API** — Messaging API defines only the single-message `DeleteMessage`; the UIV3 §3.5/§3.5a multi-select batch delete (`chat_room_panel.dart`) is a client-side loop: one `DeleteMessage` RPC per selected id with `forMe` per §3.5a scope rules, skip of foreign space rows without MANAGE_MESSAGES, toast `chatBatchDeleteResult(deleted, total)`. Covered by `uiv3_chat_room_controls_selection_test.dart`. If a native batch RPC is later specified, the client sheet must switch to it without changing observable semantics. Batch forward is NOT a gap — FW-05 already supports it (`ForwardMessageSheet.show(sourceMessages:)`).
 
 
 **Промпт-якорь:** `Growth/A11y from docs/todo/client.md Common Batch 5`.

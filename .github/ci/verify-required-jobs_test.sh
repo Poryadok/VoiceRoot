@@ -203,4 +203,19 @@ run_gate 0 \
   JOB_BACKEND_GO=skipped JOB_BACKEND_GO_INTEGRATION_PR=skipped \
   JOB_BACKEND_AUTH=skipped JOB_DEVELOPER_PORTAL=skipped JOB_ADMIN=skipped
 
+echo "== quarantine: selected quarantined job skipped is exempt =="
+run_gate 0 RUN_ADMIN=true QUARANTINED='["admin"]' JOB_ADMIN=skipped
+run_gate 0 RUN_COMPOSE_E2E=true QUARANTINED='["compose-e2e"]' JOB_COMPOSE_E2E=skipped
+run_gate 0 RUN_ADMIN=true RUN_A1_E2E=true QUARANTINED='["admin","a1-e2e"]' JOB_ADMIN=skipped JOB_A1_E2E=skipped
+
+echo "== quarantine never masks a real failure =="
+run_gate 1 RUN_ADMIN=true QUARANTINED='["admin"]' JOB_ADMIN=failure
+run_gate 1 RUN_ADMIN=true QUARANTINED='["admin"]' JOB_ADMIN=cancelled
+run_gate 1 RUN_COMPOSE_E2E=true QUARANTINED='["compose-e2e"]' JOB_COMPOSE_E2E=failure
+
+echo "== without quarantine a skipped selected job still fails (regression) =="
+run_gate 1 RUN_ADMIN=true JOB_ADMIN=skipped
+run_gate 1 RUN_ADMIN=true QUARANTINED='[]' JOB_ADMIN=skipped
+run_gate 1 RUN_ADMIN=true QUARANTINED='["a1-e2e"]' JOB_ADMIN=skipped
+
 echo "All verify-required-jobs tests passed."

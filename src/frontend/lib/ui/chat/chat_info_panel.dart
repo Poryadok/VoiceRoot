@@ -9,6 +9,7 @@ import '../../backend/messages_client.dart';
 import '../../l10n/app_localizations.dart';
 import '../../state/chat_providers.dart';
 import '../../state/e2e_providers.dart';
+import '../../state/group_members_management_providers.dart';
 import '../../state/shared_media_providers.dart';
 import '../../state/shell_providers.dart';
 import '../../theme/voice_colors.dart';
@@ -24,6 +25,8 @@ import '../../state/space_providers.dart';
 import 'e2e_attachment_actions.dart';
 import 'e2e_chat_settings.dart';
 import 'channel_settings_panel.dart';
+import 'group_settings_panel.dart';
+import 'chat_bots_panel.dart';
 import 'pinned_messages_panel.dart';
 import 'create_group_sheet.dart';
 import '../settings/notification_settings_screen.dart';
@@ -31,6 +34,7 @@ import '../settings/chat_themes_settings_screen.dart';
 import '../api_error_messages.dart';
 import '../core/voice_skeleton.dart';
 import '../../state/channel_settings_provider.dart';
+import '../../state/group_settings_provider.dart';
 
 /// Chat info with shared media tabs (roles/threads (docs/features/roles.md)).
 class ChatInfoPanel extends ConsumerStatefulWidget {
@@ -72,6 +76,8 @@ class _ChatInfoPanelState extends ConsumerState<ChatInfoPanel>
   bool _standalonePinsFailed = false;
   int? _standalonePinsStatusCode;
   bool _showChannelSettings = false;
+  bool _showGroupSettings = false;
+  bool _showBotsPanel = false;
   bool _leavingChannel = false;
 
   @override
@@ -96,8 +102,21 @@ class _ChatInfoPanelState extends ConsumerState<ChatInfoPanel>
         onClose: () => setState(() => _showChannelSettings = false),
       );
     }
+    if (_showGroupSettings) {
+      return GroupSettingsPanel(
+        chatId: widget.chatId,
+        onClose: () => setState(() => _showGroupSettings = false),
+      );
+    }
     final voice = VoiceColors.of(context);
     final spaceId = _spaceIdForChat(ref, widget.chatId);
+    if (_showBotsPanel && spaceId != null) {
+      return ChatBotsPanel(
+        chatId: widget.chatId,
+        spaceId: spaceId,
+        onClose: () => setState(() => _showBotsPanel = false),
+      );
+    }
     final roomProvider = chatRoomControllerProvider(widget.chatId);
     final roomExists = ref.exists(roomProvider);
     final auth = ref.watch(authControllerProvider);
@@ -230,6 +249,26 @@ class _ChatInfoPanelState extends ConsumerState<ChatInfoPanel>
             if (context.mounted) Navigator.of(context).maybePop();
           },
         ),
+        _ChatInfoSummarySection(
+          chatId: widget.chatId,
+          spaceId: spaceId,
+          isGroup: widget.isGroup,
+          onBotsRowOpen: () {
+            final space = spaceId;
+            if (space == null) return;
+            if (VoiceLayout.isNarrow(MediaQuery.sizeOf(context).width)) {
+              unawaited(
+                ChatBotsPanel.show(
+                  context,
+                  chatId: widget.chatId,
+                  spaceId: space,
+                ),
+              );
+            } else {
+              setState(() => _showBotsPanel = true);
+            }
+          },
+        ),
         if (dmPeerProfileId != null && dmPeerProfileId.isNotEmpty)
           ListTile(
             key: ChatInfoPanel.createGroupKey,
@@ -297,6 +336,18 @@ class _ChatInfoPanelState extends ConsumerState<ChatInfoPanel>
             }
           },
         ),
+        StandaloneGroupSettingsEntry(
+          chatId: widget.chatId,
+          onOpen: () {
+            if (VoiceLayout.isNarrow(MediaQuery.sizeOf(context).width)) {
+              unawaited(
+                GroupSettingsPanel.show(context, chatId: widget.chatId),
+              );
+            } else {
+              setState(() => _showGroupSettings = true);
+            }
+          },
+        ),
         ListTile(
           key: ChatInfoPanel.chatThemesKey,
           leading: const Icon(Icons.palette_outlined),
@@ -310,8 +361,6 @@ class _ChatInfoPanelState extends ConsumerState<ChatInfoPanel>
         ),
         if (spaceId != null)
           _ChatOverrideBar(spaceId: spaceId, chatId: widget.chatId),
-        if (spaceId != null && widget.isGroup)
-          ChatBotsSettingsSection(chatId: widget.chatId, spaceId: spaceId),
         if (!widget.isGroup) DmE2eSettingsSection(chatId: widget.chatId),
         ChatNotificationOverridesSection(chatId: widget.chatId),
       ],
@@ -1063,6 +1112,192 @@ class _ChatOverrideBar extends ConsumerWidget {
   }
 }
 
+/// Compact count rows for the Chat Info panel (mockup §10.1): member total
+/// resolved across every member page, and connected bots for group chats in a
+/// space. Shared-media totals are not shown because the shipped Messaging wire
+/// has no cross-kind total (see docs/todo/backend.md); the row is intentionally
+/// omitted there.
+class _ChatInfoSummarySection extends ConsumerWidget {
+  static const Key sectionKey = Key('chat_info_summary_section');
+  static const Key membersRowKey = Key('chat_info_summary_members_row');
+  static const Key botsRowKey = Key('chat_info_summary_bots_row');
+
+  const _ChatInfoSummarySection({
+    required this.chatId,
+    this.spaceId,
+    required this.isGroup,
+    this.onBotsRowOpen,
+  });
+
+  final String chatId;
+  final String? spaceId;
+  final bool isGroup;
+  final VoidCallback? onBotsRowOpen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!isGroup) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    final voice = VoiceColors.of(context);
+    final l10n = AppLocalizations.of(context)!;
+
+    Widget membersRow;
+    final members = ref.watch(groupMembersManagementProvider(chatId));
+    if (members.isLoading) {
+      membersRow = const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: VoiceListSkeleton(rowCount: 1),
+      );
+    } else if (members.error != null) {
+      membersRow = Padding(
+        key: const Key('chat_info_summary_members_error'),
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                l10n.chatGroupMembersLoadError,
+                style: TextStyle(color: voice.textSecondary),
+              ),
+            ),
+            TextButton.icon(
+              key: const Key('chat_info_summary_members_retry'),
+              onPressed: () =>
+                  ref.invalidate(groupMembersManagementProvider(chatId)),
+              icon: const Icon(Icons.refresh),
+              label: Text(l10n.commonRetry),
+            ),
+          ],
+        ),
+      );
+    } else {
+      membersRow = ListTile(
+        key: membersRowKey,
+        leading: const Icon(Icons.groups_outlined),
+        title: Text(l10n.chatGroupMembersTitle),
+        subtitle: Text(
+          l10n.chatInfoMembersTotal(members.members.length),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        titleTextStyle: theme.textTheme.bodyMedium,
+        subtitleTextStyle: theme.textTheme.bodySmall,
+      );
+    }
+
+    Widget botsRow = const SizedBox.shrink();
+    final space = spaceId;
+    if (space != null) {
+      final canManageBots =
+          ref
+              .watch(
+                spacePermissionProvider((
+                  spaceId: space,
+                  permission: SpacePermissions.spaceManageBots,
+                  chatId: null,
+                  voiceRoomId: null,
+                )),
+              )
+              .valueOrNull ??
+          false;
+      final botsAsync = ref.watch(
+        botsInChatProvider((chatId: chatId, spaceId: space)),
+      );
+      final installedAsync = ref.watch(installedBotsProvider(space));
+      botsRow = botsAsync.when(
+        loading: () => const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: VoiceListSkeleton(rowCount: 1),
+        ),
+        error: (error, _) => Padding(
+          key: const Key('chat_info_summary_bots_error'),
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.chatBotsLoadError,
+                  style: TextStyle(color: voice.textSecondary),
+                ),
+              ),
+              TextButton.icon(
+                key: const Key('chat_info_summary_bots_retry'),
+                onPressed: () => ref.invalidate(
+                  botsInChatProvider((chatId: chatId, spaceId: space)),
+                ),
+                icon: const Icon(Icons.refresh),
+                label: Text(l10n.commonRetry),
+              ),
+            ],
+          ),
+        ),
+        data: (bots) {
+          if (bots.isEmpty) return const SizedBox.shrink();
+          return installedAsync.when(
+            loading: () => const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: VoiceListSkeleton(rowCount: 1),
+            ),
+            error: (error, _) => Padding(
+              key: const Key('chat_info_summary_bots_installed_error'),
+              padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.chatBotsLoadError,
+                      style: TextStyle(color: voice.textSecondary),
+                    ),
+                  ),
+                  TextButton.icon(
+                    key: const Key('chat_info_summary_bots_installed_retry'),
+                    onPressed: () =>
+                        ref.invalidate(installedBotsProvider(space)),
+                    icon: const Icon(Icons.refresh),
+                    label: Text(l10n.commonRetry),
+                  ),
+                ],
+              ),
+            ),
+            data: (installed) {
+              final installedById = {
+                for (final item in installed) item.bot.id: item,
+              };
+              final connected = bots
+                  .where(
+                    (entry) =>
+                        entry.enabled &&
+                        entry.whitelisted &&
+                        installedById[entry.bot.id]?.online != false,
+                  )
+                  .length;
+              return ListTile(
+                key: botsRowKey,
+                leading: const Icon(Icons.smart_toy_outlined),
+                title: Text(l10n.chatBotsSectionTitle),
+                subtitle: Text(
+                  l10n.chatInfoBotsConnected(connected),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                titleTextStyle: theme.textTheme.bodyMedium,
+                subtitleTextStyle: theme.textTheme.bodySmall,
+                onTap: canManageBots ? onBotsRowOpen : null,
+              );
+            },
+          );
+        },
+      );
+    }
+
+    return Column(
+      key: sectionKey,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [membersRow, botsRow],
+    );
+  }
+}
+
 /// Entry shown in Chat Info only when the current profile manages a standalone
 /// channel. Membership is resolved across every member page by the scoped
 /// channel settings authority provider.
@@ -1098,6 +1333,50 @@ class StandaloneChannelSettingsEntry extends ConsumerWidget {
           key: StandaloneChannelSettingsEntry.entryKey,
           leading: const Icon(Icons.tune_outlined),
           title: Text(l10n.channelSettingsTitle),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: onOpen,
+        ),
+      ],
+    );
+  }
+}
+
+/// Chat Info "Group settings" entry - docs/design/screen-controls.md §10.1c
+/// (#21, group chats, owner/admin only). Mirrors the channel entry; opens the
+/// v3 destination panel inline in the wide side panel or as a bottom sheet on
+/// narrow screens.
+class StandaloneGroupSettingsEntry extends ConsumerWidget {
+  const StandaloneGroupSettingsEntry({
+    super.key,
+    required this.chatId,
+    required this.onOpen,
+  });
+
+  static const Key entryKey = Key('chat_info_group_settings');
+
+  final String chatId;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chat = chatMetadataForId(
+      ref.watch(chatListControllerProvider).items,
+      chatId,
+    );
+    if (chat == null || !chat.isGroup || chat.isSpaceChannel) {
+      return const SizedBox.shrink();
+    }
+    final authority = ref.watch(groupSettingsAuthorityProvider(chatId));
+    if (authority.valueOrNull != true) return const SizedBox.shrink();
+
+    final l10n = AppLocalizations.of(context)!;
+    return Column(
+      children: [
+        Divider(height: 1, color: VoiceColors.of(context).borderDefault),
+        ListTile(
+          key: StandaloneGroupSettingsEntry.entryKey,
+          leading: const Icon(Icons.groups_outlined),
+          title: Text(l10n.groupSettingsTitle),
           trailing: const Icon(Icons.chevron_right),
           onTap: onOpen,
         ),

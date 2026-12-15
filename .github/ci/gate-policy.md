@@ -8,7 +8,7 @@ provenance. The policy does not change already-running PR #875 or rerun it.
 | Exact current PR parents, clean complete merge tree, immutable SQL tree entries, source-disabled regression guard | Every PR, required `current-diff-contract` | base/head/target, validator digest, changed paths, diagnostics artifact |
 | F05–F12 provisioning/docs and all original CI-script checks | Path-selected four `ci-script-tests` shards, required as a matrix | job/step logs, unchanged failure propagation |
 | Unit/widget discovery, serial isolation | Four required `flutter-unit-tests` file shards on the original Flutter selector | canonical inventory, shard receipts, test logs and per-shard failed golden artifacts |
-| F13 historical source ownership, pinned checkpoints, aliases, octopus/nested contribution fixtures | Nightly and manual full CI; production deployment reuses an unaffected successful nightly baseline or runs a fresh audit; an explicit operator override requires a reason | full log and checkout SHA, retained 14 days even on failure; override reason in deployment summary |
+| F13 historical source ownership, pinned checkpoints, aliases, octopus/nested contribution fixtures | Restored 2026-12-09 under the F13-SWEEP-ANCHOR-v1 identity (TT CI-HISTORY-AUDIT; record `docs/testing/f13-sweep-anchor-v1.json`): the nightly schedule and full-profile dispatch runs bound to `refs/heads/master` qualify the pinned sweep-anchor state identity; PR events keep the `history_audit` path filter; production deployment reuses the latest successful scheduled audit baseline (the scheduled producer resumes with the restored trigger); an explicit operator override requires a reason | full log and checkout SHA, retained 14 days even on failure; override reason in deployment summary |
 | Auth/permissions, proto compatibility, affected service integration, Compose/A1 proofs | Existing selected mandatory jobs | existing logs/artifacts and runtime evidence |
 
 Historical replay is explicitly a different guarantee from current-tree checks.
@@ -126,6 +126,45 @@ The first run with this explicit dependency key can be cold and seeds later
 restores; it does not establish warm host-cache performance. The isolated proof
 `python3 scripts/ci/compose_go_cache_integration.py` checks repeated execution
 with a warm compilation cache and failure after a source mutation.
+
+## Temporary quarantine (CI-UNBLOCK)
+
+Broken non-essential jobs may be temporarily quarantined through
+`.github/ci/quarantine.json` (schema `voice-ci-quarantine-v1`; entries carry
+`job`, `reason`, `task`, `since`). The always-run `quarantine-list` job publishes
+the entry names; each quarantinable job appends
+`!contains(fromJSON(needs.quarantine-list.outputs.jobs || '[]'), '<job>')` to its
+selection predicate, so a quarantined job is skipped on every event, including
+nightly. Quarantine is an honest `skipped`, never a success: the gate validators
+(`verify-required-jobs.sh` via `QUARANTINED`, `affected_check_plan.py` via
+`load_quarantine`, `full_validation_gate.py` via its `quarantined` parameter)
+exempt a quarantined job **only when its result is `skipped`** and log
+"QUARANTINED ... not validated". A quarantined job that actually ran and failed
+or was cancelled still blocks the gate. No `continue-on-error`, synthetic
+success or validator-result cache is introduced; the full-validation receipt
+schema is unchanged.
+
+Return protocol: the fix PR removes the registry entry in the same PR, and the
+job must run green on that PR (or on a targeted dispatch recorded as evidence).
+Every entry references its TTenrec repair task. Adding an entry requires a PR
+and user notification; the mandatory PR contour (current-diff-contract,
+backend-go/-pkg, integration-pr, protobuf, compose-config, golangci, Flutter
+unit, backend-auth, image jobs) is never quarantined, and matrix-member
+quarantine requires a separate reviewed design.
+
+Reviewed policy changes in the same unblock PR: ordinary master code pushes no
+longer set `full_validation` (explicit `full_application_request` and
+`workflow_dispatch` profile `full` remain); `deploy-staging` accepts a skipped
+`full-validation-aggregation` only when `full_validation != 'true'`; concurrency
+`cancel-in-progress` applies to pull_request events only, so master push runs
+queue instead of cancelling an in-flight staging deploy. The offline
+gate/router contract tests (`selected-acceptance-gate_test.py`,
+`fast-gate-routing_test.py`) were updated in the same PR as part of this
+reviewed policy change. The executable safety-surface pins (`SAFETY_SURFACE`
+in `scripts/ci/local_ci_routing.py`, `WORKFLOW_SHA256` in
+`scripts/ci/local_ci_matrix_inventory.py`) were re-audited and updated to the
+new bytes in the same PR, following the !1217 re-pin precedent;
+`gate-baseline.json` is latency measurement data, not a pin.
 
 ## PR scope and image verification
 

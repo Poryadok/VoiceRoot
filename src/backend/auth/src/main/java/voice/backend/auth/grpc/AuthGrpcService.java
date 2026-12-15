@@ -73,6 +73,7 @@ import voice.backend.auth.service.LogoutCommand;
 import voice.backend.auth.service.RefreshCommand;
 import voice.backend.auth.service.RegisterCommand;
 import voice.backend.auth.service.OtpService;
+import voice.backend.auth.service.SendOtpCommand;
 import voice.backend.auth.service.VerifyOtpCommand;
 import voice.backend.auth.repository.AccountRepository;
 import voice.backend.auth.sessionepoch.SessionEpochFloorStore;
@@ -207,6 +208,7 @@ public class AuthGrpcService extends AuthServiceGrpc.AuthServiceImplBase {
     run(responseObserver, () -> {
       voice.backend.auth.service.AuthSession session = authService.register(
           new RegisterCommand(request.getEmail(), request.getPhone(), request.getPassword(), request.getGuest(), "{}"));
+      sendInitialEmailVerificationIfPending(session, request.getEmail());
       return RegisterResponse.newBuilder().setSession(toProto(session)).build();
     });
   }
@@ -323,8 +325,20 @@ public class AuthGrpcService extends AuthServiceGrpc.AuthServiceImplBase {
                   request.hasEmail() ? request.getEmail() : null,
                   request.hasPhone() ? request.getPhone() : null,
                   request.getPassword()));
+      sendInitialEmailVerificationIfPending(session, request.hasEmail() ? request.getEmail() : null);
       return ConvertGuestResponse.newBuilder().setSession(toProto(session)).build();
     });
+  }
+
+  // Mirrors AuthRestController: the issued restricted session sends one email_verify
+  // code through its own principal; OTP send/verify carry no public email identifier.
+  private void sendInitialEmailVerificationIfPending(
+      voice.backend.auth.service.AuthSession session, String email) {
+    if (!"guest".equals(session.accountType()) || email == null || email.isBlank()) {
+      return;
+    }
+    otpService.sendOtp(
+        new SendOtpCommand(null, null, "email_verify", "Bearer " + session.accessToken()), authService);
   }
 
   @Override

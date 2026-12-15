@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"voice/backend/role/permissions"
@@ -62,7 +63,11 @@ func (s *SpaceGRPC) BanMember(ctx context.Context, req *spacev1.BanMemberRequest
 		value := req.GetReason()
 		reason = &value
 	}
-	err = s.Store.BanAccount(ctx, store.AccountBanInput{SpaceID: spaceID, AccountID: accountID, ActorProfileID: caller, Reason: reason, ProfileHint: hint, InitiatingCall: call, Request: req, Authorize: authorize})
+	// A chunked caller set chunked_retirement_supported: complete==false means
+	// one committed chunk was retired and the byte-identical request must be
+	// repeated (fresh admission) to drive the next chunk. Legacy and completed
+	// operations always report complete==true.
+	complete, err := s.Store.BanAccount(ctx, store.AccountBanInput{SpaceID: spaceID, AccountID: accountID, ActorProfileID: caller, Reason: reason, ProfileHint: hint, InitiatingCall: call, Request: req, Authorize: authorize})
 	if errors.Is(err, store.ErrCannotBanOwner) {
 		return nil, status.Error(codes.FailedPrecondition, "cannot ban space owner")
 	}
@@ -75,7 +80,7 @@ func (s *SpaceGRPC) BanMember(ctx context.Context, req *spacev1.BanMemberRequest
 		}
 		return nil, mapSpaceStoreError(err)
 	}
-	return &spacev1.BanMemberResponse{}, nil
+	return &spacev1.BanMemberResponse{OperationComplete: proto.Bool(complete)}, nil
 }
 
 func (s *SpaceGRPC) UnbanMember(ctx context.Context, req *spacev1.UnbanMemberRequest) (*spacev1.UnbanMemberResponse, error) {

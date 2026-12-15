@@ -66,6 +66,21 @@
   "authErrorEmailRequired": "Enter your email.",
   "authErrorPasswordMismatch": "Passwords don't match.",
   "authErrorInvalidOtp": "Invalid or expired code.",
+  "registerTitle": "Create your account",
+  "registerSubtitle": "Fill in the details to create your account.",
+  "registerTypePickerLabel": "Account type",
+  "registerTypePersonal": "Personal",
+  "registerTypeOrganization": "Organization",
+  "registerDisplayNameOrganization": "Organization name",
+  "registerTagOrganizationLabel": "Organization tag",
+  "registerTagPreview": "Free tag: @{base}",
+  "@registerTagPreview": {
+    "placeholders": { "base": { "type": "String" } }
+  },
+  "registerTagAssignedHint": "If this tag is taken, the system adds a short ending.",
+  "registerErrorTagRequired": "Enter a tag.",
+  "registerSuccess": "Account created. Sign in to enter.",
+  "registerBackToLogin": "Back to login",
   "passwordResetTitle": "Reset password",
   "passwordResetRequestSubtitle": "Enter your email and we'll send a reset code.",
   "passwordResetSendLink": "Send reset link",
@@ -109,7 +124,7 @@
     }
   },
   "socialDiscoverHint": "Find people — use the icon on the left",
-  "backendUnavailable": "Social and chat features are unavailable. Start the full API stack (docker compose --profile app).",
+  "backendUnavailable": "The service is temporarily unavailable. Please try again.",
   "socialTabSearch": "Search",
   "socialTabFriends": "Friends",
   "socialTabContacts": "Contacts",
@@ -151,6 +166,12 @@
   "globalSearchEmptySpaces": "No matching spaces",
   "globalSearchEmptyMessages": "No matching messages",
   "globalSearchLoadError": "Could not complete search",
+  "globalSearchTitle": "Search",
+  "globalSearchContactsAndChats": "Contacts and chats",
+  "globalSearchLoadMore": "Show more",
+  "globalSearchClear": "Clear",
+  "globalSearchRetry": "Retry",
+  "globalSearchBack": "Back",
   "inChatSearchHint": "Search in this chat",
   "inChatSearchLoadError": "Could not search this chat",
   "inChatSearchPrevious": "Previous match",
@@ -183,7 +204,7 @@
   "socialIncomingRequests": "Incoming",
   "socialOutgoingRequests": "Outgoing",
   "socialFriendsLoadError": "Could not load friends",
-  "socialFriendsBackendUnavailable": "Friends are unavailable. Start the full API stack (docker compose --profile app).",
+  "socialFriendsBackendUnavailable": "The service is temporarily unavailable. Please try again.",
   "socialRequestsLoadError": "Could not load requests",
   "socialProfileLoadError": "Could not load profile",
   "socialProfileUnavailable": "User unavailable",
@@ -281,7 +302,7 @@
     }
   },
   "chatListLoadError": "Could not load chats",
-  "chatListBackendUnavailable": "Chats are unavailable. Start the full API stack (docker compose --profile app).",
+  "chatListBackendUnavailable": "The service is temporarily unavailable. Please try again.",
   "chatListDmFallback": "Chat {id}",
   "@chatListDmFallback": {
     "placeholders": {
@@ -400,6 +421,28 @@
   "spaceBotsSelectChats": "Allowed text chats",
   "spaceBotsInstallSuccess": "Bot installed.",
   "botInstallActionError": "Unable to install bot.",
+  "botWebhookTitle": "Interaction webhook",
+  "botWebhookLoadError": "Could not load the endpoint.",
+  "botWebhookSaveError": "Could not save the endpoint. Try again.",
+  "botWebhookSaved": "Endpoint saved",
+  "botWebhookPollingConfirmTitle": "Switch to polling?",
+  "botWebhookPollingConfirmMessage": "Outgoing webhook delivery will stop. Your bot can receive interactions by polling.",
+  "botWebhookKeep": "Keep webhook",
+  "botWebhookOwnerOnly": "Only the bot owner can configure this endpoint.",
+  "botWebhookPollingEnabled": "Polling enabled",
+  "botWebhookEnabled": "Webhook enabled",
+  "botWebhookDescription": "Voice sends interactions to your bot at this endpoint. Use polling for local development.",
+  "botWebhookEndpoint": "Endpoint",
+  "botWebhookEndpointHint": "https://your-bot.example/interactions",
+  "botWebhookInvalidEndpoint": "Enter a valid HTTPS endpoint.",
+  "botWebhookSavedEndpoint": "SAVED ENDPOINT",
+  "botWebhookCopied": "Endpoint copied",
+  "botWebhookCopy": "Copy endpoint",
+  "botWebhookSwitchToPolling": "Switch to polling",
+  "botWebhookSaving": "Saving…",
+  "botWebhookSave": "Save endpoint",
+  "botWebhookClose": "Close",
+  "botWebhookConfirm": "Confirm",
   "commonActionFailed": "Could not complete this action.",
   "socialSearchFailed": "Could not search for people.",
   "spaceBotsUninstallSuccess": "Bot removed from space.",
@@ -516,6 +559,10 @@
       }
     }
   },
+  "profileEditPhoneBadgeComingSoon": "Without phone",
+  "profileEditBannerComingSoon": "Profile banner",
+  "profileEditCleanUsernameComingSoon": "Clean @username",
+  "profileEditSetPrimaryComingSoon": "Set as primary",
   "createProfileTitle": "Add profile",
   "profileCreateUsernameLabel": "Profile tag",
   "profileCreateSessionChanged": "The signed-in account or active profile changed. Reopen profile creation to continue.",
@@ -551,6 +598,7 @@
   },
   "voiceLeaveCurrentDialogConfirm": "Leave and join",
   "commonCancel": "Cancel",
+  "commonDiscard": "Discard",
   "shareLinkAction": "Copy link",
   "shareLinkCopied": "Link copied to clipboard",
   "commonEdit": "Edit",
@@ -577,6 +625,9 @@
   "chatMessageRequestsTitle": "Message requests",
   "chatMessageRequestsEmpty": "No message requests",
   "chatMessageRequestsEmptyHint": "When someone you do not know messages you, their chat appears here.",
+  "chatContactRequestsFolder": "Contact requests",
+  "chatContactRequestsNoticeTitle": "Why this matters",
+  "chatContactRequestsNoticeBody": "Until this person is added to your contacts, their messages are marked as coming from an unknown user. Do not open links, and do not share personal data.",
   "chatTyping": "Typing…",
   "chatAttachFile": "Attach file",
   "chatAttachmentBlocked": "File blocked. Choose another file.",
@@ -624,6 +675,17 @@
   "chatMessageAddReaction": "Add reaction",
   "chatMessagePin": "Pin message",
   "chatPinnedMessagesTitle": "Pinned messages",
+  "chatPinnedBarPosition": "Pinned message {position} of {count}",
+  "@chatPinnedBarPosition": {
+    "placeholders": {
+      "position": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "chatPinnedMessagesOpen": "Open all pinned messages",
   "chatPinnedMessagesHide": "Hide pinned messages",
   "chatPinnedMessagesRestore": "Show pinned messages",
@@ -677,6 +739,27 @@
   },
   "chatMessageDeleteForMe": "Delete for me",
   "chatMessageDeleteForEveryone": "Delete for everyone",
+  "chatMessageSelect": "Select",
+  "chatMessagesSelected": "Selected: {count}",
+  "@chatMessagesSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatBatchDeleteResult": "Deleted {deleted} of {total}",
+  "@chatBatchDeleteResult": {
+    "placeholders": {
+      "deleted": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "chatRoomScrollToBottom": "Scroll to bottom",
   "chatEditMessageTitle": "Edit message",
   "chatMessageEdited": "(edited)",
   "chatDeliverySent": "Sent",
@@ -864,6 +947,19 @@
   "spaceMembersTitle": "Members",
   "spaceMembersSubtitle": "Owners and admins can assign roles and remove members.",
   "spaceMembersLoadError": "Could not load members",
+  "spaceMembersBansTab": "Bans",
+  "spaceMembersBanCount": "{count, plural, =0{No bans} one{{count} ban} other{{count} bans}}",
+  "@spaceMembersBanCount": {"placeholders": {"count": {"type": "int"}}},
+  "spaceMembersSearchHint": "Search members",
+  "spaceMembersBansSearchHint": "Search bans",
+  "spaceMembersSearchNoMatches": "No members match the search",
+  "spaceMembersBansSearchNoMatches": "No bans match the search",
+  "spaceMembersBansEmpty": "No bans",
+  "spaceMembersBansLoadError": "Could not load bans",
+  "spaceMembersUnban": "Unban",
+  "spaceMembersUnbanNotice": "Unbanned members can rejoin this space by invitation.",
+  "spaceMembersUnbanError": "Could not unban member: {message}",
+  "@spaceMembersUnbanError": {"placeholders": {"message": {"type": "String"}}},
   "spaceMemberYou": "{name} (you)",
   "@spaceMemberYou": {
     "placeholders": {
@@ -898,6 +994,7 @@
       "message": { "type": "String" }
     }
   },
+  "spaceBanReasonHint": "Reason (optional)",
   "spaceTimeout": "Timeout",
   "spaceTimeoutConfirmTitle": "Timeout member?",
   "spaceTimeoutConfirmMessage": "Prevent {name} from sending messages for 10 minutes?",
@@ -1033,6 +1130,12 @@
   "settingsTooltip": "Settings",
   "settingsAppearance": "Appearance",
   "settingsChatThemes": "Chat themes",
+  "chatThemesIncomingSample": "A message",
+  "chatThemesOutgoingSample": "Your message",
+  "contactProfileCall": "Call",
+  "settingsTextScale": "Text scale",
+  "settingsUnsavedChangesTitle": "Discard unsaved changes?",
+  "settingsUnsavedChangesMessage": "Your changes have not been saved.",
   "chatThemesPlusLabel": "Voice Plus",
   "chatThemesPlusNotice": "Exclusive themes are available to Voice Plus subscribers.",
   "chatThemesSelected": "Selected",
@@ -1076,6 +1179,11 @@
   "settingsPttKeybind": "Push-to-talk key",
   "settingsPttKeybindHint": "Press a key…",
   "settingsPttKeybindDesktopHint": "Configurable on desktop",
+  "settingsAccessibilityTextScale": "Text scale",
+  "settingsAccessibilityTextScaleMin": "100%",
+  "settingsAccessibilityTextScaleMax": "200%",
+  "settingsReducedMotionSubtitle": "Animations and GIFs show statically",
+  "settingsAccessibilityKeyboardNotice": "All controls are reachable by keyboard and keep a visible focus outline.",
   "trayQuit": "Quit",
   "settingsHelp": "Help",
   "settingsHelpTitle": "Help",
@@ -1109,6 +1217,9 @@
   "settingsHelpShortcutPushToTalk": "Hold to talk when push-to-talk is enabled",
   "settingsSubscription": "Subscription",
   "subscriptionSettingsTitle": "Subscription",
+  "subscriptionPlusAnnual": "Voice Plus · annual",
+  "subscriptionPlusMonthly": "Voice Plus · monthly",
+  "subscriptionPlusBadge": "PLUS",
   "subscriptionCurrentPlan": "Current plan",
   "subscriptionStatusFree": "Free",
   "subscriptionStatusPremium": "Premium",
@@ -1201,6 +1312,13 @@
       "profileId": {"type": "String"}
     }
   },
+  "verificationProviderLinkUnavailable": "Provider linking is unavailable until OAuth return and provider configuration are enabled.",
+  "verificationDomainEligibilityUnavailable": "Domain verification is unavailable until organization eligibility and pending DNS details can be read back.",
+  "@verificationSelectedProfile": {
+    "placeholders": {
+      "profileId": {"type": "String"}
+    }
+  },
   "verifiedBadgePersonal": "Verified",
   "verifiedBadgeOrganization": "Verified organization",
   "security2faEnableTitle": "Two-factor authentication",
@@ -1250,21 +1368,23 @@
   "notificationLoadError": "Could not load notification settings",
   "notificationSettingsSaved": "Notification settings saved",
   "notificationSettingsSavedQuietHoursFailed": "Settings saved, but quiet hours could not sync",
-  "notificationGlobalEnabled": "Notifications enabled",
+  "notificationGlobalEnabled": "Chat message notifications",
   "notificationChatEnabled": "Notifications for this chat",
   "notificationEventTypesTitle": "Event types",
-  "notificationTypeNewMessage": "Direct messages",
+  "notificationTypeNewMessage": "Chat messages",
   "notificationTypeMessageRequest": "Message requests",
   "notificationTypeMention": "Mentions",
   "notificationTypeReply": "Replies",
   "notificationTypeReaction": "Reactions",
   "notificationTypeFriendRequest": "Friend requests",
   "notificationTypeMatchFound": "Match found",
-  "notificationTypeSystem": "System",
+  "notificationTypeSystem": "System / security",
+  "notificationTypeVoiceMemberJoined": "Someone joins a voice room",
   "notificationQuietHoursTitle": "Quiet hours",
   "notificationQuietHoursEnabled": "Enable quiet hours",
   "notificationQuietHoursStart": "Start",
   "notificationQuietHoursEnd": "End",
+  "notificationQuietHoursTimezone": "Time zone",
   "notificationQuietHoursOverrideMentions": "Allow mentions during quiet hours",
   "notificationQuietHoursOverrideMentionsHint": "When enabled, @mentions still notify you",
   "notificationPushSectionTitle": "Device notifications",
@@ -1304,6 +1424,8 @@
   "privacyAudienceIncludeGuests": "Guest accounts",
   "privacyAudienceSpacesTitle": "Spaces",
   "privacyAudienceSpacesEmpty": "You are not a member of any spaces",
+  "privacyDiscardChangesTitle": "Discard changes?",
+  "privacyDiscardChangesMessage": "Your privacy changes have not been saved.",
   "privacyActionsTitle": "Actions",
   "privacyAllowPhoneSearch": "Phone number search",
   "privacyAllowCalls": "Calls",
@@ -1328,7 +1450,7 @@
   "reportCommentRequired": "Required for «Other» (up to 500 characters)",
   "reportSubmit": "Submit report",
   "reportAcceptedTitle": "Report accepted",
-  "reportAcceptedMessage": "We will review it shortly. You will not receive status updates.",
+  "reportAcceptedMessage": "We will review it shortly.",
   "authTotpStepTitle": "Two-factor code",
   "authTotpLabel": "Authenticator or backup code",
   "authTotpHelper": "Enter the code from your authenticator app or a backup code.",
@@ -1368,6 +1490,17 @@
   "screenShareSourceUnavailable": "No screens or windows are available to share",
   "screenShareLimitReached": "This voice chat already has 3 screen shares",
   "screenShareWaitingForVideo": "Waiting for screen video…",
+  "screenShareWatchStream": "Watch stream",
+  "screenShareCloseViewer": "Close viewer",
+  "screenShareStreamPaused": "Stream paused",
+  "screenSharePausedLabel": "Paused",
+  "screenSharePanelTitle": "Screen shares",
+  "screenShareChooseStream": "Choose a stream",
+  "screenShareWatching": "Watching",
+  "screenShareStreamCaption": "{name} · Screen share",
+  "@screenShareStreamCaption": {"placeholders": {"name": {"type": "String"}}},
+  "screenSharePausedParticipant": "{name}, paused",
+  "@screenSharePausedParticipant": {"placeholders": {"name": {"type": "String"}}},
   "platformWebSystemAudioUnavailable": "System audio sharing is not available on this platform",
   "platformWebGlobalPttUnavailable": "Global push-to-talk hotkeys are not available outside this browser tab",
   "themeLoadError": "Could not load theme",
@@ -1394,6 +1527,13 @@
   "channelSettingsTitle": "Channel settings",
   "channelSettingsThreads": "Enable threads",
   "channelSettingsMemberPosts": "Allow member posts",
+  "groupSettingsTitle": "Group settings",
+  "groupSettingsIdentityHint": "Change name and avatar",
+  "groupSettingsSectionLabel": "Settings",
+  "groupSettingsAdminsSection": "Administrators",
+  "groupSettingsAdditionsEnabled": "Enabled",
+  "groupSettingsAdditionsAdminsOnly": "Admins only",
+  "groupSettingsNameField": "Group name",
   "privacyShowOnlineIncludeGuests": "Guest accounts can see my online status",
   "gameCatalogTitle": "Game catalog",
   "gameCatalogEntry": "Browse games",
@@ -1564,6 +1704,12 @@
   "storyReactTooltip": "React",
   "storyReactSent": "Reaction sent",
   "storyHighlightsTitle": "Highlights",
+  "storySuggestionTitle": "Share your match",
+  "storySuggestionCompleted": "Match completed",
+  "storySuggestionEditPublish": "Edit & publish",
+  "storySuggestionDismiss": "Dismiss",
+  "storySuggestionDraft": "Match completed · {game}",
+  "@storySuggestionDraft": {"placeholders": {"game": {"type": "String"}}},
   "storyLfpTitle": "Looking for party",
   "storyLfpGame": "Game",
   "storyCreateVisibilityLabel": "Who can see this story",
@@ -1617,6 +1763,11 @@
   "storyHighlightSelectHighlight": "Choose a highlight",
   "storyHighlightAddStories": "Add stories",
   "storyHighlightStoriesSection": "Stories",
+  "storyHighlightCover": "Cover",
+  "storyHighlightCoverChange": "Change cover",
+  "storyHighlightSelectStory": "Select story",
+  "storyHighlightUnselectStory": "Remove story",
+  "storyHighlightNeedsStories": "Select at least one story to save",
   "storyHighlightStoryCount": "{count, plural, =1{1 story} other{{count} stories}}",
   "@storyHighlightStoryCount": {
     "placeholders": {
@@ -1665,6 +1816,7 @@
   "e2eKeyBackupManage": "Manage encrypted key backup",
   "profileNotInContactsWarning": "Not in contacts · messages may be unsafe",
   "contactProfilePlayingGame": "Playing {title}",
+  "contactProfileAccountDeleted": "Account deleted",
   "matchSquadOpenChat": "Open chat",
   "@contactProfilePlayingGame": {"placeholders": {"title": {"type": "String"}}},
   "addGameAddMode": "Add mode",
@@ -1699,5 +1851,88 @@
   "composerVoiceStop": "Finish recording",
   "composerVoiceCancel": "Cancel recording",
   "composerVoiceLocked": "Recording locked",
-  "queueSearchNoRolePreference": "No role preference"
+  "queueSearchNoRolePreference": "No role preference",
+  "subscriptionCancelConfirmation": "Your paid benefits remain available until the end of the paid period. Cancel your subscription?",
+  "subscriptionUpdatePayment": "Update payment method",
+  "subscriptionBillingUnavailable": "Billing details are not available for this subscription.",
+  "subscriptionBillingEmpty": "No billing activity yet.",
+  "subscriptionBillingEvent": "Billing event",
+  "subscriptionPaymentSucceeded": "Payment received",
+  "subscriptionPaymentFailed": "Payment failed",
+  "subscriptionPlanCancelled": "Subscription cancelled",
+  "subscriptionGraceUntil": "Grace period until {date}",
+  "@subscriptionGraceUntil": {"placeholders": {"date": {"type": "String"}}},
+  "subscriptionBillingHistory": "Billing history",
+  "subscriptionRestorePurchases": "Restore purchases",
+  "subscriptionPurchasesUnavailable": "Purchases are not available yet.",
+  "subscriptionCleanUsername": "Clean @username",
+  "subscriptionResume": "Resume subscription",
+  "stickerSettingsTitle": "Stickers",
+  "stickerSettingsInstalled": "Installed",
+  "stickerSettingsUpload": "Upload your pack",
+  "stickerSettingsUploadRules": "PNG or WebP, up to 512×512 and 512 KB per sticker after processing.",
+  "stickerSettingsUploadUnavailable": "Pack uploads are currently unavailable. Your installed packs are still available.",
+  "stickerSettingsSystem": "System pack",
+  "stickerSettingsOwn": "Your pack",
+  "stickerSettingsSystemHint": "System packs cannot be removed.",
+  "stickerSettingsOpen": "Open",
+  "stickerSettingsClose": "Close",
+  "stickerSettingsRemove": "Remove",
+  "stickerSettingsRemoveTitle": "Remove this pack?",
+  "stickerSettingsRemoveHint": "It will no longer appear in your installed packs.",
+  "stickerSettingsPreviewUnavailable": "This sticker preview is unavailable.",
+  "stickerSettingsCount": "{count} stickers",
+  "@stickerSettingsCount": {"placeholders": {"count": {"type": "int"}}},
+  "appealPendingTitle": "Appeal under review",
+  "appealCaseIdLabel": "Appeal ID",
+  "appealClose": "Close appeal",
+  "appealOneSubmissionNotice": "One appeal per sanction · Review within 7 business days.",
+  "appIconPreferenceLoadError": "Your saved app icon could not be loaded. Retry to keep your device preference.",
+  "reportReasonLabel": "Reason",
+  "reportModerationNotice": "Your report will be sent to the moderation team. The author will not see your name.",
+  "reportSignInRequired": "Sign in to send a report.",
+  "storyViewerNext": "Next story",
+  "storyViewerPrevious": "Previous story",
+  "storyViewerProgress": "Story {current} of {total}",
+  "@storyViewerProgress": {"placeholders": {"current": {"type": "int"}, "total": {"type": "int"}}},
+  "storyViewerDeleteConfirm": "Delete this story?",
+  "storyViewerDeleted": "Story deleted",
+  "storyViewerPause": "Pause story",
+  "storyViewerResume": "Resume story",
+  "privacyShowLastSeen": "Last seen",
+  "privacyBlockedUsers": "Blocked users",
+  "privacyBlockedUsersCount": "{count, plural, =0{No blocked users} one{# blocked user} other{# blocked users}}",
+  "@privacyBlockedUsersCount": {"placeholders": {"count": {"type": "int"}}},
+  "commonClose": "Close",
+  "storyLfpJoinSent": "Join request sent",
+  "storyLfpInviteSent": "Invite sent",
+  "storyLfpInactive": "This announcement is no longer active",
+  "privacyApplyAudience": "Apply",
+  "privacyAudienceSelectedSpaces": "Selected spaces: {count}",
+  "@privacyAudienceSelectedSpaces": {"placeholders": {"count": {"type": "int"}}},
+
+  "chatInfoMembersTotal": "{count, plural, =1{1 member} other{{count} members}}",
+  "@chatInfoMembersTotal": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatSharedMediaTotal": "{count, plural, =1{1 file} other{{count} files}}",
+  "@chatSharedMediaTotal": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatInfoBotsConnected": "{count, plural, =1{1 connected} other{{count} connected}}",
+  "@chatInfoBotsConnected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

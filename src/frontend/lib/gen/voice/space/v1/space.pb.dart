@@ -3021,6 +3021,7 @@ class BanMemberRequest extends $pb.GeneratedMessage {
     $core.String? reason,
     $core.String? profileId,
     $core.String? operationId,
+    $core.bool? chunkedRetirementSupported,
   }) {
     final result = create();
     if (spaceId != null) result.spaceId = spaceId;
@@ -3028,6 +3029,8 @@ class BanMemberRequest extends $pb.GeneratedMessage {
     if (reason != null) result.reason = reason;
     if (profileId != null) result.profileId = profileId;
     if (operationId != null) result.operationId = operationId;
+    if (chunkedRetirementSupported != null)
+      result.chunkedRetirementSupported = chunkedRetirementSupported;
     return result;
   }
 
@@ -3049,6 +3052,7 @@ class BanMemberRequest extends $pb.GeneratedMessage {
     ..aOS(3, _omitFieldNames ? '' : 'reason')
     ..aOS(4, _omitFieldNames ? '' : 'profileId')
     ..aOS(5, _omitFieldNames ? '' : 'operationId')
+    ..aOB(6, _omitFieldNames ? '' : 'chunkedRetirementSupported')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -3115,6 +3119,19 @@ class BanMemberRequest extends $pb.GeneratedMessage {
   $core.bool hasOperationId() => $_has(4);
   @$pb.TagNumber(5)
   void clearOperationId() => $_clearField(5);
+
+  /// Capability gate: the caller can drive a chunked retirement to completion by
+  /// repeating this exact request until BanMemberResponse.operation_complete is
+  /// true. Absent/false keeps the legacy single-shot Ban. Set programmatically
+  /// by the Gateway; it is not a REST JSON input.
+  @$pb.TagNumber(6)
+  $core.bool get chunkedRetirementSupported => $_getBF(5);
+  @$pb.TagNumber(6)
+  set chunkedRetirementSupported($core.bool value) => $_setBool(5, value);
+  @$pb.TagNumber(6)
+  $core.bool hasChunkedRetirementSupported() => $_has(5);
+  @$pb.TagNumber(6)
+  void clearChunkedRetirementSupported() => $_clearField(6);
 }
 
 class UnbanMemberRequest extends $pb.GeneratedMessage {
@@ -6841,7 +6858,13 @@ class KickMemberResponse extends $pb.GeneratedMessage {
 }
 
 class BanMemberResponse extends $pb.GeneratedMessage {
-  factory BanMemberResponse() => create();
+  factory BanMemberResponse({
+    $core.bool? operationComplete,
+  }) {
+    final result = create();
+    if (operationComplete != null) result.operationComplete = operationComplete;
+    return result;
+  }
 
   BanMemberResponse._();
 
@@ -6856,6 +6879,7 @@ class BanMemberResponse extends $pb.GeneratedMessage {
       _omitMessageNames ? '' : 'BanMemberResponse',
       package: const $pb.PackageName(_omitMessageNames ? '' : 'voice.space.v1'),
       createEmptyInstance: create)
+    ..aOB(1, _omitFieldNames ? '' : 'operationComplete')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -6876,6 +6900,18 @@ class BanMemberResponse extends $pb.GeneratedMessage {
   static BanMemberResponse getDefault() => _defaultInstance ??=
       $pb.GeneratedMessage.$_defaultFor<BanMemberResponse>(create);
   static BanMemberResponse? _defaultInstance;
+
+  /// Explicit presence distinguishes a legacy completed Ban (absent, treated as
+  /// complete) from a chunked Ban whose operation is still CAPTURING (false).
+  /// The Space service always sets this field explicitly.
+  @$pb.TagNumber(1)
+  $core.bool get operationComplete => $_getBF(0);
+  @$pb.TagNumber(1)
+  set operationComplete($core.bool value) => $_setBool(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasOperationComplete() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearOperationComplete() => $_clearField(1);
 }
 
 class UnbanMemberResponse extends $pb.GeneratedMessage {

@@ -32,3 +32,11 @@ Parent agent в Multitask:
 ## Git
 
 Коммиты и PR — skill `voice-git-workflow`. Worktree: commit → push → PR → merge → `treehouse return`.
+
+## Nightly CI triage (утренний потребитель)
+
+- Владелец: капитан флота / дежурный агент. После ночного `schedule` CI (02:00 UTC) запустить `python3 scripts/ci/nightly_triage.py`.
+- Капитан читает отчёт и проверяет, что у каждого red вне карантина и зарегистрированных residuals есть задача в TTenrec: скрипт создаёт `CI-NIGHTLY-<JOBSLUG>` или комментирует уже открытую.
+- `--dry-run` — только чтение GitHub, без вызовов TTenrec; `--run-id <id>` — разбор конкретного run.
+- Секции `Quarantined, not validated` и `Known residuals` — еженедельная ревью: карантин должен оставаться валидным, residual — зарегистрированным.
+- Каждая строка в `Data gaps` — блокер: закрыть до следующего утра.

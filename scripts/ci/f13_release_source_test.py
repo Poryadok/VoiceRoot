@@ -826,7 +826,7 @@ class StandaloneSuiteLifecycleTest(unittest.TestCase):
             self.assertIn('if [[ -f "${ROOT}/scripts/ci/' + name + '" ]]; then', tail)
         producer = self.source[self.source.index('\nbase_sha="${VOICE_R22') + 1:self.source.rindex('f13_wait_standalone_suites\n')]
         self.assertEqual(hashlib.sha256(producer.encode()).hexdigest(),
-                         'a71b4dd2fdd1775285dc19de82992b0360fcd420fdc4166acd21e188e513ee7c')
+                         'ef06fa308546ebd8a79064a6a52c261c977cb7aebffab349854a567f502cbd26')
         self.assertTrue(self.source.rstrip().endswith("f13_wait_standalone_suites\necho 'Voice DB RED-F runtime/provisioning/docs contract: PASS'"))
 
     def test_success_requires_actual_ordered_suites_and_overlaps_producer(self):

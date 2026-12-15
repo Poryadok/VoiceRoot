@@ -246,6 +246,17 @@ export VOICE_IMAGE_REGISTRY=ghcr.io/<owner>/<repo>
 
 ---
 
+## TT card statuses — `stg_deploying` (STAGING deploy ceremony; registry gap `DOC-STG-DEPLOYING-STATUS-SEMANTICS`)
+
+- A card enters `stg_deploying` only as part of a fenced `staging-deploy` ceremony, never per-card and never outside a ceremony. The owner first acquires the voice/STAGING exclusive resource and holds a fence claim (`resource acquire CODE --revision N --actor NAME --tasks <package> --candidate JSON` — current generation/window). At the moment the rollout is dispatched — `staging-deploy.yml` via `workflow_dispatch` carrying the current `resource_context` (claim/generation/window/revision/candidate) — the whole package moves `stg_ready_for_deploy → stg_deploying` together (`task status CODE stg_deploying --actor OWNER`).
+- Card evidence must carry, per task in the package: the current STAGING claim coordinates (`--resource-claim`, `--resource-revision`, generation/window), the full deployed commit SHA, immutable image digests, and the actual `staging-deploy` run receipt (workflow name, run/attempt id, `stack.lock.yaml` tag).
+- `deployment create STG-ID --environment stg --commit FULL_SHA --tasks <package> --actor NAME --resource STAGING --resource-claim …` records a completed rollout, not an intention: its guards require every linked task to already sit in `stg_deploying` under the same current resource authority and the exact package; it binds generation/window and records the actual observation; it emits no PASS.
+- Post-rollout staging receipts advance the cards per the existing server cycle: `stg_deploying → stg_ready_for_test → stg_test → acceptance`, driven by `task test`/`task accept` against the `STG-ID` deployment under the current claim. Staging `PASS` advances toward acceptance; `FAIL` returns to `in_progress`.
+- At ceremony end the owner must release the fence: `resource release CODE --revision N --actor NAME --claim ID --safety safe --outcome PASS|FAIL|NONE --evidence …`, which requires a known observation and an actual safe-operation completion. Leaving the claim held (report-only, as the 2026-11-17/2026-11-18 fleet audits did) keeps STAGING occupied, blocks a fresh claimant — and permits a package STG `deployment create` with zero cards in `stg_deploying`: that is exactly the orphan condition the card documents. `stg_deploying` is never a shortcut to done or acceptance without its evidence.
+
+Not defined in the repo (owner decision owed, not fabricated): the automated push-triggered rollout (`STAGING_DEPLOY_ENABLED=true`, `deploy-staging` job in `ci.yml`) passes no `resource_context`, while `deployment create` always requires a claim — whether an automated rollout may produce a task-bound deployment is an open policy question.
+
+
 ## GitHub Actions: registry, staging-кластер
 
 Имена — ориентир для настройки в GitHub (значения секретов в репозиторий не коммитить).
@@ -310,6 +321,8 @@ kubectl create secret tls voice-gateway-tls -n voice-staging --cert=tls.crt --ke
 **Developer Portal на staging:** CI пушит `developer-portal:<git_sha>`; auto-deploy подставляет тот же SHA. После deploy проверьте `kubectl get deployment voice-developer-portal -o jsonpath='{.spec.template.spec.containers[0].image}'`.
 
 **Проверка деплоя из GitHub после настройки секрета:** в репозитории **Actions** → workflow **Staging deploy** → **Run workflow** (обязательно укажите тег образа — git SHA из зелёного CI run; default `latest` убран). Убедитесь, что job завершает шаг **Apply staging manifests** без ошибок `kubectl`.
+
+**Publication on demand at an exact commit:** CI job **`staging-images-dispatch-publish`** (`workflow_dispatch`, inputs **`publish_tag`** = exact 40-hex commit that exists in the repository, **`publish_services`** = JSON array of [`staging-image-catalog.json`](../scripts/ci/staging-image-catalog.json) names) checks out that commit, resolves each image's build context and Dockerfile from the catalog, builds with the same canon (`VOICE_SOURCE_SHA` build-arg for `auth`/`user`/`realtime`/`notification`) and pushes **`<name>:<publish_tag>`**. It exists because the push-event publish gates fire only when a service's code lands, so a commit that already reached `master` can never receive its catalog refs from them. The job is inert unless both inputs are supplied, refuses flutter `web` (its own job owns it), and never publishes a stack lock or enters auto-deploy.
 
 **Image tags and auto-deploy:** auto-deploy after CI on `master` uses the CI run's **`head_sha`**. Job **`staging-stack-lock`** publishes `stack.lock.yaml` (built or promoted images); before kubectl setup, **Staging deploy** verifies that every image in the full [`staging-image-catalog.json`](../scripts/ci/staging-image-catalog.json), plus the NATS hub renderer, has a manifest at the exact requested SHA. Manual deploys verify the same complete catalog against their requested SHA. CI-only changes do not publish a stack lock or enter auto-deploy because they do not publish a complete set of SHA-tagged images. `scripts/staging/verify-staging-images.sh` never uses `:latest`.
 
@@ -1320,6 +1333,15 @@ exceptions; they are not recovery shortcuts for a blocked preservation rollout.
 For permission failures with existing credentials, use the runbook's
 [grant drift and prepare-failure diagnosis](../scripts/staging/nats-rollout-preservation/README.md#grant-drift-and-prepare-failure-diagnosis)
 before retrying or changing enrollment.
+
+For `controller.Blocked: operator_retirement_binding_invalid` on idle installer transitions,
+see [LAN retirement authority drift 2026-11-20](audits/2026-11-20-lan-retirement-authority-drift.md):
+the captured media-target authority for media-abort operation `0e2be62a3326` (Oct-15 era) predates
+`gameintegration` entering `source_authority.py IMAGE_NAMES` (commit `1f6e775148e7`, 2026-10-17),
+so the full-history audit fails closed at the `operator_retirement.py:1228` image-set equality
+(23 captured vs 24 live). Historical evidence is never repaired or adopted, and rerunning such a
+route only creates another fail-closed capture; a blocked idle route needs a separately reviewed
+new baseline authority from a current-master capture, never reuse of expired authority.
 
 The reviewed grants and issuer contract are in
 [`deploy/nats/README.md`](../deploy/nats/README.md) and

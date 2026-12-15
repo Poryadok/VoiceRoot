@@ -6,6 +6,12 @@ EVENT_NAME="${1:?event name required}"
 CODE="${2:-false}"
 PROFILE="${3:-auto}"
 
+# Temporary quarantine (see .github/ci/quarantine.json and gate-policy.md).
+# Exemption applies ONLY to result=skipped; a real failure still blocks.
+QUARANTINED="${QUARANTINED:-[]}"
+QUARANTINED_LIST=" $(printf '%s' "${QUARANTINED}" | tr -d '[]"' | tr ',' ' ') "
+is_quarantined() { [[ "${QUARANTINED_LIST}" == *" $1 "* ]]; }
+
 fail() {
   echo "ci-gate: $*" >&2
   exit 1
@@ -14,6 +20,10 @@ fail() {
 require_job() {
   local name="$1"
   local result="$2"
+  if is_quarantined "${name}" && [[ "${result}" == "skipped" ]]; then
+    echo "ci-gate: QUARANTINED ${name} - not validated (see .github/ci/quarantine.json)"
+    return 0
+  fi
   if [[ "${result}" == "skipped" ]]; then
     fail "expected job ${name} to run (result=skipped)"
   fi

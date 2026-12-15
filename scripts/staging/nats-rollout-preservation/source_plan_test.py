@@ -222,6 +222,58 @@ class SourceTests(unittest.TestCase):
                 {source_plan.PRINCIPAL_PUBLISHER+'/jwks':'docker.io/library/nginx@sha256:'+'e'*64},
                 {},{source_plan.PRINCIPAL_PUBLISHER},['deploy/staging/services.yaml'])
 
+    def test_principal_publisher_shape_tolerates_only_api_default_mode_420(self):
+        # Server dry-run on k3s normalizes ConfigMap volumes with the API
+        # default defaultMode 420 (0644); the same tolerance is already applied
+        # for Game Integration in gis_prerequisite. The reviewed publisher shape
+        # must accept that added value on the two ConfigMap volumes while every
+        # other key, the explicit tls 288, and the volume count stay strict.
+        def publisher_row():
+            return {'apiVersion': 'apps/v1', 'kind': 'Deployment',
+                'metadata': {'name': source_plan.PRINCIPAL_PUBLISHER, 'namespace': source_plan.NS},
+                'spec': {'selector': {'matchLabels': {'app': source_plan.PRINCIPAL_PUBLISHER}},
+                    'template': {'metadata': {'labels': {'app': source_plan.PRINCIPAL_PUBLISHER}},
+                        'spec': {
+                            'containers': [{'name': 'jwks', 'volumeMounts': [
+                                {'name': 'public', 'mountPath': '/srv/jwks', 'readOnly': True},
+                                {'name': 'tls', 'mountPath': '/etc/voice/tls', 'readOnly': True},
+                                {'name': 'config', 'mountPath': '/etc/nginx/conf.d', 'readOnly': True}]}],
+                            'volumes': [
+                                {'name': 'public', 'configMap': {'name': source_plan.PRINCIPAL_PUBLIC,
+                                    'items': [{'key': 'realtime.json', 'path': 'realtime.json'}]}},
+                                {'name': 'tls', 'secret': {'secretName': 'voice-p3-principal-jwks-tls',
+                                    'defaultMode': 288, 'items': [{'key': 'tls.crt', 'path': 'tls.crt'},
+                                                                  {'key': 'tls.key', 'path': 'tls.key'}]}},
+                                {'name': 'config', 'configMap': {'name': source_plan.PRINCIPAL_CONFIG}}]}}}}
+        # The raw reviewed source shape (no defaultMode in the ConfigMap sources) passes.
+        source_plan.principal_publisher_shape(publisher_row())
+        # Server dry-run adds defaultMode 420 inside both ConfigMap sources;
+        # tolerated, and the row is left unmutated for the compiler's reuse.
+        normalized = publisher_row()
+        for index in (0, 2):
+            normalized['spec']['template']['spec']['volumes'][index]['configMap']['defaultMode'] = 420
+        source_plan.principal_publisher_shape(normalized)
+        for index in (0, 2):
+            self.assertEqual(normalized['spec']['template']['spec']['volumes'][index]['configMap']['defaultMode'], 420)
+        for fault in ('zero-mode', 'top-level-mode', 'wrong-mode', 'string-mode', 'tls-relaxed', 'extra-volume'):
+            with self.subTest(fault=fault):
+                row = publisher_row()
+                volumes = row['spec']['template']['spec']['volumes']
+                if fault == 'zero-mode':
+                    volumes[0]['configMap']['defaultMode'] = 0
+                elif fault == 'top-level-mode':
+                    volumes[0]['defaultMode'] = 420
+                elif fault == 'wrong-mode':
+                    volumes[0]['configMap']['defaultMode'] = 384
+                elif fault == 'string-mode':
+                    volumes[2]['configMap']['defaultMode'] = '420'
+                elif fault == 'tls-relaxed':
+                    volumes[1]['secret']['defaultMode'] = 420
+                else:
+                    volumes.append({'name': 'extra', 'emptyDir': {}})
+                with self.assertRaisesRegex(source_plan.PlanError, 'canonical_principal_publisher_shape'):
+                    source_plan.principal_publisher_shape(row)
+
     def test_p3_principal_replay_secret_is_required(self):
         name = 'voice-p3-principal-replay'
         self.assertEqual(nonnats_plan.SECRET_CONTRACTS['principal-secrets'][name], {'password'})
@@ -234,6 +286,26 @@ class SourceTests(unittest.TestCase):
                     del kube.objects[('Secret', name)]['data']['password']
                 with self.assertRaises(nonnats_plan.PlanError):
                     source_plan.compile_plan(SOURCE, params, decoder, kube)
+
+    def test_replay_secrets_accept_documented_empty_password(self):
+        # Staging Redis has no auth (docs/DEPLOYMENT.md), so the principal
+        # replay guard connects without AUTH; an empty password is the correct
+        # provisioned state for all three replay contracts.
+        for name in ('voice-match-squad-replay', 'voice-p3-principal-replay', 'voice-match-squad-member-replay'):
+            with self.subTest(secret=name):
+                self.assertEqual(nonnats_plan.SECRET_CONTRACTS['principal-secrets'][name], {'password'})
+                kube, params = self.canonical_fixture()
+                kube.objects[('Secret', name)]['data']['password'] = ''
+                plan = source_plan.compile_plan(SOURCE, params, decoder, kube)
+                descriptor = next(o for check in plan['checks'] for o in check['objects']
+                                  if o['kind'] == 'Secret' and o['name'] == name)
+                self.assertEqual(descriptor['desired'].get('allow_empty'), ['password'])
+
+    def test_empty_password_is_rejected_for_non_replay_secret(self):
+        kube, params = self.canonical_fixture()
+        kube.objects[('Secret', 'voice-minio-credentials')]['data']['MINIO_ROOT_PASSWORD'] = ''
+        with self.assertRaisesRegex(nonnats_plan.PlanError, 'required_secret_key_invalid'):
+            source_plan.compile_plan(SOURCE, params, decoder, kube)
 
     def test_notification_principal_signing_and_tls_keys_are_required(self):
         expected = {

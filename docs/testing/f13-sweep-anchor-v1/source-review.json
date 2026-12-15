@@ -1,0 +1,23 @@
+{
+ "type": "F13-SWEEP-ANCHOR-REVIEW-v1",
+ "status": "SOURCE_CONSUMPTION_CONTRACT_CLEAR",
+ "foundation": "54fa93f4bab54196f123061c43f73e8e43048445",
+ "foundation_tree": "9cf2ae7f97705680fb64362af1e1f9c30d5c0673",
+ "predecessor_record": null,
+ "unit_closure_sha256": "dc72bc089e90d44e2e1ac2f0685822568ca53dc907f09e41c46093f6dc8495a4",
+ "archive_sha256": "ba6a775f6c38664d8603ac8080abca5c5e464d865b2e94b297127b6217549bd1",
+ "executed_carrier_sha256": "bd6203b09c99defd4c5c66159b3e0a10e5b7a6e984070bfb180c60e6ab3f8865",
+ "reviewed_catalog_sha256": "dc374534ae37094a3cbd5d1d5f5675bfaf76aff0a37b68385722413bc365662c",
+ "reviewer": "ci_review_f13_sweep_anchor_2026-12-09; independent read-only auditor; distinct session from the M2 implementer",
+ "limitations": [
+  "Independent read-only review of the M3 ceremony materials at foundation 54fa93f4bab54196f123061c43f73e8e43048445; the repository was not modified, committed, or checked out by the reviewer.",
+  "The record commit itself does not exist yet at review time: docs/testing/f13-sweep-anchor-v1.json and the three evidence files are not yet committed, so the reviewer verified the draft materials and their digests against the foundation tree, not against a committed record blob.",
+  "The full contract-shell test suite cannot run on Windows (WSL /proc dependencies); the frozen f13_path_is_guarded extraction was exercised directly via Git bash instead. Hosted CI remains the authority for the full suite.",
+  "record.source_review.sha256 is the PENDING-INDEPENDENT-REVIEW placeholder and source-review.skeleton.json reviewer/limitations are placeholders, as expected: this review finalizes them. The committed source-review.json must carry a non-empty reviewer distinct from the implementers and a non-empty limitations list (verifier _check_source_review).",
+  "Owner-map ancestry was verified for all 1306 owners against the foundation ancestor set, with a 40-path spot-check across protos/, src/backend/{space,role,voice,analytics,user,migrations} and deep voice subtrees recomputed via git log -1 --format=%H; runtime owner-uniqueness against HEAD remains a CI/run-time obligation.",
+  "Guarded-path classification used the frozen shell function as the sole authority (run over all 9275 foundation tree paths); a Python fnmatch re-implementation agreed exactly as a secondary cross-check only."
+ ],
+ "runtime_pass": false,
+ "activation_authority": false,
+ "current_or_future_path_authority": false
+}

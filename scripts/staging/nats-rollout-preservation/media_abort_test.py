@@ -53,6 +53,80 @@ class MediaAbortTest(unittest.TestCase):
             if what=='missing_deployment':n.pop()
             with self.subTest(what=what),self.assertRaises(Blocked):retirement.media_target_templates(snapshot,a,p,n)
 
+    def test_target_baseline_admits_captured_successor_cohort(self):
+        import source_authority
+        # The frozen baseline core plus the three captured successors. admin and
+        # gameintegration are trusted CI services; p3-principal-jwks is foreign
+        # and its image is deliberately outside the trusted CI inventory.
+        foreign='nginx@sha256:'+'e'*64
+        names=retirement.CORE|{'voice-web','voice-developer-portal','voice-admin',
+            'voice-gameintegration','voice-p3-principal-jwks'}
+        source='b'*40
+        trusted={n:source_authority.REGISTRY+'/'+n+'@sha256:'+'c'*64 for n in source_authority.IMAGE_NAMES}
+        migrations=[{'kept':True}];active={'contract':{'kept':True}}
+        def image_for(name):
+            service=name.removeprefix('voice-')
+            if service in trusted:return trusted[service]
+            if name=='voice-p3-principal-jwks':return foreign
+            return 'hub@sha256:'+'d'*64
+        def build():
+            snapshots={n:{'metadata':{'uid':n},'spec':{'template':{'spec':{'containers':[
+                {'name':n.removeprefix('voice-'),'image':image_for(n)}]}}}} for n in names}
+            documents=[{'kind':'Deployment','metadata':{'name':n,'namespace':'voice-staging'},
+                'spec':copy.deepcopy(row['spec'])} for n,row in snapshots.items() if n!=retirement.HUB]
+            used={r['metadata']['name']+'/'+c['name']:c['image'] for r in documents
+                for c in r['spec']['template']['spec']['containers']}
+            source_files={'deploy/staging/services.yaml':'e'*64}
+            target={'tag':source,'mode':'app-only','changed_services':[],'images':used,'source_hashes':source_files,
+                'template_hashes':{r['metadata']['name']:retirement.canonical(r['spec']['template']) for r in documents},
+                'manifest_sha256':retirement.canonical(documents),'migration_sha256':retirement.canonical(migrations)}
+            snapshot={'context':{'snapshots':snapshots},'migrations':migrations,'active_contract':active}
+            pack={'target':target,'manifests':documents,'migrations':migrations,'contract':active['contract']}
+            authority={'schema':'voice-source-authority-v1','repository':source_authority.REPO,'source_sha':source,
+                'workflow_id':source_authority.WORKFLOW,'run_id':123,'run_attempt':1,'tree_sha':'f'*40,
+                'source_files':source_files,'images':trusted,'lock_artifact_id':456,'lock_sha256':'a'*64,
+                'image_provenance':'independently resolved trusted CI tag','verified':True}
+            return snapshot,authority,pack,copy.deepcopy(documents)
+        snapshot,authority,pack,normalized=build()
+        result=retirement.media_target_templates(snapshot,authority,pack,normalized)
+        self.assertEqual(len(names),25)
+        self.assertEqual(set(result),names)
+        self.assertEqual(len(result),len(snapshot['context']['snapshots']))
+        self.assertEqual(result[retirement.HUB],snapshot['context']['snapshots'][retirement.HUB]['spec']['template'])
+        self.assertIn('voice-p3-principal-jwks',result)
+        # A captured successor that the rendered target omits must fail the
+        # data-driven cohort size instead of being silently tolerated.
+        s,a,p,n=build();drop='voice-gameintegration'
+        p['manifests']=[r for r in p['manifests'] if r['metadata']['name']!=drop]
+        n=[r for r in n if r['metadata']['name']!=drop]
+        p['target']['images']={k:v for k,v in p['target']['images'].items() if not k.startswith(drop+'/')}
+        p['target']['template_hashes'].pop(drop,None)
+        p['target']['manifest_sha256']=retirement.canonical(p['manifests'])
+        with self.subTest(what='successor_missing_from_rendered_target'),self.assertRaises(Blocked):
+            retirement.media_target_templates(s,a,p,n)
+        # The foreign successor's captured image binding is still enforced.
+        s,a,p,n=build()
+        for row in p['manifests']+n:
+            if row['metadata']['name']=='voice-p3-principal-jwks':
+                row['spec']['template']['spec']['containers'][0]['image']='nginx@sha256:'+'9'*64
+        p['target']['images']['voice-p3-principal-jwks/p3-principal-jwks']='nginx@sha256:'+'9'*64
+        p['target']['template_hashes']['voice-p3-principal-jwks']=retirement.canonical(
+            next(r for r in p['manifests'] if r['metadata']['name']=='voice-p3-principal-jwks')['spec']['template'])
+        p['target']['manifest_sha256']=retirement.canonical(p['manifests'])
+        with self.subTest(what='foreign_image_drift'),self.assertRaises(Blocked):
+            retirement.media_target_templates(s,a,p,n)
+        # A rendered deployment that was never captured in the baseline snapshots
+        # must be rejected as unenrolled.
+        s,a,p,n=build();extra='voice-unlisted'
+        row={'kind':'Deployment','metadata':{'name':extra,'namespace':'voice-staging'},
+            'spec':{'template':{'spec':{'containers':[{'name':'unlisted','image':'nginx@sha256:'+'8'*64}]}}}}
+        p['manifests'].append(row);n.append(copy.deepcopy(row))
+        p['target']['images'][extra+'/unlisted']='nginx@sha256:'+'8'*64
+        p['target']['template_hashes'][extra]=retirement.canonical(row['spec']['template'])
+        p['target']['manifest_sha256']=retirement.canonical(p['manifests'])
+        with self.subTest(what='unenrolled_deployment'),self.assertRaises(Blocked):
+            retirement.media_target_templates(s,a,p,n)
+
     def test_complete_receipt_and_retained_bytes_are_required_for_idle_admission(self):
         def encoded(value):return json.dumps(value,sort_keys=True,separators=(',',':')).encode()
         with tempfile.TemporaryDirectory() as td:

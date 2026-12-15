@@ -185,6 +185,45 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authErrorInvalidOtp => 'Invalid or expired code.';
 
   @override
+  String get registerTitle => 'Create your account';
+
+  @override
+  String get registerSubtitle => 'Fill in the details to create your account.';
+
+  @override
+  String get registerTypePickerLabel => 'Account type';
+
+  @override
+  String get registerTypePersonal => 'Personal';
+
+  @override
+  String get registerTypeOrganization => 'Organization';
+
+  @override
+  String get registerDisplayNameOrganization => 'Organization name';
+
+  @override
+  String get registerTagOrganizationLabel => 'Organization tag';
+
+  @override
+  String registerTagPreview(String base) {
+    return 'Free tag: @$base';
+  }
+
+  @override
+  String get registerTagAssignedHint =>
+      'If this tag is taken, the system adds a short ending.';
+
+  @override
+  String get registerErrorTagRequired => 'Enter a tag.';
+
+  @override
+  String get registerSuccess => 'Account created. Sign in to enter.';
+
+  @override
+  String get registerBackToLogin => 'Back to login';
+
+  @override
   String get passwordResetTitle => 'Reset password';
 
   @override
@@ -241,7 +280,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backendUnavailable =>
-      'Social and chat features are unavailable. Start the full API stack (docker compose --profile app).';
+      'The service is temporarily unavailable. Please try again.';
 
   @override
   String get socialTabSearch => 'Search';
@@ -360,6 +399,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get globalSearchLoadError => 'Could not complete search';
 
   @override
+  String get globalSearchTitle => 'Search';
+
+  @override
+  String get globalSearchContactsAndChats => 'Contacts and chats';
+
+  @override
+  String get globalSearchLoadMore => 'Show more';
+
+  @override
+  String get globalSearchClear => 'Clear';
+
+  @override
+  String get globalSearchRetry => 'Retry';
+
+  @override
+  String get globalSearchBack => 'Back';
+
+  @override
   String get inChatSearchHint => 'Search in this chat';
 
   @override
@@ -440,7 +497,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get socialFriendsBackendUnavailable =>
-      'Friends are unavailable. Start the full API stack (docker compose --profile app).';
+      'The service is temporarily unavailable. Please try again.';
 
   @override
   String get socialRequestsLoadError => 'Could not load requests';
@@ -682,7 +739,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatListBackendUnavailable =>
-      'Chats are unavailable. Start the full API stack (docker compose --profile app).';
+      'The service is temporarily unavailable. Please try again.';
 
   @override
   String chatListDmFallback(String id) {
@@ -897,6 +954,75 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get botInstallActionError => 'Unable to install bot.';
+
+  @override
+  String get botWebhookTitle => 'Interaction webhook';
+
+  @override
+  String get botWebhookLoadError => 'Could not load the endpoint.';
+
+  @override
+  String get botWebhookSaveError => 'Could not save the endpoint. Try again.';
+
+  @override
+  String get botWebhookSaved => 'Endpoint saved';
+
+  @override
+  String get botWebhookPollingConfirmTitle => 'Switch to polling?';
+
+  @override
+  String get botWebhookPollingConfirmMessage =>
+      'Outgoing webhook delivery will stop. Your bot can receive interactions by polling.';
+
+  @override
+  String get botWebhookKeep => 'Keep webhook';
+
+  @override
+  String get botWebhookOwnerOnly =>
+      'Only the bot owner can configure this endpoint.';
+
+  @override
+  String get botWebhookPollingEnabled => 'Polling enabled';
+
+  @override
+  String get botWebhookEnabled => 'Webhook enabled';
+
+  @override
+  String get botWebhookDescription =>
+      'Voice sends interactions to your bot at this endpoint. Use polling for local development.';
+
+  @override
+  String get botWebhookEndpoint => 'Endpoint';
+
+  @override
+  String get botWebhookEndpointHint => 'https://your-bot.example/interactions';
+
+  @override
+  String get botWebhookInvalidEndpoint => 'Enter a valid HTTPS endpoint.';
+
+  @override
+  String get botWebhookSavedEndpoint => 'SAVED ENDPOINT';
+
+  @override
+  String get botWebhookCopied => 'Endpoint copied';
+
+  @override
+  String get botWebhookCopy => 'Copy endpoint';
+
+  @override
+  String get botWebhookSwitchToPolling => 'Switch to polling';
+
+  @override
+  String get botWebhookSaving => 'Saving…';
+
+  @override
+  String get botWebhookSave => 'Save endpoint';
+
+  @override
+  String get botWebhookClose => 'Close';
+
+  @override
+  String get botWebhookConfirm => 'Confirm';
 
   @override
   String get commonActionFailed => 'Could not complete this action.';
@@ -1137,6 +1263,18 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get profileEditPhoneBadgeComingSoon => 'Without phone';
+
+  @override
+  String get profileEditBannerComingSoon => 'Profile banner';
+
+  @override
+  String get profileEditCleanUsernameComingSoon => 'Clean @username';
+
+  @override
+  String get profileEditSetPrimaryComingSoon => 'Set as primary';
+
+  @override
   String get createProfileTitle => 'Add profile';
 
   @override
@@ -1208,6 +1346,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get commonCancel => 'Cancel';
+
+  @override
+  String get commonDiscard => 'Discard';
 
   @override
   String get shareLinkAction => 'Copy link';
@@ -1287,6 +1428,16 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get chatMessageRequestsEmptyHint =>
       'When someone you do not know messages you, their chat appears here.';
+
+  @override
+  String get chatContactRequestsFolder => 'Contact requests';
+
+  @override
+  String get chatContactRequestsNoticeTitle => 'Why this matters';
+
+  @override
+  String get chatContactRequestsNoticeBody =>
+      'Until this person is added to your contacts, their messages are marked as coming from an unknown user. Do not open links, and do not share personal data.';
 
   @override
   String get chatTyping => 'Typing…';
@@ -1415,6 +1566,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chatPinnedMessagesTitle => 'Pinned messages';
 
   @override
+  String chatPinnedBarPosition(int position, int count) {
+    return 'Pinned message $position of $count';
+  }
+
+  @override
   String get chatPinnedMessagesOpen => 'Open all pinned messages';
 
   @override
@@ -1522,6 +1678,22 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get chatMessageDeleteForEveryone => 'Delete for everyone';
+
+  @override
+  String get chatMessageSelect => 'Select';
+
+  @override
+  String chatMessagesSelected(int count) {
+    return 'Selected: $count';
+  }
+
+  @override
+  String chatBatchDeleteResult(int deleted, int total) {
+    return 'Deleted $deleted of $total';
+  }
+
+  @override
+  String get chatRoomScrollToBottom => 'Scroll to bottom';
 
   @override
   String get chatEditMessageTitle => 'Edit message';
@@ -1927,6 +2099,51 @@ class AppLocalizationsEn extends AppLocalizations {
   String get spaceMembersLoadError => 'Could not load members';
 
   @override
+  String get spaceMembersBansTab => 'Bans';
+
+  @override
+  String spaceMembersBanCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count bans',
+      one: '$count ban',
+      zero: 'No bans',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get spaceMembersSearchHint => 'Search members';
+
+  @override
+  String get spaceMembersBansSearchHint => 'Search bans';
+
+  @override
+  String get spaceMembersSearchNoMatches => 'No members match the search';
+
+  @override
+  String get spaceMembersBansSearchNoMatches => 'No bans match the search';
+
+  @override
+  String get spaceMembersBansEmpty => 'No bans';
+
+  @override
+  String get spaceMembersBansLoadError => 'Could not load bans';
+
+  @override
+  String get spaceMembersUnban => 'Unban';
+
+  @override
+  String get spaceMembersUnbanNotice =>
+      'Unbanned members can rejoin this space by invitation.';
+
+  @override
+  String spaceMembersUnbanError(String message) {
+    return 'Could not unban member: $message';
+  }
+
+  @override
   String spaceMemberYou(String name) {
     return '$name (you)';
   }
@@ -1962,6 +2179,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String spaceBanError(String message) {
     return 'Could not ban member: $message';
   }
+
+  @override
+  String get spaceBanReasonHint => 'Reason (optional)';
 
   @override
   String get spaceTimeout => 'Timeout';
@@ -2227,6 +2447,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsChatThemes => 'Chat themes';
 
   @override
+  String get chatThemesIncomingSample => 'A message';
+
+  @override
+  String get chatThemesOutgoingSample => 'Your message';
+
+  @override
+  String get contactProfileCall => 'Call';
+
+  @override
+  String get settingsTextScale => 'Text scale';
+
+  @override
+  String get settingsUnsavedChangesTitle => 'Discard unsaved changes?';
+
+  @override
+  String get settingsUnsavedChangesMessage =>
+      'Your changes have not been saved.';
+
+  @override
   String get chatThemesPlusLabel => 'Voice Plus';
 
   @override
@@ -2342,6 +2581,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsPttKeybindDesktopHint => 'Configurable on desktop';
 
   @override
+  String get settingsAccessibilityTextScale => 'Text scale';
+
+  @override
+  String get settingsAccessibilityTextScaleMin => '100%';
+
+  @override
+  String get settingsAccessibilityTextScaleMax => '200%';
+
+  @override
+  String get settingsReducedMotionSubtitle =>
+      'Animations and GIFs show statically';
+
+  @override
+  String get settingsAccessibilityKeyboardNotice =>
+      'All controls are reachable by keyboard and keep a visible focus '
+      'outline.';
+
+  @override
   String get trayQuit => 'Quit';
 
   @override
@@ -2447,6 +2704,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get subscriptionSettingsTitle => 'Subscription';
+
+  @override
+  String get subscriptionPlusAnnual => 'Voice Plus · annual';
+
+  @override
+  String get subscriptionPlusMonthly => 'Voice Plus · monthly';
+
+  @override
+  String get subscriptionPlusBadge => 'PLUS';
 
   @override
   String get subscriptionCurrentPlan => 'Current plan';
@@ -2676,6 +2942,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Organization verification unavailable';
 
   @override
+  String get verificationProviderLinkUnavailable =>
+      'Provider linking is unavailable until OAuth return and provider configuration are enabled.';
+
+  @override
+  String get verificationDomainEligibilityUnavailable =>
+      'Domain verification is unavailable until organization eligibility and pending DNS details can be read back.';
+
+  @override
   String get verifiedBadgePersonal => 'Verified';
 
   @override
@@ -2833,7 +3107,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Settings saved, but quiet hours could not sync';
 
   @override
-  String get notificationGlobalEnabled => 'Notifications enabled';
+  String get notificationGlobalEnabled => 'Chat message notifications';
 
   @override
   String get notificationChatEnabled => 'Notifications for this chat';
@@ -2842,7 +3116,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationEventTypesTitle => 'Event types';
 
   @override
-  String get notificationTypeNewMessage => 'Direct messages';
+  String get notificationTypeNewMessage => 'Chat messages';
 
   @override
   String get notificationTypeMessageRequest => 'Message requests';
@@ -2863,7 +3137,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notificationTypeMatchFound => 'Match found';
 
   @override
-  String get notificationTypeSystem => 'System';
+  String get notificationTypeSystem => 'System / security';
+
+  @override
+  String get notificationTypeVoiceMemberJoined => 'Someone joins a voice room';
 
   @override
   String get notificationQuietHoursTitle => 'Quiet hours';
@@ -2876,6 +3153,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notificationQuietHoursEnd => 'End';
+
+  @override
+  String get notificationQuietHoursTimezone => 'Time zone';
 
   @override
   String get notificationQuietHoursOverrideMentions =>
@@ -3001,6 +3281,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get privacyAudienceSpacesEmpty => 'You are not a member of any spaces';
 
   @override
+  String get privacyDiscardChangesTitle => 'Discard changes?';
+
+  @override
+  String get privacyDiscardChangesMessage =>
+      'Your privacy changes have not been saved.';
+
+  @override
   String get privacyActionsTitle => 'Actions';
 
   @override
@@ -3076,8 +3363,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reportAcceptedTitle => 'Report accepted';
 
   @override
-  String get reportAcceptedMessage =>
-      'We will review it shortly. You will not receive status updates.';
+  String get reportAcceptedMessage => 'We will review it shortly.';
 
   @override
   String get authTotpStepTitle => 'Two-factor code';
@@ -3183,6 +3469,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get screenShareWaitingForVideo => 'Waiting for screen video…';
 
   @override
+  String get screenShareWatchStream => 'Watch stream';
+
+  @override
+  String get screenShareCloseViewer => 'Close viewer';
+
+  @override
+  String get screenShareStreamPaused => 'Stream paused';
+
+  @override
+  String get screenSharePausedLabel => 'Paused';
+
+  @override
+  String get screenSharePanelTitle => 'Screen shares';
+
+  @override
+  String get screenShareChooseStream => 'Choose a stream';
+
+  @override
+  String get screenShareWatching => 'Watching';
+
+  @override
+  String screenShareStreamCaption(String name) {
+    return '$name · Screen share';
+  }
+
+  @override
+  String screenSharePausedParticipant(String name) {
+    return '$name, paused';
+  }
+
+  @override
   String get platformWebSystemAudioUnavailable =>
       'System audio sharing is not available on this platform';
 
@@ -3265,6 +3582,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get channelSettingsMemberPosts => 'Allow member posts';
+
+  @override
+  String get groupSettingsTitle => 'Group settings';
+
+  @override
+  String get groupSettingsIdentityHint => 'Change name and avatar';
+
+  @override
+  String get groupSettingsSectionLabel => 'Settings';
+
+  @override
+  String get groupSettingsAdminsSection => 'Administrators';
+
+  @override
+  String get groupSettingsAdditionsEnabled => 'Enabled';
+
+  @override
+  String get groupSettingsAdditionsAdminsOnly => 'Admins only';
+
+  @override
+  String get groupSettingsNameField => 'Group name';
 
   @override
   String get privacyShowOnlineIncludeGuests =>
@@ -3692,6 +4030,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get storyHighlightsTitle => 'Highlights';
 
   @override
+  String get storySuggestionTitle => 'Share your match';
+
+  @override
+  String get storySuggestionCompleted => 'Match completed';
+
+  @override
+  String get storySuggestionEditPublish => 'Edit & publish';
+
+  @override
+  String get storySuggestionDismiss => 'Dismiss';
+
+  @override
+  String storySuggestionDraft(String game) {
+    return 'Match completed · $game';
+  }
+
+  @override
   String get storyLfpTitle => 'Looking for party';
 
   @override
@@ -3818,6 +4173,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get storyHighlightStoriesSection => 'Stories';
+
+  @override
+  String get storyHighlightCover => 'Cover';
+
+  @override
+  String get storyHighlightCoverChange => 'Change cover';
+
+  @override
+  String get storyHighlightSelectStory => 'Select story';
+
+  @override
+  String get storyHighlightUnselectStory => 'Remove story';
+
+  @override
+  String get storyHighlightNeedsStories => 'Select at least one story to save';
 
   @override
   String storyHighlightStoryCount(int count) {
@@ -3967,6 +4337,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get contactProfileAccountDeleted => 'Account deleted';
+
+  @override
   String get matchSquadOpenChat => 'Open chat';
 
   @override
@@ -4072,4 +4445,223 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get queueSearchNoRolePreference => 'No role preference';
+
+  @override
+  String get subscriptionCancelConfirmation =>
+      'Your paid benefits remain available until the end of the paid period. Cancel your subscription?';
+
+  @override
+  String get subscriptionUpdatePayment => 'Update payment method';
+
+  @override
+  String get subscriptionBillingUnavailable =>
+      'Billing details are not available for this subscription.';
+
+  @override
+  String get subscriptionBillingEmpty => 'No billing activity yet.';
+
+  @override
+  String get subscriptionBillingEvent => 'Billing event';
+
+  @override
+  String get subscriptionPaymentSucceeded => 'Payment received';
+
+  @override
+  String get subscriptionPaymentFailed => 'Payment failed';
+
+  @override
+  String get subscriptionPlanCancelled => 'Subscription cancelled';
+
+  @override
+  String subscriptionGraceUntil(String date) {
+    return 'Grace period until $date';
+  }
+
+  @override
+  String get subscriptionBillingHistory => 'Billing history';
+
+  @override
+  String get subscriptionRestorePurchases => 'Restore purchases';
+
+  @override
+  String get subscriptionPurchasesUnavailable =>
+      'Purchases are not available yet.';
+
+  @override
+  String get subscriptionCleanUsername => 'Clean @username';
+
+  @override
+  String get subscriptionResume => 'Resume subscription';
+
+  @override
+  String get stickerSettingsTitle => 'Stickers';
+
+  @override
+  String get stickerSettingsInstalled => 'Installed';
+
+  @override
+  String get stickerSettingsUpload => 'Upload your pack';
+
+  @override
+  String get stickerSettingsUploadRules =>
+      'PNG or WebP, up to 512×512 and 512 KB per sticker after processing.';
+
+  @override
+  String get stickerSettingsUploadUnavailable =>
+      'Pack uploads are currently unavailable. Your installed packs are still available.';
+
+  @override
+  String get stickerSettingsSystem => 'System pack';
+
+  @override
+  String get stickerSettingsOwn => 'Your pack';
+
+  @override
+  String get stickerSettingsSystemHint => 'System packs cannot be removed.';
+
+  @override
+  String get stickerSettingsOpen => 'Open';
+
+  @override
+  String get stickerSettingsClose => 'Close';
+
+  @override
+  String get stickerSettingsRemove => 'Remove';
+
+  @override
+  String get stickerSettingsRemoveTitle => 'Remove this pack?';
+
+  @override
+  String get stickerSettingsRemoveHint =>
+      'It will no longer appear in your installed packs.';
+
+  @override
+  String get stickerSettingsPreviewUnavailable =>
+      'This sticker preview is unavailable.';
+
+  @override
+  String stickerSettingsCount(int count) {
+    return '$count stickers';
+  }
+
+  @override
+  String get appealPendingTitle => 'Appeal under review';
+
+  @override
+  String get appealCaseIdLabel => 'Appeal ID';
+
+  @override
+  String get appealClose => 'Close appeal';
+
+  @override
+  String get appealOneSubmissionNotice =>
+      'One appeal per sanction · Review within 7 business days.';
+
+  @override
+  String get appIconPreferenceLoadError =>
+      'Your saved app icon could not be loaded. Retry to keep your device preference.';
+
+  @override
+  String get reportReasonLabel => 'Reason';
+
+  @override
+  String get reportModerationNotice =>
+      'Your report will be sent to the moderation team. The author will not see your name.';
+
+  @override
+  String get reportSignInRequired => 'Sign in to send a report.';
+
+  @override
+  String get storyViewerNext => 'Next story';
+
+  @override
+  String get storyViewerPrevious => 'Previous story';
+
+  @override
+  String storyViewerProgress(int current, int total) {
+    return 'Story $current of $total';
+  }
+
+  @override
+  String get storyViewerDeleteConfirm => 'Delete this story?';
+
+  @override
+  String get storyViewerDeleted => 'Story deleted';
+
+  @override
+  String get storyViewerPause => 'Pause story';
+
+  @override
+  String get storyViewerResume => 'Resume story';
+
+  @override
+  String get privacyShowLastSeen => 'Last seen';
+
+  @override
+  String get privacyBlockedUsers => 'Blocked users';
+
+  @override
+  String privacyBlockedUsersCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '# blocked users',
+      one: '# blocked user',
+      zero: 'No blocked users',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get commonClose => 'Close';
+
+  @override
+  String get storyLfpJoinSent => 'Join request sent';
+
+  @override
+  String get storyLfpInviteSent => 'Invite sent';
+
+  @override
+  String get storyLfpInactive => 'This announcement is no longer active';
+
+  @override
+  String get privacyApplyAudience => 'Apply';
+
+  @override
+  String privacyAudienceSelectedSpaces(int count) {
+    return 'Selected spaces: $count';
+  }
+
+  @override
+  String chatInfoMembersTotal(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count members',
+      one: '1 member',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatSharedMediaTotal(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files',
+      one: '1 file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String chatInfoBotsConnected(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count connected',
+      one: '1 connected',
+    );
+    return '$_temp0';
+  }
 }

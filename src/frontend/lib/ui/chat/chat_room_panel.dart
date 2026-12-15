@@ -140,6 +140,33 @@ class ChatRoomPanel extends ConsumerStatefulWidget {
   static const Key chatInfoKey = Key('chat_room_chat_info');
   static const Key groupVoiceStartKey = Key('chat_room_group_voice_start');
   static const Key groupVoiceJoinKey = Key('chat_room_group_voice_join');
+  // UIV3 screen-controls.md §3.4 #10 - Select toggle in the message sheet
+  static const Key messageActionSelectKey = Key(
+    'chat_room_message_action_select',
+  );
+  // UIV3 §3.5 - multi-select action bar (#1 count, #2 Forward, #3 Delete,
+  // #4 Cancel selection) and §3.5a batch delete scope sheet
+  static const Key multiSelectBarKey = Key('chat_room_multi_select_bar');
+  static const Key multiSelectForwardKey = Key(
+    'chat_room_multi_select_forward',
+  );
+  static const Key multiSelectDeleteKey = Key(
+    'chat_room_multi_select_delete',
+  );
+  static const Key multiSelectCancelKey = Key(
+    'chat_room_multi_select_cancel',
+  );
+  static const Key batchDeleteSheetKey = Key('chat_room_batch_delete_sheet');
+  static const Key batchDeleteScopeKey = Key(
+    'chat_room_batch_delete_scope',
+  );
+  // UIV3 §3.7 #1 - scroll-to-bottom FAB
+  static const Key scrollToBottomFabKey = Key(
+    'chat_room_scroll_to_bottom_fab',
+  );
+  static const Key unreadSeparatorTapKey = Key(
+    'chat_room_unread_separator_tap',
+  );
   static Key attachmentPreviewKey(String fileId) =>
       ValueKey('chat_attachment_$fileId');
 
@@ -281,6 +308,26 @@ class _PendingAttachmentUpload {
       );
 }
 
+class _PendingAttachmentSend {
+  const _PendingAttachmentSend({
+    required this.chatId,
+    required this.attachment,
+    required this.content,
+    required this.draftKey,
+    required this.sendGeneration,
+    required this.requestIdentity,
+    required this.sessionInstallGeneration,
+  });
+
+  final String chatId;
+  final MessageAttachment attachment;
+  final String content;
+  final ChatDraftKey? draftKey;
+  final int sendGeneration;
+  final GatewayRequestIdentity requestIdentity;
+  final int sessionInstallGeneration;
+}
+
 class _ChatRoomPanelState extends ConsumerState<ChatRoomPanel> {
   final _composer = TextEditingController();
   final _slashComposerAnchor = GlobalKey();
@@ -309,10 +356,16 @@ class _ChatRoomPanelState extends ConsumerState<ChatRoomPanel> {
   int? _attachmentSessionGeneration;
   _PendingAttachmentUpload? _pendingAttachmentUpload;
   FilesApiFailure? _attachmentUploadFailure;
+  _PendingAttachmentSend? _pendingAttachmentSend;
+  var _attachmentSendRetryInFlight = false;
+  var _attachmentSendRetryOperation = 0;
   var _initialUnreadCount = 0;
   var _unreadCaptured = false;
   var _pendingNewMessages = 0;
   var _wasNearBottom = true;
+  // UIV3 §3.5 - ids selected via the §3.4 #10 Select toggle, kept in selection
+  // order so the batch sheets process the same sequence the bar counts
+  final _selectedMessageIds = <String>{};
   var _slashMenuOpen = false;
   var _executingSlash = false;
   var _inChatSearchOpen = false;
@@ -357,6 +410,8 @@ class _ChatRoomPanelState extends ConsumerState<ChatRoomPanel> {
     _cancelTextSend();
     _pinnedJumpGeneration++;
     _attachmentOperation++;
+    _pendingAttachmentSend = null;
+    _attachmentSendRetryOperation++;
     _scheduledAttemptSubmissionGeneration++;
     _pendingAttachmentUpload = null;
     _attachmentUploadFailure = null;
@@ -378,11 +433,15 @@ class _ChatRoomPanelState extends ConsumerState<ChatRoomPanel> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.chatId != widget.chatId) {
       _messageRowKeys.clear();
+      _selectedMessageIds.clear();
       _pendingMessageJumpId = null;
       _pendingMessageJumpToken = null;
       _messageHighlightTimer?.cancel();
       _highlightedMessageId = null;
       _cancelTextSend();
+      _pendingAttachmentSend = null;
+      _attachmentSendRetryInFlight = false;
+      _attachmentSendRetryOperation++;
       _chatInfoSearchHandoffGeneration++;
       _inChatSearchOpen = false;
       _inChatSearchController.clear();
@@ -693,6 +752,9 @@ class _ChatRoomPanelState extends ConsumerState<ChatRoomPanel> {
                           .read(authControllerProvider.notifier)
                           .sessionInstallGeneration)) {
             _attachmentOperation++;
+            _pendingAttachmentSend = null;
+            _attachmentSendRetryInFlight = false;
+            _attachmentSendRetryOperation++;
             _pendingAttachmentUpload = null;
             _attachmentUploadFailure = null;
             _uploadingAttachment = false;
@@ -1618,8 +1680,24 @@ class _ChatRoomPanelState extends ConsumerState<ChatRoomPanel> {
                               ),
                               onLongPress: (msg, isMine) =>
                                   _showMessageActions(msg, isMine),
+                              onUnreadSeparatorTap: (messageId) =>
+                                  unawaited(_scrollToMessage(messageId)),
                             ),
                           ),
+                    if (!_wasNearBottom &&
+                        room.messages.isNotEmpty &&
+                        !room.isLoading)
+                      Align(
+                        alignment: Alignment.bottomRight,
+                        child: Tooltip(
+                          key: ChatRoomPanel.scrollToBottomFabKey,
+                          message: l10n.chatRoomScrollToBottom,
+                          child: IconButton(
+                            icon: const Icon(Icons.keyboard_arrow_down),
+                            onPressed: _scrollToBottom,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -1633,6 +1711,42 @@ class _ChatRoomPanelState extends ConsumerState<ChatRoomPanel> {
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.error,
                     ),
+                  ),
+                ),
+              // UIV3 §3.5 - multi-select bar above the composer (#1 count,
+              // #2 Forward selected, #3 Delete selected, #4 Cancel selection)
+              if (_selectedMessageIds.isNotEmpty &&
+                  room.messages.isNotEmpty)
+                Padding(
+                  key: ChatRoomPanel.multiSelectBarKey,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Wrap(
+                    spacing: 12,
+                    runSpacing: 8,
+                    children: [
+                      Text(
+                        l10n.chatMessagesSelected(
+                          _selectedMessageIds.length,
+                        ),
+                      ),
+                      TextButton(
+                        key: ChatRoomPanel.multiSelectForwardKey,
+                        onPressed: _forwardSelectedMessages,
+                        child: Text(l10n.chatMessageForward),
+                      ),
+                      TextButton(
+                        key: ChatRoomPanel.multiSelectDeleteKey,
+                        onPressed: _deleteSelectedMessages,
+                        child: Text(l10n.commonDelete),
+                      ),
+                      TextButton(
+                        key: ChatRoomPanel.multiSelectCancelKey,
+                        onPressed: () => setState(
+                          () => _selectedMessageIds.clear(),
+                        ),
+                        child: Text(l10n.commonCancel),
+                      ),
+                    ],
                   ),
                 ),
               if (replyTarget != null)
@@ -1662,6 +1776,28 @@ class _ChatRoomPanelState extends ConsumerState<ChatRoomPanel> {
                   l10n,
                   room.isSending || composerBlocked,
                   _pendingTextSend!,
+                ),
+              if (_pendingAttachmentSend case final attachmentSend?
+                  when !textSendFailed &&
+                      _canRetryAttachmentSend(attachmentSend))
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(_textSendFailureMessage(l10n))),
+                      TextButton(
+                        key: ChatRoomPanel.sendRetryKey,
+                        onPressed:
+                            room.isSending ||
+                                composerBlocked ||
+                                _attachmentSendRetryInFlight ||
+                                !_isCurrentAttachmentSend(attachmentSend)
+                            ? null
+                            : () => unawaited(_retryAttachmentSend()),
+                        child: Text(l10n.commonRetry),
+                      ),
+                    ],
+                  ),
                 ),
               if (_attachmentUploadFailure case final failure?)
                 Padding(
@@ -2655,6 +2791,9 @@ class _ChatRoomPanelState extends ConsumerState<ChatRoomPanel> {
       draftKey: _draftKey,
       sendSilent: sendSilent,
     );
+    _pendingAttachmentSend = null;
+    _attachmentSendRetryInFlight = false;
+    _attachmentSendRetryOperation++;
     _pendingTextSend = attempt;
     _pendingTextSendControllerGeneration = null;
     await _submitTextSend(attempt);
@@ -2901,6 +3040,9 @@ class _ChatRoomPanelState extends ConsumerState<ChatRoomPanel> {
     final operation = ++_attachmentOperation;
     setState(() {
       _uploadingAttachment = true;
+      _pendingAttachmentSend = null;
+      _attachmentSendRetryInFlight = false;
+      _attachmentSendRetryOperation++;
       _pendingAttachmentUpload = null;
       _attachmentUploadFailure = null;
     });
@@ -3035,6 +3177,11 @@ class _ChatRoomPanelState extends ConsumerState<ChatRoomPanel> {
       chatRoomControllerProvider(attempt.chatId).notifier,
     );
     final generationBefore = controller.immediateSendGeneration;
+    final sendContent = attempt.voiceDuration == null ? _composer.text : '';
+    final sendDraftKey = attempt.voiceDuration == null ? _draftKey : null;
+    final authController = ref.read(authControllerProvider.notifier);
+    final requestIdentity = authController.gatewayRequestIdentity;
+    final sessionInstallGeneration = authController.sessionInstallGeneration;
     final attachment = MessageAttachment(
       fileId: metadata.fileId,
       type: attempt.voiceDuration != null
@@ -3048,7 +3195,7 @@ class _ChatRoomPanelState extends ConsumerState<ChatRoomPanel> {
       durationSeconds: attempt.voiceDuration?.inSeconds,
     );
     final err = await controller.sendMessage(
-      attempt.voiceDuration == null ? _composer.text : '',
+      sendContent,
       attachments: [attachment],
     );
     if (!_isCurrentAttachmentOperation(operation, attempt.chatId)) return;
@@ -3064,15 +3211,98 @@ class _ChatRoomPanelState extends ConsumerState<ChatRoomPanel> {
             ? controller.immediateSendGeneration
             : null;
       }
+      if (attempt.voiceDuration == null &&
+          err != null &&
+          requestIdentity != null &&
+          controller.immediateSendGeneration > generationBefore &&
+          controller.canRetryFailedMessage) {
+        _pendingAttachmentSend = _PendingAttachmentSend(
+          chatId: attempt.chatId,
+          attachment: attachment,
+          content: sendContent,
+          draftKey: sendDraftKey,
+          sendGeneration: controller.immediateSendGeneration,
+          requestIdentity: requestIdentity,
+          sessionInstallGeneration: sessionInstallGeneration,
+        );
+      } else {
+        _pendingAttachmentSend = null;
+      }
     });
-    if (err == null && attempt.voiceDuration == null) {
+    if (err == null &&
+        attempt.voiceDuration == null &&
+        _isCurrentAttachmentOperation(operation, attempt.chatId) &&
+        _draftKey == sendDraftKey &&
+        _composer.text == sendContent) {
       _composer.clear();
-      final key = _draftKey;
-      if (key != null) {
-        await ref.read(chatDraftProvider(key).notifier).clear();
+      if (sendDraftKey != null) {
+        await ref.read(chatDraftProvider(sendDraftKey).notifier).clear();
       }
     }
     _refocusComposer();
+  }
+
+  Future<void> _retryAttachmentSend() async {
+    final pending = _pendingAttachmentSend;
+    if (pending == null ||
+        _attachmentSendRetryInFlight ||
+        !_canRetryAttachmentSend(pending)) {
+      return;
+    }
+    final controller = ref.read(
+      chatRoomControllerProvider(pending.chatId).notifier,
+    );
+    if (pending.sendGeneration != controller.immediateSendGeneration ||
+        !controller.canRetryFailedMessage) {
+      return;
+    }
+    final retryOperation = ++_attachmentSendRetryOperation;
+    setState(() => _attachmentSendRetryInFlight = true);
+    try {
+      final error = await controller.retryFailedMessage(
+        expectedGeneration: pending.sendGeneration,
+      );
+      if (!_isCurrentAttachmentSend(pending) ||
+          !identical(_pendingAttachmentSend, pending)) {
+        return;
+      }
+      setState(() {
+        if (error == null) _pendingAttachmentSend = null;
+      });
+      if (error == null &&
+          _draftKey == pending.draftKey &&
+          _composer.text == pending.content) {
+        _composer.clear();
+        if (pending.draftKey != null) {
+          await ref.read(chatDraftProvider(pending.draftKey!).notifier).clear();
+        }
+      }
+      _refocusComposer();
+    } finally {
+      if (mounted && _attachmentSendRetryOperation == retryOperation) {
+        setState(() => _attachmentSendRetryInFlight = false);
+      }
+    }
+  }
+
+  bool _isCurrentAttachmentSend(_PendingAttachmentSend pending) {
+    final authController = ref.read(authControllerProvider.notifier);
+    return mounted &&
+        _isCurrentChat(pending.chatId) &&
+        (ref.read(selectedChatIdProvider) == null ||
+            ref.read(selectedChatIdProvider) == pending.chatId) &&
+        authController.gatewayRequestIdentity == pending.requestIdentity &&
+        authController.sessionInstallGeneration ==
+            pending.sessionInstallGeneration;
+  }
+
+  bool _canRetryAttachmentSend(_PendingAttachmentSend pending) {
+    if (!_isCurrentAttachmentSend(pending)) return false;
+    final controller = ref.read(
+      chatRoomControllerProvider(pending.chatId).notifier,
+    );
+    return controller.immediateSendGeneration == pending.sendGeneration &&
+        controller.canRetryFailedMessage;
   }
 
   Future<void> _retryVoiceSend() async {
@@ -3081,14 +3311,16 @@ class _ChatRoomPanelState extends ConsumerState<ChatRoomPanel> {
     final generation = _voiceSendGeneration;
     final chatId = widget.chatId;
     final controller = ref.read(chatRoomControllerProvider(chatId).notifier);
-    if (generation != null && generation != controller.immediateSendGeneration) {
+    if (generation != null &&
+        generation != controller.immediateSendGeneration) {
       return;
     }
     final generationBefore = controller.immediateSendGeneration;
     final error = generation == null
         ? await controller.sendMessage('', attachments: [attachment])
         : await controller.retryFailedMessage(expectedGeneration: generation);
-    if (!_isCurrentChat(chatId) || !identical(_pendingVoiceMessage, attachment)) {
+    if (!_isCurrentChat(chatId) ||
+        !identical(_pendingVoiceMessage, attachment)) {
       return;
     }
     setState(() {
@@ -3266,6 +3498,12 @@ class _ChatRoomPanelState extends ConsumerState<ChatRoomPanel> {
                     onTap: () => Navigator.of(context).pop('share'),
                   ),
                   ListTile(
+                    key: ChatRoomPanel.messageActionSelectKey,
+                    leading: const Icon(Icons.check_circle_outlined),
+                    title: Text(sheetL10n.chatMessageSelect),
+                    onTap: () => Navigator.of(context).pop('select'),
+                  ),
+                  ListTile(
                     leading: Icon(
                       message.isPinned
                           ? Icons.push_pin
@@ -3352,6 +3590,13 @@ class _ChatRoomPanelState extends ConsumerState<ChatRoomPanel> {
     final controller = ref.read(
       chatRoomControllerProvider(widget.chatId).notifier,
     );
+    if (action == 'select') {
+      // §3.4 #10: Select toggles membership of the §3.5 multi-select set
+      if (!_selectedMessageIds.remove(message.id)) {
+        _selectedMessageIds.add(message.id);
+      }
+      return;
+    }
     if (action == 'react') {
       final emoji = await _pickReactionEmoji();
       if (emoji != null) {
@@ -3417,6 +3662,155 @@ class _ChatRoomPanelState extends ConsumerState<ChatRoomPanel> {
         ),
       );
     }
+  }
+
+  // UIV3 §3.5 #2 - Forward selected: FW-05 batch forward of every selected
+  // message through the shared forward sheet.
+  Future<void> _forwardSelectedMessages() async {
+    if (_selectedMessageIds.isEmpty || !mounted) return;
+    final ids = _selectedMessageIds.toSet();
+    final source = ref
+        .read(chatRoomControllerProvider(widget.chatId))
+        .messages
+        .where((message) => ids.contains(message.id))
+        .toList();
+    if (source.isEmpty) {
+      _selectedMessageIds.clear();
+      return;
+    }
+    await ForwardMessageSheet.show(
+      context,
+      sourceMessages: source,
+      sourceChatId: widget.chatId,
+    );
+  }
+
+  // UIV3 §3.5 #3 + §3.5a - Delete selected: the sheet picker resolves the
+  // scope per context table (own message: for me / for everyone; DM other's:
+  // for me only; space/group other's with MANAGE_MESSAGES: for everyone;
+  // space other's without the right: skipped), then each id gets one
+  // DeleteMessage RPC. Gap: the API has no batch delete RPC, so the batch is
+  // a client-side loop recorded in docs/todo/client.md.
+  Future<void> _deleteSelectedMessages() async {
+    if (_selectedMessageIds.isEmpty || !mounted) return;
+    final l10n = AppLocalizations.of(context)!;
+    final scaffoldMessenger = ScaffoldMessenger.of(context);
+    final activeProfileId = ref.read(authControllerProvider).activeProfileId;
+    final ids = _selectedMessageIds.toSet();
+    final selected = ref
+        .read(chatRoomControllerProvider(widget.chatId))
+        .messages
+        .where(
+          (message) =>
+              ids.contains(message.id) &&
+              message.deletedAt == null &&
+              message.messageKind != VoiceMessageKind.system,
+        )
+        .toList();
+    if (selected.isEmpty) {
+      _selectedMessageIds.clear();
+      return;
+    }
+    String? spaceId;
+    var isSpaceFeed = false;
+    for (final item in ref.read(chatListControllerProvider).items) {
+      if (item.chatId == widget.chatId) {
+        spaceId = item.chat.spaceId;
+        isSpaceFeed = item.chat.isGroup || item.chat.isChannel;
+        break;
+      }
+    }
+    var canModerateForeign = false;
+    if (spaceId != null && isSpaceFeed) {
+      canModerateForeign =
+          ref.read(
+                spacePermissionProvider((
+                  spaceId: spaceId,
+                  permission: SpacePermissions.textChatManageMessages,
+                  chatId: widget.chatId,
+                  voiceRoomId: null,
+                )),
+              )
+              .valueOrNull ==
+              true;
+    }
+    final canDeleteForMe = selected.any(
+      (message) =>
+          message.senderProfileId == activeProfileId || spaceId == null,
+    );
+    final canDeleteForEveryone = selected.any(
+      (message) =>
+          message.senderProfileId == activeProfileId ||
+          (isSpaceFeed && canModerateForeign),
+    );
+    if (!canDeleteForMe && !canDeleteForEveryone) {
+      scaffoldMessenger.showSnackBar(
+        SnackBar(content: Text(l10n.spaceModerationUnavailable)),
+      );
+      return;
+    }
+    final scope = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheetContext) {
+        final sheetL10n = AppLocalizations.of(sheetContext)!;
+        return SafeArea(
+          child: Column(
+            key: ChatRoomPanel.batchDeleteScopeKey,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                key: ChatRoomPanel.batchDeleteSheetKey,
+                sheetL10n.chatMessagesSelected(selected.length),
+              ),
+              if (canDeleteForMe)
+                ListTile(
+                  leading: const Icon(Icons.delete_outline),
+                  title: Text(sheetL10n.chatMessageDeleteForMe),
+                  onTap: () => Navigator.of(sheetContext).pop('for_me'),
+                ),
+              if (canDeleteForEveryone)
+                ListTile(
+                  leading: const Icon(Icons.delete_forever_outlined),
+                  title: Text(sheetL10n.chatMessageDeleteForEveryone),
+                  onTap: () => Navigator.of(
+                    sheetContext,
+                  ).pop('for_everyone'),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+    if (scope == null) return;
+    final controller = ref.read(
+      chatRoomControllerProvider(widget.chatId).notifier,
+    );
+    final forEveryone = scope == 'for_everyone';
+    final forMe = !forEveryone;
+    var deleted = 0;
+    for (final message in selected) {
+      final isMine = message.senderProfileId == activeProfileId;
+      if (!isMine && spaceId != null && isSpaceFeed) {
+        // §3.5a: foreign space messages need MANAGE_MESSAGES and are deleted
+        // for everyone only; without the right they are skipped
+        if (!canModerateForeign || forMe) {
+          continue;
+        }
+      }
+      if (!isMine && forEveryone && !(spaceId != null && isSpaceFeed)) {
+        // §3.5a: DM peer messages can only be hidden for me
+        continue;
+      }
+      if (await controller.deleteMessage(message.id, forMe: forMe) == null) {
+        deleted++;
+      }
+    }
+    _selectedMessageIds.clear();
+    scaffoldMessenger.showSnackBar(
+      SnackBar(
+        content: Text(l10n.chatBatchDeleteResult(deleted, selected.length)),
+      ),
+    );
   }
 
   Future<String?> _pickReactionEmoji() async {
@@ -3579,6 +3973,7 @@ class _MessageListView extends ConsumerWidget {
     this.highlightedMessageId,
     this.keyboardSelectedMessageId,
     required this.onLongPress,
+    this.onUnreadSeparatorTap,
   });
 
   final String chatId;
@@ -3596,6 +3991,7 @@ class _MessageListView extends ConsumerWidget {
   final String? highlightedMessageId;
   final String? keyboardSelectedMessageId;
   final void Function(VoiceMessage message, bool isMine) onLongPress;
+  final void Function(String messageId)? onUnreadSeparatorTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -3667,7 +4063,11 @@ class _MessageListView extends ConsumerWidget {
           key: messageRowKeys[msg.id],
           children: [
             if (row.unreadSeparator)
-              ChatUnreadSeparator(label: l10n.chatUnreadSeparator),
+              GestureDetector(
+                key: ChatRoomPanel.unreadSeparatorTapKey,
+                onTap: () => onUnreadSeparatorTap!(msg.id),
+                child: ChatUnreadSeparator(label: l10n.chatUnreadSeparator),
+              ),
             if (isGroup && !isMine && row.showTimestamp)
               _MessageAuthorHeader(senderProfileId: msg.senderProfileId),
             AnimatedContainer(
@@ -4545,7 +4945,8 @@ class _MessageAuthorHeader extends ConsumerWidget {
         alignment: Alignment.centerLeft,
         child: ChatAuthorLabel(
           displayName: displayName,
-          isPremium: false,
+          // UIV3 §3.3 #16 - sender premium badge in the group author header
+          isPremium: ref.watch(profilePremiumBadgeProvider(senderProfileId)),
           verificationType:
               profileAsync.valueOrNull?.verificationType ?? 'none',
           style: Theme.of(context).textTheme.labelMedium,
