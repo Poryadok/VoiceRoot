@@ -320,7 +320,7 @@ gateway-image-ci:
 	docker build -f src/backend/gateway/Dockerfile -t voice-gateway:local src/backend
 
 auth-test-ci:
-	cd "$(ROOT)/src/backend/auth" && mvn -B test
+	cd "$(ROOT)/src/backend/auth" && mvn -B -Daether.connector.http.retryHandler.count=3 -Daether.connector.http.retryHandler.serviceUnavailable=429,500,502,503,504 test
 	$(BASH) "$(ROOT)/scripts/ci/check-auth-testcontainers-reports.sh" "$(ROOT)/src/backend/auth/target/surefire-reports"
 	$(BASH) "$(ROOT)/scripts/ci/check-auth-testcontainers-reports_test.sh"
 

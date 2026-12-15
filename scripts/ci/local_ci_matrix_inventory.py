@@ -10,8 +10,8 @@ import re
 import sys
 
 
-MAKEFILE_SHA256 = 'afebedd888f4af049874752df453aa845bdc046ae04ece285ca0175504cec842'
-WORKFLOW_SHA256 = '5cc29dc2d389ef109d11ebb273d816a537c673b198f4ed8af9c18c1876c5bd13'
+MAKEFILE_SHA256 = '2d0f3c92cd23b3634dd282b1c64cb5bf59e6f178fefd3469057d665c5f1a0892'
+WORKFLOW_SHA256 = '2ceefe391e33e850367f7243d8ddb02cd9885af55f518b24406a52dcaea63a61'
 SHARDS = ('policy', 'runtime', 'staging', 'proofs')
 SHARD_RECIPE_COUNTS = {'policy': 80, 'runtime': 23, 'staging': 34, 'proofs': 15}
 GO_CACHE_TEST_SOURCES = (
