@@ -14,7 +14,9 @@ import 'chat_themes_settings_screen.dart';
 
 /// Dedicated, responsive Appearance destination reached from Settings.
 class AppearanceSettingsScreen extends ConsumerWidget {
-  const AppearanceSettingsScreen({super.key});
+  const AppearanceSettingsScreen({super.key, this.embedded = false});
+
+  final bool embedded;
 
   static const Key screenKey = Key('appearance_settings_screen');
   static const Key themeKey = Key('appearance_theme_picker');
@@ -37,13 +39,16 @@ class AppearanceSettingsScreen extends ConsumerWidget {
       backgroundColor: colors.canvas,
       appBar: AppBar(
         backgroundColor: colors.surface,
-        leading: IconButton(
-          key: backKey,
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
+        leading: embedded
+            ? null
+            : IconButton(
+                key: backKey,
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
         title: Text(l10n.settingsAppearance),
+        automaticallyImplyLeading: !embedded,
       ),
       body: SafeArea(
         child: LayoutBuilder(

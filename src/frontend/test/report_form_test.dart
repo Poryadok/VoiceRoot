@@ -471,7 +471,7 @@ void _expectSuccessfulSubmission(
   expect(find.text(l10n.reportAcceptedTitle), findsOneWidget);
   expect(find.text(l10n.reportAcceptedMessage), findsOneWidget);
   expect(find.text('report-fixture'), findsNothing);
-  expect(tester.widget<SnackBar>(find.byType(SnackBar)).showCloseIcon, isTrue);
+  expect(tester.widget<SnackBar>(find.byType(SnackBar)).showCloseIcon, isFalse);
   expect(focusNode.hasFocus, isTrue);
   expect(client.calls, hasLength(1));
   expect(client.calls.single.authorization, 'Bearer test-session');

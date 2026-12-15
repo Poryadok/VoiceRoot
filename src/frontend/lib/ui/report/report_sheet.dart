@@ -10,6 +10,7 @@ import '../../theme/voice_metrics.dart';
 import '../api_error_messages.dart';
 import '../core/voice_bottom_sheet.dart';
 import '../core/voice_primary_button.dart';
+import 'report_success_toast.dart';
 
 /// Report target for moderation API.
 sealed class ReportTarget {
@@ -175,13 +176,11 @@ class _ReportSheetState extends ConsumerState<ReportSheet> {
       case ModerationApiOk():
         final messenger = ScaffoldMessenger.of(context);
         final l10n = AppLocalizations.of(context)!;
-        final voice = VoiceColors.of(context);
         final metrics = context.voiceMetrics;
-        final textTheme = Theme.of(context).textTheme;
         final screenWidth = MediaQuery.sizeOf(context).width;
         final margin = screenWidth >= 600
             ? EdgeInsets.fromLTRB(
-                screenWidth - 360,
+                screenWidth - 340 - metrics.spacing('20'),
                 0,
                 metrics.spacing('20'),
                 metrics.spacing('20'),
@@ -190,51 +189,23 @@ class _ReportSheetState extends ConsumerState<ReportSheet> {
                 metrics.spacing('16'),
                 0,
                 metrics.spacing('16'),
-                metrics.spacing('20'),
+                metrics.spacing('16'),
               );
 
         Navigator.of(context).pop();
         messenger.showSnackBar(
           SnackBar(
             behavior: SnackBarBehavior.floating,
+            elevation: 0,
             duration: const Duration(seconds: 5),
-            showCloseIcon: true,
-            closeIconColor: voice.textSecondary,
+            showCloseIcon: false,
             margin: margin,
-            padding: EdgeInsets.symmetric(
-              horizontal: metrics.spacing('16'),
-              vertical: metrics.spacing('12'),
-            ),
-            backgroundColor: voice.surface,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(metrics.corner('xl')),
-            ),
-            content: Row(
-              children: [
-                Icon(Icons.check_circle_outline, color: voice.success),
-                SizedBox(width: metrics.spacing('12')),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l10n.reportAcceptedTitle,
-                        style: textTheme.titleSmall?.copyWith(
-                          color: voice.textPrimary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      Text(
-                        l10n.reportAcceptedMessage,
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: voice.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+            padding: EdgeInsets.zero,
+            backgroundColor: Colors.transparent,
+            content: VoiceSuccessToast(
+              title: l10n.reportAcceptedTitle,
+              message: l10n.reportAcceptedMessage,
+              onDismiss: () => messenger.hideCurrentSnackBar(),
             ),
           ),
         );

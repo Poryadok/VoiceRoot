@@ -15,9 +15,12 @@ import '../core/voice_primary_button.dart';
 
 /// Profile-scoped linked accounts and verification entry points.
 class VerificationSettingsSheet extends ConsumerStatefulWidget {
-  const VerificationSettingsSheet({super.key});
+  const VerificationSettingsSheet({super.key, this.embedded = false});
+
+  final bool embedded;
 
   static const Key sheetKey = Key('verification_settings_sheet');
+  static const Key screenKey = Key('verification_settings_screen');
   static const Key linkedAccountsKey = Key('verification_linked_accounts');
   static const Key selectedProfileKey = Key('verification_selected_profile');
   static const Key twitchLinkKey = Key('verification_twitch_link');
@@ -462,6 +465,7 @@ class _VerificationSettingsSheetState
 
     if (_showVerificationStatus) {
       return SafeArea(
+        key: VerificationSettingsSheet.screenKey,
         child: Padding(
           key: VerificationSettingsSheet.verificationStatusViewKey,
           padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
@@ -551,6 +555,7 @@ class _VerificationSettingsSheetState
     }
 
     return SafeArea(
+      key: VerificationSettingsSheet.screenKey,
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
@@ -714,6 +719,8 @@ class _VerificationSettingsSheetState
         _ => platform,
       };
 }
+
+typedef VerificationSettingsScreen = VerificationSettingsSheet;
 
 class _PendingOrganizationChallengeView extends StatelessWidget {
   const _PendingOrganizationChallengeView({required this.challenge});

@@ -169,6 +169,64 @@ class AppLocalizationsRu extends AppLocalizations {
   String get authRegister => 'Регистрация';
 
   @override
+  String get registerTitle => 'Создать аккаунт';
+
+  @override
+  String get registerLead => 'Создайте профиль и начните общаться.';
+
+  @override
+  String get registerAccountTypeLabel => 'Тип аккаунта';
+
+  @override
+  String get registerAccountTypePersonal => 'Личный';
+
+  @override
+  String get registerAccountTypeOrganization => 'Организация';
+
+  @override
+  String get registerOrganizationUnavailableNotice =>
+      'Организационные аккаунты пока недоступны. После регистрации потребуется подтверждение домена.';
+
+  @override
+  String get registerDisplayNameLabel => 'Отображаемое имя';
+
+  @override
+  String get registerTagLabel => 'Тег профиля';
+
+  @override
+  String get registerTagUnavailableHint =>
+      'Проверка доступности тега пока недоступна.';
+
+  @override
+  String get registerTagHintLabel => 'Тег уникален для профиля';
+
+  @override
+  String get registerEmailLabel => 'Электронная почта';
+
+  @override
+  String get registerConfirmPasswordLabel => 'Повторите пароль';
+
+  @override
+  String get registerPasswordMismatch => 'Пароли не совпадают.';
+
+  @override
+  String get registerSubmit => 'Создать аккаунт';
+
+  @override
+  String get registerBackToLogin => 'Уже есть аккаунт? Войти';
+
+  @override
+  String get registerNameSaveFailed =>
+      'Аккаунт создан, но имя не удалось сохранить. Повторите попытку.';
+
+  @override
+  String get registerNameSaveRetry => 'Повторить сохранение имени';
+
+  @override
+  String get registerPhoneUnavailableNotice =>
+      'Регистрация по телефону недоступна в этой версии.';
+
+  @override
   String get authContinueGuest => 'Продолжить как гость';
 
   @override
@@ -1366,6 +1424,59 @@ class AppLocalizationsRu extends AppLocalizations {
   String get composerStickerEmpty => 'Наборы стикеров не найдены';
 
   @override
+  String get settingsNavStickers => 'Стикеры';
+
+  @override
+  String get stickerSettingsTitle => 'Стикеры';
+
+  @override
+  String get stickerSettingsRemoveTitle => 'Удалить набор стикеров';
+
+  @override
+  String get stickerSettingsRemoveHint =>
+      'Этот набор больше не будет доступен в ваших чатах.';
+
+  @override
+  String get stickerSettingsRemove => 'Удалить';
+
+  @override
+  String get stickerSettingsUpload => 'Загрузить набор';
+
+  @override
+  String get stickerSettingsUploadRules =>
+      'PNG или WebP, до 512×512 px на стикер, макс. 5 МБ.';
+
+  @override
+  String get stickerSettingsUploadUnavailable =>
+      'Загрузка наборов сейчас недоступна.';
+
+  @override
+  String get stickerSettingsClose => 'Закрыть';
+
+  @override
+  String get stickerSettingsInstalled => 'Установленные наборы';
+
+  @override
+  String stickerSettingsCount(int count) {
+    return '$count стикеров';
+  }
+
+  @override
+  String get stickerSettingsSystem => 'Системный';
+
+  @override
+  String get stickerSettingsOwn => 'Ваш';
+
+  @override
+  String get stickerSettingsOpen => 'Открыть';
+
+  @override
+  String get stickerSettingsSystemHint => 'Системные наборы нельзя удалить.';
+
+  @override
+  String get stickerSettingsPreviewUnavailable => 'Предпросмотр недоступен';
+
+  @override
   String get composerGifEmpty => 'GIF не найдены';
 
   @override
@@ -2233,6 +2344,30 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get settingsTitle => 'Настройки';
+
+  @override
+  String get settingsNavLinkedAccounts => 'Связанные аккаунты и верификация';
+
+  @override
+  String get settingsLogoutConfirmTitle => 'Выйти';
+
+  @override
+  String get settingsLogoutConfirmMessage => 'Вы выйдете из этого аккаунта.';
+
+  @override
+  String get settingsLogoutConfirmAction => 'Выйти';
+
+  @override
+  String get settingsUnsavedChangesTitle => 'Отменить несохранённые изменения?';
+
+  @override
+  String get settingsUnsavedChangesMessage => 'Ваши изменения не сохранены.';
+
+  @override
+  String get commonDiscard => 'Отменить изменения';
+
+  @override
+  String get settingsAccountRetry => 'Повторить';
 
   @override
   String get settingsTooltip => 'Настройки';
@@ -3793,6 +3928,12 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get storyLfpWrite => 'Написать';
+
+  @override
+  String get storyLfpJoinSent => 'Запрос на присоединение отправлен';
+
+  @override
+  String get storyLfpInviteSent => 'Приглашение отправлено';
 
   @override
   String get socialStoryCreate => 'Новая сторис';

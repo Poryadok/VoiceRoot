@@ -7,6 +7,7 @@ import '../backend/auth_session.dart';
 import '../backend/auth_session_storage.dart';
 import '../backend/discover_hint_storage.dart';
 import '../backend/guest_credentials_storage.dart';
+import '../backend/users_client.dart';
 import '../backend/jwt_claims.dart';
 import '../backend/gateway_http.dart';
 import '../ui/auth/auth_errors.dart';
@@ -134,9 +135,13 @@ class AuthController extends StateNotifier<AuthState> {
     required AuthSessionStorage storage,
     required GuestCredentialsStorage guestCredentialsStorage,
     this.onAuthenticated,
+    VoiceUsersClient? usersClient,
+    Ref? ref,
   }) : _authClient = authClient,
        _storage = storage,
        _guestCredentialsStorage = guestCredentialsStorage,
+       _usersClient = usersClient,
+       _ref = ref,
        super(const AuthState()) {
     _scheduleProactiveRefresh();
   }
@@ -144,7 +149,15 @@ class AuthController extends StateNotifier<AuthState> {
   final VoiceAuthClient _authClient;
   final AuthSessionStorage _storage;
   final GuestCredentialsStorage _guestCredentialsStorage;
+  final VoiceUsersClient? _usersClient;
+  final Ref? _ref;
   final Future<void> Function()? onAuthenticated;
+
+  VoiceUsersClient? get _resolvedUsersClient =>
+      _usersClient ??
+      (_ref == null
+          ? null
+          : VoiceUsersClient(gateway: _ref.read(gatewayHttpClientProvider)));
   Timer? _refreshTimer;
   final Map<GatewayRequestIdentity, Future<bool>> _refreshInFlight = {};
   final Map<String, Future<AuthSessionResult>> _sessionRefreshes = {};
@@ -417,11 +430,67 @@ class AuthController extends StateNotifier<AuthState> {
     }
   }
 
-  Future<void> register({required String email, required String password}) =>
+  Future<void> register({
+    required String email,
+    required String password,
+    String? displayName,
+  }) =>
       _authenticate(
         () => _authClient.register(email: email, password: password),
         recoverEmailVerification: true,
+        postRegisterDisplayName: displayName,
       );
+
+  /// Applies [displayName] to the current registration session through
+  /// `PATCH /api/v1/users/me`, guarded by [installGeneration].
+  /// Returns `null` on success, or an error key/message otherwise.
+  Future<String?> applyRegistrationDisplayName(
+    String displayName, {
+    int? installGeneration,
+  }) async {
+    final session = state.session;
+    if (session == null) return 'not_authenticated';
+    final fence = installGeneration ?? _sessionInstallGeneration;
+    final accountId = session.accountId;
+    final profileId = session.activeProfileId;
+    final refreshToken = session.refreshToken;
+    final usersClient = _resolvedUsersClient;
+    if (usersClient == null) return null;
+    if (fence != _sessionInstallGeneration || state.session != session) {
+      return 'actor_changed';
+    }
+    final result = await usersClient.updateProfile(
+      authorization: session.authorizationHeader,
+      displayName: displayName,
+    );
+    if (fence != _sessionInstallGeneration ||
+        state.session != session ||
+        state.session?.accountId != accountId ||
+        state.session?.activeProfileId != profileId ||
+        state.session?.refreshToken != refreshToken) {
+      return 'actor_changed';
+    }
+    return switch (result) {
+      UsersApiOk() => null,
+      UsersApiFailure(:final message) => message,
+    };
+  }
+
+  Future<String?> saveRegistrationDisplayName(
+    String displayName, {
+    int? installGeneration,
+  }) => applyRegistrationDisplayName(
+    displayName,
+    installGeneration: installGeneration,
+  );
+
+  Future<String?> updateRegistrationDisplayName(
+    String displayName, {
+    int? installGeneration,
+  }) => applyRegistrationDisplayName(
+    displayName,
+    installGeneration: installGeneration,
+  );
 
   Future<void> registerGuest() async {
     if (state.session != null) return;
@@ -1119,6 +1188,7 @@ class AuthController extends StateNotifier<AuthState> {
     Future<AuthSessionResult> Function() call, {
     bool recoverEmailVerification = false,
     bool sendPendingVerificationOtp = false,
+    String? postRegisterDisplayName,
   }) async {
     _profileSwitchGeneration++;
     state = state.copyWith(isSubmitting: true, clearError: true);
@@ -1126,6 +1196,31 @@ class AuthController extends StateNotifier<AuthState> {
     switch (result) {
       case AuthSessionOk(:final session):
         await _persist(session);
+        final installGeneration = _sessionInstallGeneration;
+        final accountId = session.accountId;
+        final profileId = session.activeProfileId;
+        final refreshToken = session.refreshToken;
+        final displayNameToSave = postRegisterDisplayName?.trim();
+        if (displayNameToSave != null && displayNameToSave.isNotEmpty) {
+          final usersClient = _resolvedUsersClient;
+          if (usersClient != null &&
+              installGeneration == _sessionInstallGeneration &&
+              state.session == session) {
+            final result = await usersClient.updateProfile(
+              authorization: session.authorizationHeader,
+              displayName: displayNameToSave,
+            );
+            if (installGeneration == _sessionInstallGeneration &&
+                state.session == session &&
+                state.session?.accountId == accountId &&
+                state.session?.activeProfileId == profileId &&
+                state.session?.refreshToken == refreshToken) {
+              if (result is UsersApiFailure) {
+                state = state.copyWith(errorKey: 'register_name_save_failed');
+              }
+            }
+          }
+        }
         final isGuest = await _resolveIsGuest(session);
         final verificationRequired =
             recoverEmailVerification &&
@@ -1469,6 +1564,8 @@ final StateNotifierProvider<AuthController, AuthState> authControllerProvider =
         authClient: ref.watch(voiceAuthClientProvider),
         storage: ref.watch(authSessionStorageProvider),
         guestCredentialsStorage: ref.watch(guestCredentialsStorageProvider),
+        usersClient: VoiceUsersClient(gateway: ref.watch(gatewayHttpClientProvider)),
+        ref: ref,
         onAuthenticated: () async {
           await ref
               .read(deepLinkControllerProvider.notifier)

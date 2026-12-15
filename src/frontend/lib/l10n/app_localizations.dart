@@ -368,6 +368,114 @@ abstract class AppLocalizations {
   /// **'Register'**
   String get authRegister;
 
+  /// No description provided for @registerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Create account'**
+  String get registerTitle;
+
+  /// No description provided for @registerLead.
+  ///
+  /// In en, this message translates to:
+  /// **'Create your profile and start chatting.'**
+  String get registerLead;
+
+  /// No description provided for @registerAccountTypeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Account type'**
+  String get registerAccountTypeLabel;
+
+  /// No description provided for @registerAccountTypePersonal.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal'**
+  String get registerAccountTypePersonal;
+
+  /// No description provided for @registerAccountTypeOrganization.
+  ///
+  /// In en, this message translates to:
+  /// **'Organization'**
+  String get registerAccountTypeOrganization;
+
+  /// No description provided for @registerOrganizationUnavailableNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Organization accounts are not available yet. Domain verification will be required after registration.'**
+  String get registerOrganizationUnavailableNotice;
+
+  /// No description provided for @registerDisplayNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Display name'**
+  String get registerDisplayNameLabel;
+
+  /// No description provided for @registerTagLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile tag'**
+  String get registerTagLabel;
+
+  /// No description provided for @registerTagUnavailableHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tag availability is not available yet.'**
+  String get registerTagUnavailableHint;
+
+  /// No description provided for @registerTagHintLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Tag is unique to the profile'**
+  String get registerTagHintLabel;
+
+  /// No description provided for @registerEmailLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Email'**
+  String get registerEmailLabel;
+
+  /// No description provided for @registerConfirmPasswordLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm password'**
+  String get registerConfirmPasswordLabel;
+
+  /// No description provided for @registerPasswordMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Passwords don\'t match.'**
+  String get registerPasswordMismatch;
+
+  /// No description provided for @registerSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Create account'**
+  String get registerSubmit;
+
+  /// No description provided for @registerBackToLogin.
+  ///
+  /// In en, this message translates to:
+  /// **'Already have an account? Sign in'**
+  String get registerBackToLogin;
+
+  /// No description provided for @registerNameSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Account created, but the display name could not be saved. Try again.'**
+  String get registerNameSaveFailed;
+
+  /// No description provided for @registerNameSaveRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry saving name'**
+  String get registerNameSaveRetry;
+
+  /// No description provided for @registerPhoneUnavailableNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone registration is not available in this version.'**
+  String get registerPhoneUnavailableNotice;
+
   /// No description provided for @authContinueGuest.
   ///
   /// In en, this message translates to:
@@ -2456,6 +2564,102 @@ abstract class AppLocalizations {
   /// **'No sticker packs found'**
   String get composerStickerEmpty;
 
+  /// No description provided for @settingsNavStickers.
+  ///
+  /// In en, this message translates to:
+  /// **'Stickers'**
+  String get settingsNavStickers;
+
+  /// No description provided for @stickerSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Stickers'**
+  String get stickerSettingsTitle;
+
+  /// No description provided for @stickerSettingsRemoveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove sticker pack'**
+  String get stickerSettingsRemoveTitle;
+
+  /// No description provided for @stickerSettingsRemoveHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This pack will no longer be available in your chats.'**
+  String get stickerSettingsRemoveHint;
+
+  /// No description provided for @stickerSettingsRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get stickerSettingsRemove;
+
+  /// No description provided for @stickerSettingsUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload pack'**
+  String get stickerSettingsUpload;
+
+  /// No description provided for @stickerSettingsUploadRules.
+  ///
+  /// In en, this message translates to:
+  /// **'PNG or WebP, up to 512×512 px per sticker, 5 MB max.'**
+  String get stickerSettingsUploadRules;
+
+  /// No description provided for @stickerSettingsUploadUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Pack uploads are currently unavailable.'**
+  String get stickerSettingsUploadUnavailable;
+
+  /// No description provided for @stickerSettingsClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get stickerSettingsClose;
+
+  /// No description provided for @stickerSettingsInstalled.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed packs'**
+  String get stickerSettingsInstalled;
+
+  /// No description provided for @stickerSettingsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} stickers'**
+  String stickerSettingsCount(int count);
+
+  /// No description provided for @stickerSettingsSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get stickerSettingsSystem;
+
+  /// No description provided for @stickerSettingsOwn.
+  ///
+  /// In en, this message translates to:
+  /// **'Yours'**
+  String get stickerSettingsOwn;
+
+  /// No description provided for @stickerSettingsOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get stickerSettingsOpen;
+
+  /// No description provided for @stickerSettingsSystemHint.
+  ///
+  /// In en, this message translates to:
+  /// **'System packs cannot be removed.'**
+  String get stickerSettingsSystemHint;
+
+  /// No description provided for @stickerSettingsPreviewUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview unavailable'**
+  String get stickerSettingsPreviewUnavailable;
+
   /// No description provided for @composerGifEmpty.
   ///
   /// In en, this message translates to:
@@ -3985,6 +4189,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Settings'**
   String get settingsTitle;
+
+  /// No description provided for @settingsNavLinkedAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked accounts and verification'**
+  String get settingsNavLinkedAccounts;
+
+  /// No description provided for @settingsLogoutConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Log out'**
+  String get settingsLogoutConfirmTitle;
+
+  /// No description provided for @settingsLogoutConfirmMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'You will be signed out of this account.'**
+  String get settingsLogoutConfirmMessage;
+
+  /// No description provided for @settingsLogoutConfirmAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Log out'**
+  String get settingsLogoutConfirmAction;
+
+  /// No description provided for @settingsUnsavedChangesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard unsaved changes?'**
+  String get settingsUnsavedChangesTitle;
+
+  /// No description provided for @settingsUnsavedChangesMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Your changes have not been saved.'**
+  String get settingsUnsavedChangesMessage;
+
+  /// No description provided for @commonDiscard.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get commonDiscard;
+
+  /// No description provided for @settingsAccountRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get settingsAccountRetry;
 
   /// No description provided for @settingsTooltip.
   ///
@@ -6841,6 +7093,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Write'**
   String get storyLfpWrite;
+
+  /// No description provided for @storyLfpJoinSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Join request sent'**
+  String get storyLfpJoinSent;
+
+  /// No description provided for @storyLfpInviteSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Invite sent'**
+  String get storyLfpInviteSent;
 
   /// No description provided for @socialStoryCreate.
   ///

@@ -170,6 +170,64 @@ class AppLocalizationsEn extends AppLocalizations {
   String get authRegister => 'Register';
 
   @override
+  String get registerTitle => 'Create account';
+
+  @override
+  String get registerLead => 'Create your profile and start chatting.';
+
+  @override
+  String get registerAccountTypeLabel => 'Account type';
+
+  @override
+  String get registerAccountTypePersonal => 'Personal';
+
+  @override
+  String get registerAccountTypeOrganization => 'Organization';
+
+  @override
+  String get registerOrganizationUnavailableNotice =>
+      'Organization accounts are not available yet. Domain verification will be required after registration.';
+
+  @override
+  String get registerDisplayNameLabel => 'Display name';
+
+  @override
+  String get registerTagLabel => 'Profile tag';
+
+  @override
+  String get registerTagUnavailableHint =>
+      'Tag availability is not available yet.';
+
+  @override
+  String get registerTagHintLabel => 'Tag is unique to the profile';
+
+  @override
+  String get registerEmailLabel => 'Email';
+
+  @override
+  String get registerConfirmPasswordLabel => 'Confirm password';
+
+  @override
+  String get registerPasswordMismatch => 'Passwords don\'t match.';
+
+  @override
+  String get registerSubmit => 'Create account';
+
+  @override
+  String get registerBackToLogin => 'Already have an account? Sign in';
+
+  @override
+  String get registerNameSaveFailed =>
+      'Account created, but the display name could not be saved. Try again.';
+
+  @override
+  String get registerNameSaveRetry => 'Retry saving name';
+
+  @override
+  String get registerPhoneUnavailableNotice =>
+      'Phone registration is not available in this version.';
+
+  @override
   String get authContinueGuest => 'Continue as guest';
 
   @override
@@ -1354,6 +1412,59 @@ class AppLocalizationsEn extends AppLocalizations {
   String get composerStickerEmpty => 'No sticker packs found';
 
   @override
+  String get settingsNavStickers => 'Stickers';
+
+  @override
+  String get stickerSettingsTitle => 'Stickers';
+
+  @override
+  String get stickerSettingsRemoveTitle => 'Remove sticker pack';
+
+  @override
+  String get stickerSettingsRemoveHint =>
+      'This pack will no longer be available in your chats.';
+
+  @override
+  String get stickerSettingsRemove => 'Remove';
+
+  @override
+  String get stickerSettingsUpload => 'Upload pack';
+
+  @override
+  String get stickerSettingsUploadRules =>
+      'PNG or WebP, up to 512×512 px per sticker, 5 MB max.';
+
+  @override
+  String get stickerSettingsUploadUnavailable =>
+      'Pack uploads are currently unavailable.';
+
+  @override
+  String get stickerSettingsClose => 'Close';
+
+  @override
+  String get stickerSettingsInstalled => 'Installed packs';
+
+  @override
+  String stickerSettingsCount(int count) {
+    return '$count stickers';
+  }
+
+  @override
+  String get stickerSettingsSystem => 'System';
+
+  @override
+  String get stickerSettingsOwn => 'Yours';
+
+  @override
+  String get stickerSettingsOpen => 'Open';
+
+  @override
+  String get stickerSettingsSystemHint => 'System packs cannot be removed.';
+
+  @override
+  String get stickerSettingsPreviewUnavailable => 'Preview unavailable';
+
+  @override
   String get composerGifEmpty => 'No GIFs found';
 
   @override
@@ -2216,6 +2327,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsTitle => 'Settings';
+
+  @override
+  String get settingsNavLinkedAccounts => 'Linked accounts and verification';
+
+  @override
+  String get settingsLogoutConfirmTitle => 'Log out';
+
+  @override
+  String get settingsLogoutConfirmMessage =>
+      'You will be signed out of this account.';
+
+  @override
+  String get settingsLogoutConfirmAction => 'Log out';
+
+  @override
+  String get settingsUnsavedChangesTitle => 'Discard unsaved changes?';
+
+  @override
+  String get settingsUnsavedChangesMessage =>
+      'Your changes have not been saved.';
+
+  @override
+  String get commonDiscard => 'Discard';
+
+  @override
+  String get settingsAccountRetry => 'Retry';
 
   @override
   String get settingsTooltip => 'Settings';
@@ -3760,6 +3897,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get storyLfpWrite => 'Write';
+
+  @override
+  String get storyLfpJoinSent => 'Join request sent';
+
+  @override
+  String get storyLfpInviteSent => 'Invite sent';
 
   @override
   String get socialStoryCreate => 'New story';

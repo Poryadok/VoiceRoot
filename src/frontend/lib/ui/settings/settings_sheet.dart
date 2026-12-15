@@ -2,16 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../l10n/app_localizations.dart';
-import '../../backend/users_client.dart';
 import '../../state/auth_providers.dart';
 import '../../state/social_providers.dart';
-import '../../state/subscription_providers.dart';
 import '../../theme/voice_colors.dart';
-import '../../theme/voice_theme_providers.dart';
-import '../core/voice_bottom_sheet.dart';
-import '../core/voice_skeleton.dart';
-import '../profile/create_profile_sheet.dart';
-import '../profile/manage_profiles_sheet.dart';
+import '../../theme/voice_layout.dart';
+import '../../theme/voice_metrics.dart';
+import '../a11y/voice_focus_return.dart';
+
+import '../shell/desktop_shell_rail.dart';
+import 'settings_scaffold.dart';
 import 'privacy_settings_screen.dart';
 import 'notification_settings_screen.dart';
 import 'security_settings_screen.dart';
@@ -20,202 +19,505 @@ import 'help_sheet.dart';
 import 'appeal_sheet.dart';
 import 'appearance_settings_screen.dart';
 import 'accessibility_settings_screen.dart';
+import 'sticker_settings_screen.dart';
 import 'verification_settings_sheet.dart';
 
-class SettingsSheet extends ConsumerWidget {
-  const SettingsSheet({super.key});
+enum SettingsDestination {
+  security,
+  privacy,
+  notifications,
+  subscription,
+  linkedAccounts,
+  help,
+  appearance,
+  accessibility,
+  appeal,
+  stickers,
+}
+
+class SettingsSheet extends ConsumerStatefulWidget {
+  const SettingsSheet({super.key, this.initialDestination});
 
   static const Key sheetKey = Key('settings_sheet');
   static const Key accentKey = Key('settings_accent');
   static const Key accessibilityKey = Key('settings_accessibility');
 
+  static const Key logoutKey = Key('settings_logout');
+  static const Key logoutConfirmKey = Key('settings_logout_confirm');
+  static const Key logoutAcceptKey = Key('settings_logout_accept');
+
+  final SettingsDestination? initialDestination;
+
+  static Future<void> show(
+    BuildContext context, {
+    SettingsDestination? initialDestination,
+  }) async {
+    final focusReturn = VoiceFocusReturn.capture();
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsSheet(initialDestination: initialDestination),
+      ),
+    );
+    focusReturn.restore();
+  }
+
+  @override
+  ConsumerState<SettingsSheet> createState() => _SettingsSheetState();
+}
+
+class _SettingsSheetState extends ConsumerState<SettingsSheet> {
+  late SettingsDestination _selected =
+      widget.initialDestination ?? SettingsDestination.security;
+  SettingsDestination get _initialDestination =>
+      widget.initialDestination ?? SettingsDestination.security;
+  final GlobalKey<NavigatorState> _detailNavigator = GlobalKey<NavigatorState>();
+  final SettingsLeaveGuards _leaveGuards = SettingsLeaveGuards();
+  bool _leaving = false;
+  bool _logoutInFlight = false;
+
+  Future<bool> _leaveDetail() async {
+    final nav = _detailNavigator.currentState;
+    if (nav != null && nav.canPop()) {
+      nav.popUntil((route) => route.isFirst);
+    }
+    return _leaveGuards.canLeave();
+  }
+
+  Future<void> _select(SettingsDestination destination) async {
+    if (_leaving) return;
+    final isNarrow = VoiceLayout.isNarrow(MediaQuery.of(context).size.width);
+    if (!isNarrow) {
+      if (destination == _selected) return;
+      final ok = await _leaveDetail();
+      if (!ok || !mounted) return;
+      final nav = _detailNavigator.currentState;
+      if (nav != null) {
+        nav.pushAndRemoveUntil(
+          MaterialPageRoute<void>(builder: (_) => _detail(destination)),
+          (route) => false,
+        );
+      }
+      if (mounted) setState(() => _selected = destination);
+    } else {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(builder: (_) => _detail(destination)),
+      );
+    }
+  }
+
+  Future<void> _close() async {
+    if (_leaving) return;
+    _leaving = true;
+    try {
+      final ok = await _leaveDetail();
+      if (!ok || !mounted) return;
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+    } finally {
+      _leaving = false;
+    }
+  }
+
+  Future<void> _logout() async {
+    if (_logoutInFlight || _leaving) return;
+    _logoutInFlight = true;
+    try {
+      final l10n = AppLocalizations.of(context)!;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          key: SettingsSheet.logoutConfirmKey,
+          title: Text(l10n.settingsLogoutConfirmTitle),
+          content: Text(l10n.settingsLogoutConfirmMessage),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(l10n.commonCancel),
+            ),
+            TextButton(
+              key: SettingsSheet.logoutAcceptKey,
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(l10n.settingsLogoutConfirmAction),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      final ok = await _leaveDetail();
+      if (!ok || !mounted) return;
+      await ref.read(authControllerProvider.notifier).logout();
+      if (mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+    } finally {
+      _logoutInFlight = false;
+    }
+  }
+
+  Widget _detail(SettingsDestination destination) {
+    switch (destination) {
+      case SettingsDestination.security:
+        return const SecuritySettingsScreen();
+      case SettingsDestination.privacy:
+        return const PrivacySettingsScreen();
+      case SettingsDestination.notifications:
+        return const NotificationSettingsScreen();
+      case SettingsDestination.subscription:
+        return const SubscriptionSettingsScreen();
+      case SettingsDestination.linkedAccounts:
+        return const VerificationSettingsScreen(embedded: true);
+      case SettingsDestination.help:
+        return Scaffold(
+          body: SingleChildScrollView(child: HelpSheet()),
+        );
+      case SettingsDestination.appearance:
+        return const AppearanceSettingsScreen(embedded: true);
+      case SettingsDestination.accessibility:
+        return const AccessibilitySettingsScreen(embedded: true);
+      case SettingsDestination.appeal:
+        return Scaffold(
+          body: SingleChildScrollView(child: const AppealSheet()),
+        );
+      case SettingsDestination.stickers:
+        return const StickerSettingsScreen(embedded: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final isNarrow = VoiceLayout.isNarrow(MediaQuery.of(context).size.width);
+
+    if (isNarrow) {
+      return _MobileHub(
+        selected: _selected,
+        onSelect: _select,
+        onLogout: _logout,
+        onClose: _close,
+        leaveGuards: _leaveGuards,
+        title: l10n.settingsTitle,
+      );
+    }
+
+    return SettingsScaffold(
+      rail: DesktopShellRail(onOpenSettings: _close),
+      navigation: _DesktopNavigation(
+        selected: _selected,
+        onSelect: _select,
+        onLogout: _logout,
+        leaveGuards: _leaveGuards,
+      ),
+      detail: Navigator(
+        key: _detailNavigator,
+        onGenerateRoute: (_) => MaterialPageRoute<void>(
+          builder: (_) => _detail(_initialDestination),
+        ),
+      ),
+      onClose: _close,
+      leaveGuards: _leaveGuards,
+    );
+  }
+}
+
+class _DesktopNavigation extends ConsumerWidget {
+  const _DesktopNavigation({
+    required this.selected,
+    required this.onSelect,
+    required this.onLogout,
+    required this.leaveGuards,
+  });
+
+  final SettingsDestination selected;
+  final Future<void> Function(SettingsDestination) onSelect;
+  final Future<void> Function() onLogout;
+  final SettingsLeaveGuards leaveGuards;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
-    final voice = VoiceColors.of(context);
-    final catalogAsync = ref.watch(voiceTokenCatalogProvider);
-    final profileId = ref.watch(authControllerProvider).activeProfileId;
-    final subscription = ref.watch(subscriptionProvider).valueOrNull;
-
-    return SafeArea(
-      child: Padding(
-        key: sheetKey,
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                l10n.settingsTitle,
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              const SizedBox(height: 16),
-              Text(
-                l10n.settingsSecurity,
-                style: TextStyle(color: voice.textSecondary),
-              ),
-              const SizedBox(height: 8),
-              ListTile(
-                key: const Key('settings_security'),
-                contentPadding: EdgeInsets.zero,
-                title: Text(l10n.securitySettingsTitle),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const SecuritySettingsScreen(),
-                    ),
-                  );
-                },
-              ),
-              ListTile(
-                key: const Key('settings_appearance'),
-                contentPadding: EdgeInsets.zero,
-                title: Text(l10n.settingsAppearance),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const AppearanceSettingsScreen(),
-                    ),
-                  );
-                },
-              ),
-              ListTile(
-                key: accessibilityKey,
-                contentPadding: EdgeInsets.zero,
-                title: Text(l10n.settingsAccessibilityTitle),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const AccessibilitySettingsScreen(),
-                    ),
-                  );
-                },
-              ),
-              ListTile(
-                key: const Key('settings_appeal'),
-                contentPadding: EdgeInsets.zero,
-                title: Text(l10n.appealSettingsTitle),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  showAppealSheet(context);
-                },
-              ),
-              ListTile(
-                key: const Key('settings_verification'),
-                contentPadding: EdgeInsets.zero,
-                title: Text(l10n.verificationSettingsTitle),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  showVoiceBottomSheet<void>(
-                    context: context,
-                    child: const VerificationSettingsSheet(),
-                  );
-                },
-              ),
-              ListTile(
-                key: const Key('settings_create_profile'),
-                contentPadding: EdgeInsets.zero,
-                title: Text(l10n.createProfileAddAction),
-                trailing: const Icon(Icons.add),
-                onTap: () async {
-                  Navigator.of(context).pop();
-                  await showCreateProfileSheet(context);
-                },
-              ),
-              ListTile(
-                key: const Key('settings_manage_profiles'),
-                contentPadding: EdgeInsets.zero,
-                title: Text(l10n.manageProfilesTitle),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () async {
-                  Navigator.of(context).pop();
-                  await showManageProfilesSheet(context);
-                },
-              ),
-              ListTile(
-                key: const Key('settings_privacy'),
-                contentPadding: EdgeInsets.zero,
-                title: Text(l10n.privacySettingsTitle),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const PrivacySettingsScreen(),
-                    ),
-                  );
-                },
-              ),
-              ListTile(
-                key: const Key('settings_notifications'),
-                contentPadding: EdgeInsets.zero,
-                title: Text(l10n.notificationSettingsTitle),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const NotificationSettingsScreen(),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-              ListTile(
-                key: const Key('settings_subscription'),
-                contentPadding: EdgeInsets.zero,
-                title: Text(l10n.subscriptionSettingsTitle),
-                subtitle: subscription != null
-                    ? Text(subscriptionPlanLabel(l10n, subscription))
-                    : null,
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const SubscriptionSettingsScreen(),
-                    ),
-                  );
-                },
-              ),
-              const SizedBox(height: 16),
-              ListTile(
-                key: const Key('settings_help'),
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.help_outline),
-                title: Text(l10n.settingsHelp),
-                onTap: () {
-                  Navigator.of(context).pop();
-                  HelpSheet.show(context);
-                },
-              ),
-              const SizedBox(height: 16),
-              if (profileId != null) ...[
-                const SizedBox(height: 16),
-                Text(
-                  l10n.settingsAccent,
-                  style: TextStyle(color: voice.textSecondary),
-                ),
-                const SizedBox(height: 8),
-                catalogAsync.when(
-                  data: (catalog) => _AccentPicker(
-                    key: accentKey,
-                    profileId: profileId,
-                    swatches: catalog.profileAccentDefaults,
-                  ),
-                  loading: () => const LinearProgressIndicator(minHeight: 2),
-                  error: (_, _) => const SizedBox.shrink(),
-                ),
+    final colors = VoiceColors.of(context);
+    final profileAsync = ref.watch(activeProfileProvider);
+    return SettingsDetailScope(
+      leaveGuards: leaveGuards,
+      embedded: true,
+      child: Column(
+        children: [
+          _accountBlock(context, ref, profileAsync, colors),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.only(top: 8, bottom: 16),
+              children: [
+                ..._rows(context, l10n, selected, onSelect, false),
+                const SizedBox(height: 7),
+                _logoutRow(context, l10n, colors, onLogout),
               ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MobileHub extends ConsumerStatefulWidget {
+  const _MobileHub({
+    required this.selected,
+    required this.onSelect,
+    required this.onLogout,
+    required this.onClose,
+    required this.leaveGuards,
+    required this.title,
+  });
+
+  final SettingsDestination selected;
+  final Future<void> Function(SettingsDestination) onSelect;
+  final Future<void> Function() onLogout;
+  final VoidCallback onClose;
+  final SettingsLeaveGuards leaveGuards;
+  final String title;
+
+  @override
+  ConsumerState<_MobileHub> createState() => _MobileHubState();
+}
+
+class _MobileHubState extends ConsumerState<_MobileHub> {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final colors = VoiceColors.of(context);
+    final profileAsync = ref.watch(activeProfileProvider);
+    return PopScope(
+      canPop: true,
+      child: Scaffold(
+        body: Column(
+          children: [
+            SettingsDetailBar(
+              title: widget.title,
+              leading: IconButton(
+                key: const Key('settings_back'),
+                icon: const Icon(Icons.arrow_back, size: 20),
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                onPressed: widget.onClose,
+              ),
+            ),
+            _accountBlock(context, ref, profileAsync, colors),
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.only(top: 8, bottom: 16),
+                children: [
+                  ..._rows(context, l10n, widget.selected, widget.onSelect, true),
+                  const SizedBox(height: 7),
+                  _logoutRow(context, l10n, colors, widget.onLogout),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+Widget _accountBlock(
+  BuildContext context,
+  WidgetRef ref,
+  AsyncValue<dynamic> profileAsync,
+  VoiceColors colors,
+) {
+  final metrics = context.voiceMetrics;
+  return profileAsync.when(
+    loading: () => const SizedBox(
+      height: 80,
+      child: Center(child: LinearProgressIndicator(minHeight: 2)),
+    ),
+    error: (_, _) => SizedBox(
+      height: 80,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                AppLocalizations.of(context)!.backendUnavailable,
+                style: TextStyle(color: colors.textSecondary),
+              ),
+            ),
+            IconButton(
+              onPressed: () => ref.invalidate(activeProfileProvider),
+              icon: const Icon(Icons.refresh, size: 20),
+              tooltip: AppLocalizations.of(context)!.commonRetry,
+            ),
+          ],
+        ),
+      ),
+    ),
+    data: (profile) {
+      if (profile == null) return const SizedBox(height: 80);
+      final avatarSize = metrics.layoutSize('avatarMd', fallback: 40);
+      return Container(
+        height: 80,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: colors.borderDefault)),
+        ),
+        child: Row(
+          children: [
+            CircleAvatar(
+              radius: avatarSize / 2,
+              backgroundColor: colors.profileAccent,
+              child: Text(
+                _initial(profile),
+                style: TextStyle(
+                  color: colors.textPrimary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _displayName(profile),
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 18 / 13,
+                      fontWeight: FontWeight.w600,
+                      color: colors.textPrimary,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    '@${_username(profile)}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      height: 16 / 12,
+                      color: colors.textSecondary,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    },
+  );
+}
+
+String _initial(dynamic p) {
+  final name = _displayName(p);
+  return name.isEmpty ? '?' : name[0].toUpperCase();
+}
+
+String _displayName(dynamic p) {
+  try {
+    final v = p.displayName;
+    if (v is String && v.trim().isNotEmpty) return v;
+  } catch (_) {}
+  try {
+    final v = p.username;
+    if (v is String && v.trim().isNotEmpty) return v;
+  } catch (_) {}
+  return '';
+}
+
+String _username(dynamic p) {
+  try {
+    final v = p.username;
+    if (v is String) return v;
+  } catch (_) {}
+  return '';
+}
+
+List<Widget> _rows(
+  BuildContext context,
+  AppLocalizations l10n,
+  SettingsDestination selected,
+  Future<void> Function(SettingsDestination) onSelect,
+  bool mobile,
+) {
+  final items = <({Key key, String label, SettingsDestination dest})>[
+    (key: const Key('settings_security'), label: l10n.securitySettingsTitle, dest: SettingsDestination.security),
+    (key: const Key('settings_privacy'), label: l10n.privacySettingsTitle, dest: SettingsDestination.privacy),
+    (key: const Key('settings_notifications'), label: l10n.notificationSettingsTitle, dest: SettingsDestination.notifications),
+    (key: const Key('settings_subscription'), label: l10n.subscriptionSettingsTitle, dest: SettingsDestination.subscription),
+    (key: const Key('settings_verification'), label: l10n.settingsNavLinkedAccounts, dest: SettingsDestination.linkedAccounts),
+    (key: const Key('settings_help'), label: l10n.settingsHelp, dest: SettingsDestination.help),
+    (key: const Key('settings_appearance'), label: l10n.settingsAppearance, dest: SettingsDestination.appearance),
+    (key: SettingsSheet.accessibilityKey, label: l10n.settingsAccessibilityTitle, dest: SettingsDestination.accessibility),
+    (key: const Key('settings_appeal'), label: l10n.appealSettingsTitle, dest: SettingsDestination.appeal),
+    (key: const Key('settings_stickers'), label: l10n.settingsNavStickers, dest: SettingsDestination.stickers),
+  ];
+
+  return items.map((e) {
+    final isSelected = selected == e.dest;
+    return _SettingsRow(
+      rowKey: e.key,
+      label: e.label,
+      selected: isSelected,
+      showChevron: mobile,
+      onTap: () => onSelect(e.dest),
+    );
+  }).toList();
+}
+
+class _SettingsRow extends StatelessWidget {
+  const _SettingsRow({
+    required this.rowKey,
+    required this.label,
+    required this.selected,
+    required this.showChevron,
+    required this.onTap,
+  });
+
+  final Key rowKey;
+  final String label;
+  final bool selected;
+  final bool showChevron;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = VoiceColors.of(context);
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          key: rowKey,
+          constraints: const BoxConstraints(minHeight: 64),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(
+                width: 3,
+                color: selected ? colors.profileAccent : Colors.transparent,
+              ),
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 14,
+                    height: 20 / 14,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    color: selected ? colors.textPrimary : colors.textSecondary,
+                  ),
+                ),
+              ),
+              if (showChevron)
+                Icon(Icons.chevron_right, size: 20, color: colors.textDisabled),
             ],
           ),
         ),
@@ -224,173 +526,30 @@ class SettingsSheet extends ConsumerWidget {
   }
 }
 
-class _AccentPicker extends ConsumerStatefulWidget {
-  const _AccentPicker({
-    super.key,
-    required this.profileId,
-    required this.swatches,
-  });
-
-  final String profileId;
-  final List<Color> swatches;
-
-  @override
-  ConsumerState<_AccentPicker> createState() => _AccentPickerState();
-}
-
-class _AccentPickerState extends ConsumerState<_AccentPicker> {
-  int? _selectedIndex;
-  int _selectionGeneration = 0;
-  bool _saving = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadSelection();
-  }
-
-  @override
-  void didUpdateWidget(covariant _AccentPicker oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.profileId == widget.profileId) return;
-    _selectionGeneration++;
-    _saving = false;
-    _selectedIndex = null;
-    _loadSelection();
-  }
-
-  Future<void> _loadSelection() async {
-    final generation = ++_selectionGeneration;
-    final profileId = widget.profileId;
-    VoiceProfile? profile;
-    try {
-      profile = await ref.read(profileProvider(profileId).future);
-    } on Object {
-      if (mounted && generation == _selectionGeneration) {
-        setState(() => _selectedIndex = -1);
-      }
-      return;
-    }
-    if (!mounted ||
-        generation != _selectionGeneration ||
-        widget.profileId != profileId) {
-      return;
-    }
-
-    final serverIndex = _indexForAccent(profile?.accentColor);
-    if (profile != null && profile.accentColor?.isNotEmpty == true) {
-      setState(() => _selectedIndex = serverIndex ?? -1);
-      return;
-    }
-    if (profile == null) {
-      setState(() => _selectedIndex = -1);
-      return;
-    }
-
-    final storage = ref.read(profileAccentStorageProvider);
-    final override = await storage.readOverride(profileId);
-    final index = await storage.readProfileIndex(profileId);
-    if (!mounted ||
-        generation != _selectionGeneration ||
-        widget.profileId != profileId) {
-      return;
-    }
-    setState(
-      () =>
-          _selectedIndex = _indexForAccent(override) ?? _validIndex(index) ?? 0,
-    );
-  }
-
-  Future<void> _select(int index) async {
-    if (_saving || index < 0 || index >= widget.swatches.length) return;
-    final profileId = widget.profileId;
-    if (ref.read(authControllerProvider).activeProfileId != profileId) return;
-    final storage = ref.read(profileAccentStorageProvider);
-    final hex =
-        '#${(widget.swatches[index].toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
-    final auth = ref.read(authorizationHeaderProvider);
-    if (auth == null) return;
-    final generation = ++_selectionGeneration;
-    setState(() => _saving = true);
-    try {
-      final result = await ref
-          .read(voiceUsersClientProvider)
-          .updateProfile(authorization: auth, accentColor: hex);
-      if (result is! UsersApiOk<VoiceProfile>) return;
-
-      await storage.clearOverride(profileId);
-      await storage.clearProfileIndex(profileId);
-      ref.invalidate(profileProvider(profileId));
-      ref.invalidate(profileAccentColorProvider(profileId));
-      VoiceProfile? updatedProfile;
-      try {
-        updatedProfile = await ref.read(profileProvider(profileId).future);
-      } on Object {
-        updatedProfile = result.data;
-      }
-      final authoritativeAccent =
-          updatedProfile?.accentColor ?? result.data.accentColor;
-      final selectedIndex = _indexForAccent(authoritativeAccent) ?? -1;
-      if (mounted &&
-          widget.profileId == profileId &&
-          ref.read(authControllerProvider).activeProfileId == profileId &&
-          generation == _selectionGeneration) {
-        setState(() => _selectedIndex = selectedIndex);
-      }
-    } finally {
-      if (mounted && widget.profileId == profileId) {
-        setState(() => _saving = false);
-      }
-    }
-  }
-
-  int? _indexForAccent(String? hex) {
-    if (hex == null || hex.isEmpty) return null;
-    final normalized = hex.toUpperCase();
-    for (var index = 0; index < widget.swatches.length; index++) {
-      final candidate =
-          '#${(widget.swatches[index].toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase()}';
-      if (candidate == normalized) return index;
-    }
-    return null;
-  }
-
-  int? _validIndex(int? index) {
-    if (index == null || index < 0 || index >= widget.swatches.length) {
-      return null;
-    }
-    return index;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final selected = _selectedIndex;
-    if (selected == null) {
-      return const SizedBox(height: 36, child: VoiceListSkeleton(rowCount: 1));
-    }
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: [
-        for (var i = 0; i < widget.swatches.length; i++)
-          GestureDetector(
-            onTap: _saving ? null : () => _select(i),
-            child: Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: widget.swatches[i],
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: selected == i
-                      ? VoiceColors.of(context).textPrimary
-                      : VoiceColors.of(context).borderDefault,
-                  width: selected == i ? 2 : 1,
-                ),
-              ),
-            ),
+Widget _logoutRow(
+  BuildContext context,
+  AppLocalizations l10n,
+  VoiceColors colors,
+  Future<void> Function() onLogout,
+) {
+  return Semantics(
+    button: true,
+    child: InkWell(
+      onTap: () => onLogout(),
+      child: Container(
+        key: SettingsSheet.logoutKey,
+        constraints: const BoxConstraints(minHeight: 64),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Text(
+          l10n.settingsLogoutConfirmAction,
+          style: TextStyle(
+            fontSize: 14,
+            height: 20 / 14,
+            fontWeight: FontWeight.w400,
+            color: colors.error,
           ),
-      ],
-    );
-  }
+        ),
+      ),
+    ),
+  );
 }

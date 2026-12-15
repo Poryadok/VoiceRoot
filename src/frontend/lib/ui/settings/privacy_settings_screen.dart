@@ -12,6 +12,7 @@ import '../core/voice_skeleton.dart';
 import '../core/voice_state_panel.dart';
 import 'privacy_audience_picker.dart';
 import 'privacy_presets.dart';
+import 'settings_scaffold.dart';
 
 /// Privacy presets and per-field visibility controls.
 class PrivacySettingsScreen extends ConsumerStatefulWidget {
@@ -31,7 +32,10 @@ class PrivacySettingsScreen extends ConsumerStatefulWidget {
 
 class _PrivacySettingsScreenState extends ConsumerState<PrivacySettingsScreen> {
   VoicePrivacySettings? _settings;
+  VoicePrivacySettings? _savedSettings;
   var _loading = true;
+  bool _guardRegistered = false;
+  Future<bool> Function()? _guard;
   var _saving = false;
   String? _error;
   int? _errorStatusCode;
@@ -40,6 +44,24 @@ class _PrivacySettingsScreenState extends ConsumerState<PrivacySettingsScreen> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final guards = SettingsDetailScope.leaveGuardsOf(context);
+    if (guards == null || _guardRegistered) return;
+    _guard = () => _confirmDiscard();
+    guards.register(_guard!);
+    _guardRegistered = true;
+  }
+
+  @override
+  void dispose() {
+    if (_guardRegistered && _guard != null) {
+      SettingsDetailScope.leaveGuardsOf(context)?.unregister(_guard!);
+    }
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -62,6 +84,7 @@ class _PrivacySettingsScreenState extends ConsumerState<PrivacySettingsScreen> {
       case UserPrivacyApiOk(:final data):
         setState(() {
           _settings = data;
+          _savedSettings = data;
           _loading = false;
           _error = null;
           _errorStatusCode = null;
@@ -95,6 +118,7 @@ class _PrivacySettingsScreenState extends ConsumerState<PrivacySettingsScreen> {
       case UserPrivacyApiOk(:final data):
         setState(() {
           _settings = data;
+          _savedSettings = data;
           _saving = false;
         });
         ScaffoldMessenger.of(context).showSnackBar(
@@ -107,6 +131,63 @@ class _PrivacySettingsScreenState extends ConsumerState<PrivacySettingsScreen> {
           _errorStatusCode = statusCode;
         });
     }
+  }
+
+  bool _isDirty() {
+    final current = _settings;
+    final saved = _savedSettings;
+    if (current == null || saved == null) return false;
+    return !_samePrivacy(current, saved);
+  }
+
+  bool _samePrivacy(VoicePrivacySettings a, VoicePrivacySettings b) {
+    return a.profileId == b.profileId &&
+        a.preset == b.preset &&
+        a.showOnline == b.showOnline &&
+        a.showGameStatus == b.showGameStatus &&
+        a.showMmRating == b.showMmRating &&
+        a.showPhone == b.showPhone &&
+        a.showStories == b.showStories &&
+        a.allowDm == b.allowDm &&
+        a.allowFriendRequests == b.allowFriendRequests &&
+        a.allowGuestDm == b.allowGuestDm &&
+        a.allowPhoneSearch == b.allowPhoneSearch &&
+        a.allowCalls == b.allowCalls &&
+        a.allowChatSpaceInvites == b.allowChatSpaceInvites &&
+        a.allowFiles == b.allowFiles &&
+        a.allowVoiceMessages == b.allowVoiceMessages &&
+        a.allowForward == b.allowForward &&
+        a.showReadReceipts == b.showReadReceipts;
+  }
+
+  Future<bool> _confirmDiscard() async {
+    if (!_isDirty()) return true;
+    if (!mounted) return true;
+    final l10n = AppLocalizations.of(context)!;
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l10n.settingsUnsavedChangesTitle),
+        content: Text(l10n.settingsUnsavedChangesMessage),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(l10n.commonCancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(l10n.commonDiscard),
+          ),
+        ],
+      ),
+    );
+    if (result == true) {
+      if (_savedSettings != null) {
+        setState(() => _settings = _savedSettings);
+      }
+      return true;
+    }
+    return false;
   }
 
   void _applyPreset(String preset) {

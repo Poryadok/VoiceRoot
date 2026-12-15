@@ -9,7 +9,9 @@ import '../../theme/voice_colors.dart';
 
 /// Motion and voice input preferences for Settings → Accessibility.
 class AccessibilitySettingsScreen extends ConsumerWidget {
-  const AccessibilitySettingsScreen({super.key});
+  const AccessibilitySettingsScreen({super.key, this.embedded = false});
+
+  final bool embedded;
 
   static const Key screenKey = Key('accessibility_settings_screen');
   static const Key backKey = Key('accessibility_back');
@@ -31,13 +33,16 @@ class AccessibilitySettingsScreen extends ConsumerWidget {
       backgroundColor: colors.canvas,
       appBar: AppBar(
         backgroundColor: colors.surface,
-        leading: IconButton(
-          key: backKey,
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).maybePop(),
-        ),
+        leading: embedded
+            ? null
+            : IconButton(
+                key: backKey,
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
         title: Text(l10n.settingsAccessibilityTitle),
+        automaticallyImplyLeading: !embedded,
       ),
       body: SafeArea(
         child: SingleChildScrollView(

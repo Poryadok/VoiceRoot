@@ -9,6 +9,7 @@ import '../core/voice_primary_button.dart';
 import '../core/voice_secondary_button.dart';
 import 'auth_errors.dart';
 import 'password_reset_screen.dart';
+import 'register_screen.dart';
 
 /// Register / login form; persists tokens and active [profile_id] via [AuthController].
 class AuthScreen extends ConsumerStatefulWidget {
@@ -355,7 +356,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                                   key: AuthScreen.registerButtonKey,
                                   onPressed: guestBusy
                                       ? null
-                                      : () => _submit(true),
+                                      : () => Navigator.of(context).push(
+                                            MaterialPageRoute<void>(
+                                              builder: (_) =>
+                                                  const RegisterScreen(),
+                                            ),
+                                          ),
                                   child: Text(l10n.authRegister),
                                 ),
                               ),

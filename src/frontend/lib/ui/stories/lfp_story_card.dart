@@ -157,9 +157,10 @@ abstract final class LfpStoryActions {
       );
       return;
     }
+    final l10n = AppLocalizations.of(context)!;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(const SnackBar(content: Text('Join request sent')));
+    ).showSnackBar(SnackBar(content: Text(l10n.storyLfpJoinSent)));
   }
 
   static Future<void> invite(BuildContext context, StoryData story) async {
@@ -192,9 +193,10 @@ abstract final class LfpStoryActions {
       );
       return;
     }
+    final l10n = AppLocalizations.of(context)!;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(const SnackBar(content: Text('Invite sent')));
+    ).showSnackBar(SnackBar(content: Text(l10n.storyLfpInviteSent)));
   }
 
   static Future<void> write(BuildContext context, StoryData story) async {
