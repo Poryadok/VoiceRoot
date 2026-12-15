@@ -839,8 +839,12 @@ def prepare_inputs(actions,request,approved,execution,workspace):
     binding=None if request.get('gis_first_install') is True else gis_existing_update.load_authority(kube)
     gis_active=None
     if binding is not None:
-        gis_active=_json(_read_private(guard.ROOT/'installed'/'active-release.json'))
-        if gis_active.get('gis_first_install_transition')!={'operation':binding['operation'],'receipt_sha256':binding['anchor_sha256']}:
+        gis_active=gis_existing_update.load_expected_active()
+        if gis_active.get('schema')==gis_existing_update.NO_ANCHOR_SCHEMA:
+            if not gis_existing_update.is_no_anchor_binding(binding,gis_active):
+                raise Blocked('staging_prerequisites_gis_active_changed')
+        elif 'gis_first_install_transition' in gis_active and gis_active['gis_first_install_transition']!={
+                'operation':binding['operation'],'receipt_sha256':binding['anchor_sha256']}:
             raise Blocked('staging_prerequisites_gis_active_changed')
     gis_authority={'binding':copy.deepcopy(binding),'active':copy.deepcopy(gis_active)}
     _private_write(base/'gis-authority.json',_bytes(gis_authority))
@@ -991,10 +995,21 @@ def load_gis_authority(session):
     if record['binding'] is None:
         if record['active'] is not None:raise Blocked('staging_prerequisites_gis_authority_changed')
     else:
-        current=_json(_read_private(guard.ROOT/'installed'/'active-release.json'))
-        if current!=record['active'] or current.get('gis_first_install_transition')!={
-            'operation':record['binding']['operation'],'receipt_sha256':record['binding']['anchor_sha256']}:
-            raise Blocked('staging_prerequisites_gis_active_changed')
+        active=record['active']
+        if active.get('schema')==gis_existing_update.NO_ANCHOR_SCHEMA:
+            try:
+                _read_private(guard.ROOT/'installed'/'active-release.json')
+            except FileNotFoundError:
+                if gis_existing_update.load_no_anchor_provenance()!=active:
+                    raise Blocked('staging_prerequisites_gis_active_changed')
+            else:
+                raise Blocked('staging_prerequisites_gis_active_changed')
+        else:
+            current=_json(_read_private(guard.ROOT/'installed'/'active-release.json'))
+            if (current!=active or 'gis_first_install_transition' in active
+                and active['gis_first_install_transition']!={
+                    'operation':record['binding']['operation'],'receipt_sha256':record['binding']['anchor_sha256']}):
+                raise Blocked('staging_prerequisites_gis_active_changed')
         gis_existing_update.verify_phase(record['binding'],Kube(),'paused-old')
     session.check()
     return copy.deepcopy(record['binding'])
