@@ -97,6 +97,13 @@ Voice is a Discord-like messenger with voice chat and built-in matchmaking. Prod
 - Treat follow-up corrections as steering the active task. A status question
   does not cancel it; carry progress and remaining work across context compaction.
 
+## DEV/STG Cluster Autonomy (user decision 2026-11-16)
+
+- DEV and STG clusters (Debian server, hosts both `stand`s and TT) are agent-operable without per-operation approval. Ask the user only when root access is genuinely required; everything else must be reachable by the unprivileged user.
+- Hard rule: never break the server. The two `stand`s and TT run there; a broken server is a production incident.
+- DEV may be wiped or mutated freely; deploy any distributions needed for tests and test them. STG is prom emulation: preserve data (data-preserving rollouts only).
+- Before touching a cluster: claim the matching TT resource first (`tt resource acquire`), work under the claim, then release with honest evidence and leave the cluster in a working state for the next agent.
+
 ## Architectural Boundaries
 
 - Plan vs code: some services in the repository are stubs or old names. Before judging readiness or estimating scope, read `docs/PLAN.md`. The target service map is in `docs/MICROSERVICES.md`.
