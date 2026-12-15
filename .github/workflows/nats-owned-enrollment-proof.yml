@@ -142,6 +142,11 @@ jobs:
           # it is not full P2 proof.
           python scripts/ci/staging_story_target8_helper.py --root "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/owned-target8"
           python -m pip install --disable-pip-version-check PyYAML==6.0.3
+          # No-anchor GIS provenance admission matrix: pure-mock unit tests
+          # with no cluster, fixture or custody dependencies. It consumes the
+          # user-site PyYAML installed above, so it runs without sudo.
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$GITHUB_WORKSPACE/scripts/staging/nats-known-baseline:$GITHUB_WORKSPACE/scripts/dev" \
+            python3 -m unittest discover -s scripts/staging/nats-rollout-preservation -p gis_no_anchor_provenance_test.py -v
           sudo -n mkdir -m 700 "$work/qualified"
           sudo -n install -m 0400 "$RUNNER_TEMP/owned-qualified/kernel" "$RUNNER_TEMP/owned-qualified/bootstrap-renewer" \
             "$RUNNER_TEMP/owned-qualified/story-current4-probe" "$RUNNER_TEMP/owned-qualified/provenance.json" "$work/qualified/"

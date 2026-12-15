@@ -6,6 +6,8 @@ import gis_first_install as gis
 import guard
 from root_main import private_json
 
+NO_ANCHOR_SCHEMA='voice-gis-no-anchor-provenance-v1'
+
 
 def load_authority(kube):
     """Resolve only the root-owned active reference and its original PASS."""
@@ -18,9 +20,17 @@ def load_authority(kube):
     pair = gis._read_pair(kube, None)
     reference = active.get('gis_first_install_transition')
     if reference is None:
-        if any(pair.values()):
+        if not any(pair.values()):
+            return None
+        record = load_no_anchor_provenance()
+        if record is None:
             raise gis.Blocked('gis_existing_anchor_missing')
-        return None
+        if 'gis_latest_transition' in active:
+            raise gis.Blocked('gis_existing_active_reference_invalid')
+        operation = active.get('operation')
+        if isinstance(operation, str) and re.fullmatch('[a-f0-9]{12}', operation):
+            return load_no_anchor_chain(kube, record, active)
+        return no_anchor_admit(record, kube)
     if (not isinstance(reference, dict)
             or set(reference) != {'operation', 'receipt_sha256'}
             or not isinstance(reference.get('operation'), str)
@@ -40,12 +50,133 @@ def load_authority(kube):
     return enroll_first_install(receipt, state, kube)
 
 
-def load_successors(kube, anchor, original_receipt, original_state, latest):
+def load_no_anchor_provenance():
+    """Load the owner-written root-private provenance record admitting a live
+    GIS pair that was never managed by a first install (no retroactive anchor).
+    A missing record yields None and keeps the legacy fail-closed gap."""
+    try:
+        record=private_json(guard.ROOT/'installed'/'gis-no-anchor-provenance.json')
+    except FileNotFoundError:
+        return None
+    if (not isinstance(record,dict)
+            or set(record)!={'schema','operation','namespace_uid','service_uid','deployment_uid',
+                             'service_sha256','deployment_sha256','recorded_at','recorded_by'}
+            or record.get('schema')!=NO_ANCHOR_SCHEMA
+            or not isinstance(record.get('operation'),str) or not re.fullmatch('[a-f0-9]{12}',record['operation'])
+            or any(not isinstance(record.get(key),str) or not re.fullmatch('[a-f0-9]{64}',record[key])
+                   for key in ('service_sha256','deployment_sha256'))
+            or any(not isinstance(record.get(key),str) or not record[key]
+                   for key in ('namespace_uid','service_uid','deployment_uid','recorded_at','recorded_by'))):
+        raise gis.Blocked('gis_existing_no_anchor_provenance_invalid')
+    return record
+
+
+def no_anchor_reference(record):
+    """The {operation, receipt_sha256} anchor reference of a no-anchor genesis;
+    receipt_sha256 binds the exact provenance record contents."""
+    return {'operation':record['operation'],'receipt_sha256':gis.digest(record)}
+
+
+def is_no_anchor_binding(binding,record):
+    """True when the sealed binding derives from a no-anchor provenance record."""
+    return (record is not None and isinstance(binding,dict)
+            and binding.get('operation')==record['operation']
+            and binding.get('anchor_sha256')==gis.digest(record))
+
+
+def no_anchor_original(record):
+    """Genesis original-receipt shape pinned by a no-anchor record: the record
+    digest is the genesis receipt_sha256 and its UID/spec fields are the
+    genesis ready state."""
+    return {'receipt_sha256':gis.digest(record),'namespace_uid':record['namespace_uid'],
+            'ready':{'deployment_uid':record['deployment_uid'],'service_uid':record['service_uid'],
+                     'deployment_spec_sha256':record['deployment_sha256'],
+                     'service_spec_sha256':record['service_sha256']}}
+
+
+def no_anchor_admit(record,kube):
+    """Admit a live pair that was never first-install managed. The MARKER must
+    be absent on both rows: a marked pair belongs to the legacy anchor path."""
+    pair=gis._read_pair(kube,None)
+    service,deployment=pair[gis.SERVICE],pair[gis.DEPLOYMENT]
+    namespace=kube.get('namespace',gis.NS)
+    if (not isinstance(namespace,dict) or namespace.get('metadata',{}).get('deletionTimestamp')
+            or namespace.get('metadata',{}).get('uid')!=record['namespace_uid']):
+        raise gis.Blocked('gis_existing_no_anchor_pair_changed')
+    for key,row,uid,sha in (('Service/voice-gameintegration',service,record['service_uid'],record['service_sha256']),
+                            ('Deployment/voice-gameintegration',deployment,record['deployment_uid'],record['deployment_sha256'])):
+        if (not isinstance(row,dict) or row.get('metadata',{}).get('deletionTimestamp')
+                or row.get('metadata',{}).get('uid')!=uid
+                or row.get('metadata',{}).get('namespace')!=gis.NS
+                or gis.digest(gis.semantic(row))!=sha
+                or gis.MARKER in row.get('metadata',{}).get('annotations',{})):
+            raise gis.Blocked('gis_existing_no_anchor_pair_changed')
+    return seal({'schema':'voice-gis-existing-update-v1',
+                 'anchor_sha256':gis.digest(record),
+                 'namespace_uid':record['namespace_uid'],
+                 'operation':record['operation'],
+                 'service_uid':service['metadata']['uid'],
+                 'deployment_uid':deployment['metadata']['uid'],
+                 'service':gis.semantic(service),'old':gis.semantic(deployment),
+                 'target':None,'target_service':None})
+
+
+def load_expected_active():
+    """Resolve the gis_expected_active sentinel: the legacy active row, the
+    no-anchor provenance record (first no-anchor rollout, active-release.json
+    absent), or the published no-anchor base row (later no-anchor rollouts)."""
+    try:
+        active=private_json(guard.ROOT/'installed'/'active-release.json')
+    except FileNotFoundError:
+        active={}
+    if not isinstance(active,dict):
+        raise gis.Blocked('gis_existing_active_reference_invalid')
+    if active.get('gis_first_install_transition') is not None or 'gis_latest_transition' in active:
+        return active
+    record=load_no_anchor_provenance()
+    if record is None:
+        raise gis.Blocked('gis_existing_anchor_missing')
+    return record if not active else active
+
+
+def no_anchor_expected_active(expected,anchor):
+    """Shape gate for a no-anchor gis_expected_active sentinel: either the
+    provenance record itself (first rollout) or a published base row."""
+    if expected.get('schema')==NO_ANCHOR_SCHEMA:
+        return (gis.digest(expected)==anchor['receipt_sha256']
+                and expected.get('operation')==anchor['operation'])
+    return (expected.get('schema') is None
+            and isinstance(expected.get('operation'),str)
+            and re.fullmatch('[a-f0-9]{12}',expected['operation']))
+
+
+def load_no_anchor_chain(kube,record,active):
+    """Derive the successor binding after a first no-anchor rollout published a
+    base row: resolve that rollout's receipt and walk the validated chain back
+    to the record genesis. The base row carries no transition keys, so the
+    latest reference is derived from active['operation'] plus the rollout's own
+    receipt; deeper chains fail closed inside load_successors."""
+    operation=active.get('operation')
+    try:
+        state=private_json(guard.ROOT/('rollout-'+operation)/'checkpoint.json',limit=128 << 20)
+    except FileNotFoundError:
+        raise gis.Blocked('gis_existing_successor_missing') from None
+    section=state.get('gis_existing_update') if isinstance(state,dict) else None
+    receipt=section.get('receipt') if isinstance(section,dict) else None
+    if (not isinstance(receipt,dict) or receipt.get('schema')!='voice-gis-existing-update-receipt-v1'
+            or receipt.get('operation')!=operation):
+        raise gis.Blocked('gis_existing_successor_invalid')
+    return load_successors(kube,no_anchor_reference(record),no_anchor_original(record),
+        {'status':'PASS'},{'operation':operation,'receipt_sha256':receipt['receipt_sha256']},no_anchor=True)
+
+
+def load_successors(kube, anchor, original_receipt, original_state, latest, *, no_anchor=False):
     """Resolve the root-private PASS chain back to the first-install anchor."""
     import resource_claim
     if original_state.get('status') != 'PASS':
         raise gis.Blocked('gis_existing_anchor_invalid')
-    gis.validate_transition_receipt(original_receipt, original_state)
+    if not no_anchor:
+        gis.validate_transition_receipt(original_receipt, original_state)
     if original_receipt['receipt_sha256'] != anchor['receipt_sha256']:
         raise gis.Blocked('gis_existing_anchor_changed')
     fields = {'schema','operation','anchor','predecessor','namespace_uid','service_uid','deployment_uid',
@@ -74,8 +205,11 @@ def load_successors(kube, anchor, original_receipt, original_state, latest):
                 or receipt['receipt_sha256']!=gis.digest({k:v for k,v in receipt.items() if k!='receipt_sha256'})
                 or receipt['anchor']!=anchor or receipt['predecessor']==ref
                 or not isinstance(state.get('gis_expected_active'),dict)
-                or state['gis_expected_active'].get('gis_first_install_transition')!=anchor
-                or receipt['predecessor']!=state['gis_expected_active'].get('gis_latest_transition',anchor)
+                or (no_anchor and not no_anchor_expected_active(state['gis_expected_active'],anchor))
+                or (not no_anchor
+                    and state['gis_expected_active'].get('gis_first_install_transition')!=anchor)
+                or (not no_anchor
+                    and receipt['predecessor']!=state['gis_expected_active'].get('gis_latest_transition',anchor))
                 or receipt['namespace_uid']!=original_receipt['namespace_uid']
                 or section['source_authority']!=state.get('gis_source_authority')
                 or section['resource_fence']!=state.get('resource_fence')
@@ -120,7 +254,7 @@ def load_successors(kube, anchor, original_receipt, original_state, latest):
             raise gis.Blocked('gis_existing_successor_binding_changed')
         initial=copy.deepcopy(bound);initial['target']=None;initial['target_service']=None;initial=seal(initial)
         reconstructed=bind_normalized_target(initial,deployment,service,pair['deployment_mode']=='selected-paused',
-                                             state['target']['mode'],receipt['normalized_pair_sha256'])
+                                             state['target']['mode'],receipt['normalized_pair_sha256'],no_anchor=no_anchor)
         if reconstructed!=bound:raise gis.Blocked('gis_existing_successor_binding_changed')
         ready_proof=section['ready_proof']
         if (bound['anchor_sha256']!=anchor['receipt_sha256'] or bound['operation']!=anchor['operation']
@@ -149,6 +283,21 @@ def load_successors(kube, anchor, original_receipt, original_state, latest):
         ref=receipt['predecessor']
         if ref==anchor:break
     else:raise gis.Blocked('gis_existing_successor_chain_too_long')
+    if no_anchor:
+        # The base row carries no transition keys, so link each step to the
+        # step below it after the walk: record-sentinel steps must anchor at
+        # genesis, base-row steps must point at the next-older validated step.
+        for index,(link_receipt,_,link_state) in enumerate(chain):
+            expected=link_state['gis_expected_active']
+            if expected.get('schema')==NO_ANCHOR_SCHEMA:
+                if link_receipt['predecessor']!=anchor:
+                    raise gis.Blocked('gis_existing_successor_invalid')
+            else:
+                following=chain[index+1][0] if index+1<len(chain) else None
+                if (following is None
+                        or link_receipt['predecessor']!={'operation':following['operation'],
+                                                         'receipt_sha256':following['receipt_sha256']}):
+                    raise gis.Blocked('gis_existing_successor_invalid')
     prior=None
     for receipt,section,state in reversed(chain):
         old,ready=section['old_pair'],section['ready_pair']
@@ -279,10 +428,10 @@ def bind_target(binding, target):
     return seal(value)
 
 
-def bind_normalized_target(binding, deployment, service, selected, mode, expected_hash):
+def bind_normalized_target(binding, deployment, service, selected, mode, expected_hash, *, no_anchor=False):
     """Bind the root-normalized, TT-target-hashed pair, never caller documents."""
     validate(binding)
-    if (type(selected) is not bool or mode not in ('images-only', 'full', 'app-only')
+    if (type(selected) is not bool or type(no_anchor) is not bool or mode not in ('images-only', 'full', 'app-only')
             or not isinstance(expected_hash, str) or not re.fullmatch('[a-f0-9]{64}', expected_hash)
             or not isinstance(deployment, dict) or not isinstance(service, dict)):
         raise gis.Blocked('gis_existing_target_invalid')
@@ -294,8 +443,11 @@ def bind_normalized_target(binding, deployment, service, selected, mode, expecte
             or pair['service_uid'] != binding['service_uid']
             or gis._identity(deployment) != gis.DEPLOYMENT or gis._identity(service) != gis.SERVICE
             or any(row.get('metadata', {}).get('namespace') != gis.NS
-                   or row.get('metadata', {}).get('annotations', {}).get(gis.MARKER) != binding['operation']
                    or row.get('metadata', {}).get('deletionTimestamp') for row in (deployment, service))
+            or (not no_anchor and any(row.get('metadata', {}).get('annotations', {}).get(gis.MARKER) != binding['operation']
+                                      for row in (deployment, service)))
+            or (no_anchor and any(gis.MARKER in row.get('metadata', {}).get('annotations', {})
+                                  for row in (deployment, service)))
             or deployment.get('spec', {}).get('replicas', 1) != (0 if selected else 1)):
         raise gis.Blocked('gis_existing_target_invalid')
     ready = copy.deepcopy(pair['deployment'])

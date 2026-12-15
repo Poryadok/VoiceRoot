@@ -1302,7 +1302,8 @@ def _capture_normalization(state,base,compiled,installation):
                 'deployment_uid':deployment['metadata']['uid'],'service_uid':service['metadata']['uid'],
                 'deployment':gis.semantic(deployment),'service':gis.semantic(service)}
             bound=gis_update.bind_normalized_target(binding,deployment,service,raw['selected'],target['mode'],
-                actual['gis_existing_normalized_sha256'])
+                actual['gis_existing_normalized_sha256'],
+                no_anchor=gis_update.is_no_anchor_binding(binding,gis_update.load_no_anchor_provenance()))
             if state.get('gis_binding')!=bound or state.get('gis_normalized_pair')!=pair:raise ValueError()
         except (KeyError,TypeError,ValueError,gis.Blocked) as error:
             raise RuntimeError('staging_capture_gis_normalization_changed') from error

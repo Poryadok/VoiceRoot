@@ -429,6 +429,47 @@ class Actions:
             if state.get('status')!='PASS':raise Blocked('gis_existing_publication_not_pass')
             saved=private_json(guard.ROOT/('rollout-'+state['operation'])/'checkpoint.json')
             if saved!=state:raise Blocked('gis_existing_publication_checkpoint_changed')
+            record=existing.load_no_anchor_provenance()
+            if existing.is_no_anchor_binding(state.get('gis_binding'),record):
+                receipt=successor['receipt']
+                if previous is None:
+                    # First no-anchor rollout: publish the base row only; the
+                    # provenance record is the genesis anchor, so the row
+                    # carries no GIS transition keys. Re-verify the live pair
+                    # against this rollout's own ready state at publication
+                    # time (full chain walk to the record genesis, ending in
+                    # verify_phase 'active'), mirroring the legacy publication
+                    # check below.
+                    existing.load_successors(Kube(),existing.no_anchor_reference(record),
+                        existing.no_anchor_original(record),{'status':'PASS'},
+                        {'operation':state['operation'],'receipt_sha256':receipt['receipt_sha256']},
+                        no_anchor=True)
+                    save(INSTALLED/'active-release.json',row)
+                    return
+                if previous.get('operation')==state['operation']:
+                    if any(previous.get(key)!=value for key,value in row.items()):
+                        raise Blocked('gis_existing_publication_stale')
+                    return
+                if previous!=state.get('gis_expected_active'):
+                    raise Blocked('gis_existing_publication_stale')
+                previous_op=previous.get('operation')
+                if not isinstance(previous_op,str) or not re.fullmatch(r'[a-f0-9]{12}',previous_op):
+                    raise Blocked('gis_existing_publication_stale')
+                previous_state=private_json(guard.ROOT/('rollout-'+previous_op)/'checkpoint.json')
+                previous_section=previous_state.get('gis_existing_update') if isinstance(previous_state,dict) else None
+                previous_receipt=previous_section.get('receipt') if isinstance(previous_section,dict) else None
+                if (not isinstance(previous_receipt,dict)
+                        or receipt.get('predecessor')!={'operation':previous_op,
+                            'receipt_sha256':previous_receipt.get('receipt_sha256')}):
+                    raise Blocked('gis_existing_publication_stale')
+                # Known limitation (owner decision 2026-12-15, FRESH-only):
+                # this walk re-verifies the live pair against the previous
+                # chain tip, so a later no-anchor rollout that changes the GIS
+                # pair fails closed here (gis_existing_deployment_changed)
+                # until a properly anchored baseline exists.
+                existing.load_no_anchor_chain(Kube(),record,previous)
+                save(INSTALLED/'active-release.json',row)
+                return
             receipt=successor['receipt'];anchor=receipt['anchor']
             reference={'operation':state['operation'],'receipt_sha256':receipt['receipt_sha256']}
             if previous is None:raise Blocked('gis_existing_publication_stale')

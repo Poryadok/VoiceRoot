@@ -208,7 +208,17 @@ def verify_gis_before_fence(kube,state,*,paused=False):
     existing.verify_phase(state['gis_binding'],kube,'paused-old' if paused else 'active')
     if existing.service_account_preflight(kube,state['gis_binding']['target']['spec']['template']['spec'])!=state['gis_service_account']:
         raise Blocked('gis_existing_service_account_changed')
-    if private_json(guard.ROOT/'installed'/'active-release.json')!=state['gis_expected_active']:
+    expected=state.get('gis_expected_active')
+    if isinstance(expected,dict) and expected.get('schema')==existing.NO_ANCHOR_SCHEMA:
+        try:
+            private_json(guard.ROOT/'installed'/'active-release.json')
+        except FileNotFoundError:
+            pass
+        else:
+            raise Blocked('gis_existing_authority_changed')
+        if existing.load_no_anchor_provenance()!=expected:
+            raise Blocked('gis_existing_authority_changed')
+    elif private_json(guard.ROOT/'installed'/'active-release.json')!=expected:
         raise Blocked('gis_existing_authority_changed')
 
 
@@ -390,8 +400,19 @@ def _prepare(kube,base,code,target,contract,operation,code_capture,migration_pla
             actual_gis=(existing.load_authority(kube) if preserved is None else staging_prerequisites.load_gis_authority(resource_session))
             if actual_gis!=gis_binding:
                 raise Blocked('gis_existing_authority_changed')
-            state['gis_expected_active']=copy.deepcopy(private_json(guard.ROOT/'installed'/'active-release.json'))
-            if state['gis_expected_active'].get('gis_first_install_transition')!={
+            record=existing.load_no_anchor_provenance()
+            no_anchor=existing.is_no_anchor_binding(gis_binding,record)
+            state['gis_expected_active']=copy.deepcopy(existing.load_expected_active())
+            expected=state['gis_expected_active']
+            if expected.get('schema')==existing.NO_ANCHOR_SCHEMA:
+                if not existing.is_no_anchor_binding(gis_binding,expected):
+                    raise Blocked('gis_existing_authority_changed')
+            # Legacy active rows always carry gis_first_install_transition;
+            # the no-anchor base-row sentinel carries no transition keys and
+            # is validated downstream (gis_successor_checkpoint and the
+            # load_successors walk), so the link check applies only when the
+            # key is present.
+            elif 'gis_first_install_transition' in expected and expected['gis_first_install_transition']!={
                     'operation':gis_binding['operation'],'receipt_sha256':gis_binding['anchor_sha256']}:
                 raise Blocked('gis_existing_authority_changed')
             snapshot_names.add('voice-gameintegration')
@@ -425,7 +446,7 @@ def _prepare(kube,base,code,target,contract,operation,code_capture,migration_pla
                   'deployment_uid':deployment['metadata']['uid'],'service_uid':service['metadata']['uid'],
                   'deployment':existing.gis.semantic(deployment),'service':existing.gis.semantic(service)}
             state['gis_binding']=existing.bind_normalized_target(gis_binding,deployment,service,selected,
-                target['mode'],state['target']['gis_existing_normalized_sha256'])
+                target['mode'],state['target']['gis_existing_normalized_sha256'],no_anchor=no_anchor)
             state['gis_normalized_pair']=copy.deepcopy(pair)
             state['gis_service_account']=existing.service_account_preflight(kube,
                 state['gis_binding']['target']['spec']['template']['spec'])
@@ -825,42 +846,79 @@ def gis_successor_checkpoint(base,state,stage):
     evidence=existing.successor_evidence(base,state,stage)
     state['gis_ready_proof']=existing.verify_ready(binding,stage.kube,state['gis_service_account'])
     save(Path(base)/'checkpoint.json',state)
-    active=private_json(guard.ROOT/'installed'/'active-release.json')
-    if active!=state['gis_expected_active']:
-        raise Blocked('gis_existing_predecessor_changed')
-    anchor=active['gis_first_install_transition']
-    if anchor!={'operation':binding['operation'],'receipt_sha256':binding['anchor_sha256']}:
-        raise Blocked('gis_existing_anchor_changed')
-    original=private_json(guard.ROOT/('rollout-'+anchor['operation'])/'checkpoint.json',limit=128 << 20)
-    original_receipt=original.get('gis_first_install_transition_receipt')
-    if original.get('status')!='PASS' or not isinstance(original_receipt,dict):
-        raise Blocked('gis_existing_anchor_invalid')
-    gis.validate_transition_receipt(original_receipt,original)
-    if original_receipt['receipt_sha256']!=anchor['receipt_sha256']:
-        raise Blocked('gis_existing_anchor_changed')
+    record=existing.load_no_anchor_provenance()
     old={'deployment_uid':binding['deployment_uid'],'service_uid':binding['service_uid'],
          'deployment':copy.deepcopy(binding['old']),'service':copy.deepcopy(binding['service'])}
-    predecessor=active.get('gis_latest_transition',anchor)
-    if not isinstance(predecessor,dict) or predecessor.get('operation')==state['operation']:
-        raise Blocked('gis_existing_predecessor_invalid')
-    if predecessor==anchor:
-        first_ready=original_receipt['ready']
-        if (first_ready['deployment_uid']!=old['deployment_uid'] or first_ready['service_uid']!=old['service_uid']
-            or first_ready['deployment_spec_sha256']!=gis.digest(old['deployment'])
-            or first_ready['service_spec_sha256']!=gis.digest(old['service'])
-            or original_receipt['namespace_uid']!=binding['namespace_uid']):
-            raise Blocked('gis_existing_genesis_pair_changed')
+    if existing.is_no_anchor_binding(binding,record):
+        active=existing.load_expected_active()
+        if active!=state['gis_expected_active']:
+            raise Blocked('gis_existing_predecessor_changed')
+        anchor=existing.no_anchor_reference(record)
+        if anchor!={'operation':binding['operation'],'receipt_sha256':binding['anchor_sha256']}:
+            raise Blocked('gis_existing_anchor_changed')
+        if active.get('schema')==existing.NO_ANCHOR_SCHEMA:
+            if active!=record:
+                raise Blocked('gis_existing_predecessor_changed')
+            predecessor=anchor
+            if (record['deployment_uid']!=old['deployment_uid'] or record['service_uid']!=old['service_uid']
+                or record['deployment_sha256']!=gis.digest(old['deployment'])
+                or record['service_sha256']!=gis.digest(old['service'])
+                or record['namespace_uid']!=binding['namespace_uid']):
+                raise Blocked('gis_existing_genesis_pair_changed')
+        else:
+            previous_op=active.get('operation')
+            if (not isinstance(previous_op,str) or not re.fullmatch(r'[a-f0-9]{12}',previous_op)
+                or previous_op==state['operation']):
+                raise Blocked('gis_existing_predecessor_invalid')
+            try:
+                previous=private_json(guard.ROOT/('rollout-'+previous_op)/'checkpoint.json',limit=128 << 20)
+            except FileNotFoundError:
+                raise Blocked('gis_existing_successor_missing') from None
+            prior=previous.get('gis_existing_update',{}) if isinstance(previous,dict) else {}
+            prior_receipt=prior.get('receipt',{})
+            if (not isinstance(previous,dict) or previous.get('status')!='PASS'
+                or not isinstance(prior_receipt,dict) or prior_receipt.get('operation')!=previous_op
+                or not isinstance(prior_receipt.get('receipt_sha256'),str)
+                or not re.fullmatch(r'[a-f0-9]{64}',prior_receipt['receipt_sha256'])
+                or prior_receipt.get('ready_pair_sha256')!=gis.digest(old)
+                or prior.get('ready_pair')!=old):
+                raise Blocked('gis_existing_successor_predecessor_changed')
+            predecessor={'operation':previous_op,'receipt_sha256':prior_receipt['receipt_sha256']}
     else:
-        if (not isinstance(predecessor,dict) or set(predecessor)!={'operation','receipt_sha256'}
-            or not re.fullmatch(r'[a-f0-9]{12}',str(predecessor.get('operation','')))):
+        active=private_json(guard.ROOT/'installed'/'active-release.json')
+        if active!=state['gis_expected_active']:
+            raise Blocked('gis_existing_predecessor_changed')
+        anchor=active['gis_first_install_transition']
+        if anchor!={'operation':binding['operation'],'receipt_sha256':binding['anchor_sha256']}:
+            raise Blocked('gis_existing_anchor_changed')
+        original=private_json(guard.ROOT/('rollout-'+anchor['operation'])/'checkpoint.json',limit=128 << 20)
+        original_receipt=original.get('gis_first_install_transition_receipt')
+        if original.get('status')!='PASS' or not isinstance(original_receipt,dict):
+            raise Blocked('gis_existing_anchor_invalid')
+        gis.validate_transition_receipt(original_receipt,original)
+        if original_receipt['receipt_sha256']!=anchor['receipt_sha256']:
+            raise Blocked('gis_existing_anchor_changed')
+        predecessor=active.get('gis_latest_transition',anchor)
+        if not isinstance(predecessor,dict) or predecessor.get('operation')==state['operation']:
             raise Blocked('gis_existing_predecessor_invalid')
-        previous=private_json(guard.ROOT/('rollout-'+predecessor['operation'])/'checkpoint.json',limit=128 << 20)
-        prior=previous.get('gis_existing_update',{})
-        prior_receipt=prior.get('receipt',{})
-        if (previous.get('status')!='PASS' or prior_receipt.get('receipt_sha256')!=predecessor['receipt_sha256']
-            or prior_receipt.get('ready_pair_sha256')!=gis.digest(old)
-            or prior.get('ready_pair')!=old):
-            raise Blocked('gis_existing_successor_predecessor_changed')
+        if predecessor==anchor:
+            first_ready=original_receipt['ready']
+            if (first_ready['deployment_uid']!=old['deployment_uid'] or first_ready['service_uid']!=old['service_uid']
+                or first_ready['deployment_spec_sha256']!=gis.digest(old['deployment'])
+                or first_ready['service_spec_sha256']!=gis.digest(old['service'])
+                or original_receipt['namespace_uid']!=binding['namespace_uid']):
+                raise Blocked('gis_existing_genesis_pair_changed')
+        else:
+            if (not isinstance(predecessor,dict) or set(predecessor)!={'operation','receipt_sha256'}
+                or not re.fullmatch(r'[a-f0-9]{12}',str(predecessor.get('operation','')))):
+                raise Blocked('gis_existing_predecessor_invalid')
+            previous=private_json(guard.ROOT/('rollout-'+predecessor['operation'])/'checkpoint.json',limit=128 << 20)
+            prior=previous.get('gis_existing_update',{})
+            prior_receipt=prior.get('receipt',{})
+            if (previous.get('status')!='PASS' or prior_receipt.get('receipt_sha256')!=predecessor['receipt_sha256']
+                or prior_receipt.get('ready_pair_sha256')!=gis.digest(old)
+                or prior.get('ready_pair')!=old):
+                raise Blocked('gis_existing_successor_predecessor_changed')
     existing.verify_phase(binding,stage.kube,'ready-target')
     rows=gis._read_pair(stage.kube,None)
     deployment,service=rows[gis.DEPLOYMENT],rows[gis.SERVICE]
