@@ -52,3 +52,6 @@ staging-secret.yaml
 
 # Local Graphify knowledge graph and extraction cache
 /graphify-out/
+
+# OpenCode session scratch (plans/notes, not product files)
+.opencode/
