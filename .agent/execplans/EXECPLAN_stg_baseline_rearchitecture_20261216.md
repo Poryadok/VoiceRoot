@@ -268,15 +268,140 @@ hub:
   name: voice-nats-pvc-candidate
   claim: <claimName>
   pv: <pv>
-  fsGroup_runAsUser: {...}      # values = data; structural semantics = engine
+  security: {fsGroup, fsGroupChangePolicy, runAsUser, runAsGroup, runAsNonRoot}
+             # values = data (stage_runtime.py:33-38); structural semantics = engine
 evidence_policy:
-  retained_files: [{path, sha256, mode}]   # replaces operator_retirement.py:1411-1426 set
+  retained_files: {<name>: {sha256, bytes}}   # replaces operator_retirement.py:1411-1426 set
+                                                # (real frozen shape is name -> {sha256, bytes})
 waivers: [{subject, field_path, digest, expiry, signer}]   # strict, see below
 review:
   reviewer: <identity>
   evidence: <attachment/record refs>
   gis_provenance_ref: <record digest>   # coexists; NOT replaced
 ```
+
+## M1 implementation plan (schema v1 + strict loader)
+
+Spec/doc sources read:
+- This ExecPlan: "Manifest schema v1" block, waiver design, Validation.
+- Audit `AUDIT_stg_rearchitecture_plan_20261216.md` (gaps B.2 schema completeness,
+  C waiver design, D cutover) — M1 delivers the schema + loader half.
+- Real data shapes verified in code (fixtures must match these, not guesses):
+  - marker data: `{phase, knownRolloutOperation, generation, previousGeneration,
+    dataPVC}`, all strings (`nats-rollout-preservation_test.sh:22,95,111`);
+    manifest carries the curated subset `{knownRolloutOperation, generation, dataPVC}`;
+    `phase`/`previousGeneration` are engine-side scheme state, NOT manifest data
+    (recorded decision; revisit at M7 capture tooling if needed).
+  - retained files real shape: mapping `name -> {sha256, bytes}`
+    (`operator_retirement.py:1411-1426`); the plan sketch `{path, sha256, mode}`
+    is corrected above.
+  - hub custody values: `fsGroup=10000`, `fsGroupChangePolicy='OnRootMismatch'`,
+    `runAsUser=10000`, `runAsGroup=10000`, `runAsNonRoot=True`
+    (`stage_runtime.py:33-38`).
+- Test conventions: stdlib `unittest`, `<module>_test.py` next to the module,
+  `python -m unittest <module>` (CI pattern `.github/workflows/nats-known-baseline.yml:50-53`).
+- `docs/TESTING.md:1199-1208`: PyYAML pinned 6.0.3; duplicate-key rejection
+  precedent (`scripts/ci/e2e-manifest.sh` parser).
+
+Location: NEW package `scripts/staging/baseline-manifest/` — the new system
+stands independent of the frozen verifier (which is archived last). M1 files:
+- `loader.py` — public API: `SCHEMA` constant, `ManifestError(reason, message)`
+  with stable snake_case `.reason` token, `load_manifest(path) -> dict`
+  (validated deep copy). Only `ManifestError` escapes for bad input (fail-closed).
+- `loader_test.py` — negative-first unittest suite.
+
+Scope discipline: M1 is structure/validation only. Live comparison, drift,
+waiver semantics, roster cross-checks (e.g. proof_requirements keys ⊆ actor_roster)
+are M2+ engine work. No frozen-gate code is touched (freeze-in-place).
+
+Loader contract (exact-key-set strictness everywhere; bool is never an int):
+- Parser: single YAML document only; `yaml.safe_load` semantics only (no
+  arbitrary constructor tags); duplicate mapping keys rejected anywhere;
+  non-mapping top level rejected.
+- Stable error tokens: `baseline_manifest_unreadable`,
+  `baseline_manifest_yaml_error`, `baseline_manifest_duplicate_key`,
+  `baseline_manifest_not_object`, `baseline_manifest_missing_field`,
+  `baseline_manifest_unknown_field`, `baseline_manifest_bad_type`,
+  `baseline_manifest_schema_unsupported`, `baseline_manifest_namespace_mismatch`,
+  `baseline_manifest_marker_name_mismatch`, `baseline_manifest_bad_lineage`,
+  `baseline_manifest_bad_digest`, `baseline_manifest_bad_hash`,
+  `baseline_manifest_bad_sha`, `baseline_manifest_bad_timestamp`,
+  `baseline_manifest_empty`, `baseline_manifest_duplicate_name`,
+  `baseline_manifest_duplicate_entry`, `baseline_manifest_unsafe_path`,
+  `baseline_manifest_bad_choice`.
+- Field rules:
+  - Top level: exactly 17 keys — schema, revision, supersedes, generated_from,
+    namespace, marker, workloads, image_roster, actor_roster, leaf_roster,
+    proof_requirements, migration, consumer_contract, hub, evidence_policy,
+    waivers, review.
+  - `schema` == `voice-staging-baseline-manifest-v1` else schema_unsupported.
+  - `revision`: int >= 1; `supersedes`: null or int < revision; else bad_lineage.
+  - `generated_from`: exact {captured_at, capture_digest, source_sha,
+    verifier_version}; captured_at RFC3339; capture_digest 64 lowercase hex
+    (tampered value rejected — plan's mandatory negative); source_sha 40
+    lowercase hex; verifier_version non-empty string.
+  - `namespace` == `voice-staging` (engine constant echoed by the manifest).
+  - `marker`: exact {name, uid, data}; name == `voice-nats-generation`; uid
+    non-empty; data exact {knownRolloutOperation, generation, dataPVC}
+    non-empty strings.
+  - `workloads`: non-empty list; per item exact {name, kind, class, lifecycle,
+    uid, containers, pvc}; name unique, k8s-name regex
+    `^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$`; kind ∈ {Deployment, StatefulSet,
+    DaemonSet}; class ∈ {cohort, successor, infra, ignored}; lifecycle exact
+    {ceremony_replicas, steady_replicas} ints >= 0; uid non-empty; containers
+    non-empty list of exact {name, image, digest}, names unique within the
+    workload, digest `^sha256:[0-9a-f]{64}$`; pvc null or exact {name, uid,
+    claimName} non-empty strings.
+  - `image_roster`, `actor_roster`, `leaf_roster`: non-empty lists of unique
+    non-empty strings.
+  - `proof_requirements`: mapping str -> list of non-empty strings
+    (role-coverage cross-check deferred to M2).
+  - `migration`: exact {databases, jobs}; databases non-empty list of unique
+    non-empty strings (zero-DB baseline = tamper signal); jobs list of exact
+    {name, database, files_hash(64 hex)}.
+  - `consumer_contract`: exact {digest, streams_subjects_durables,
+    additive_rule}; digest 64 hex; streams_subjects_durables non-empty mapping
+    of mappings (deep subject/durable shape = M2); additive_rule non-empty.
+  - `hub`: exact {name, claim, pv, security}; name/claim/pv non-empty strings;
+    security exact {fsGroup, fsGroupChangePolicy, runAsUser, runAsGroup,
+    runAsNonRoot} = int>=0 / choice {OnRootMismatch, Always,
+    WaitForFirstConsumer} / int>=0 / int>=0 / bool.
+  - `evidence_policy`: exact {retained_files}; mapping name -> exact
+    {sha256(64 hex), bytes(int>=0)}; names safe relative file names (no `/`,
+    no `..`, not absolute) mirroring the frozen `path.is_relative_to(base)`
+    check.
+  - `waivers`: list (empty allowed) of exact {subject, field_path, digest
+    (64 hex), expiry (RFC3339), signer}; cap/expiry/consumption semantics = M6.
+  - `review`: exact {reviewer, evidence, gis_provenance_ref}, all non-empty.
+
+Red-green sequence (focused test -> fail for the right reason -> minimal impl
+-> green; full suite after each batch):
+1. unreadable file; yaml parse error; multi-document; non-mapping top level.
+2. happy path: minimal valid manifest round-trips with deep equality.
+3. unknown/missing fields at top level and nested (exact key sets).
+4. schema / namespace / marker-name constants.
+5. revision + supersedes lineage, bool-as-int rejection.
+6. digest/hash/sha/timestamp format negatives (capture_digest tamper included).
+7. workload structure negatives (kind/class/replicas/containers/pvc/dupes).
+8. rosters/proof/migration/consumer/hub/evidence/waivers/review negatives.
+9. parser edges: duplicate YAML keys; unsafe retained-file paths.
+
+Commands:
+- Fast iteration (local Python 3.12.10 + PyYAML 6.0.3): from
+  `scripts/staging/baseline-manifest/` run `python -m unittest loader_test -v`.
+- Canonical (docker, pinned base): helper image `voice-staging-py312-yaml`
+  (`python:3.12-slim@sha256:dddfd7e0…` + PyYAML==6.0.3), `--network none`,
+  workspace mounted read-only:
+  `docker run --rm --network none -v <repo>:/work -w /work/scripts/staging/baseline-manifest voice-staging-py312-yaml python -m unittest loader_test -v`.
+
+Delegation and ownership: test author subagent (English brief) writes
+`loader_test.py` ONLY — no `loader.py`, no other files. Fresh test reviewer.
+`loader.py` implemented locally (single cohesive module) with bounded scope:
+only `scripts/staging/baseline-manifest/` may change. Fresh code reviewer.
+
+Risks/rollback: M1 is additive (new package only); frozen verifier untouched;
+rollback = delete the package. No cluster access, no node mutation, no
+Stage-B/C commands.
 
 ## Waiver design (anti-sprawl — all required)
 
