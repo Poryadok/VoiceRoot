@@ -164,8 +164,15 @@ proven; STG stays HALT throughout.
   re-architecture; branch `stg-baseline-rearchitecture` created from master `ad0bfd73a8c3`;
   plan + audit copied into worktree `D:\Git\Voice-stg-baseline-rearch` (docs commit
   `cd28407`, pushed).
-- [ ] **M1** — Freeze-in-place recorded (frozen gates installed but inert; no rollout
-  command may run until M10); manifest schema v0 + loader RED→GREEN with negative tests.
+- [x] **M1** (2026-12-16) — Freeze-in-place recorded: frozen gates remain installed but
+  inert (untouched; no rollout command may run until M10). Manifest schema v1 + strict
+  loader landed in new package `scripts/staging/baseline-manifest/`: `loader_test.py`
+  (64 tests, red-first, 2 test-review rounds — final APPROVE_WITH_MINOR with all minors
+  fixed) + `loader.py` (1 code-review round REQUEST_CHANGES → 3 CRITICAL fail-closed
+  escapes fixed → round 2 APPROVE). Green locally (Python 3.12.10 + PyYAML 6.0.3) and in
+  canonical docker (`voice-staging-py312-yaml`, `--network none`). Commits `52c4fb7`
+  (tests + ExecPlan decisions) + `b70893f` (loader); push pending — workstation DNS
+  cannot resolve github.com (TT checkpoint e3 records the state).
 - [ ] **M2** — Engine drift-verifier RED→GREEN (reads manifest; fail-closed; per-container
   images, kind, class, lifecycle phase).
 - [ ] **M3** — Expanded archive: each roster/count constant (22×5, IMAGE_NAMES, LEAVES,
@@ -473,8 +480,10 @@ Stage-B/C commands.
 - [x] Constants re-verified against code; expanded archive list finalized (found 2 extra
       literal-22 sites + the `_DIAGNOSTIC_PHASES` dependency beyond the audit).
 - [x] This plan rewritten with every audit fix folded in.
-- [x] M0: owner approved plan; worktree + branch + TT retitle done (current).
-- [ ] M1-M10: implementation, review, merge (M1 next).
+- [x] M0: owner approved plan; worktree + branch + TT retitle done.
+- [x] M1: schema v1 + strict loader (64 tests green, reviews passed); commits pushed
+  pending (workstation DNS failure) — current state.
+- [ ] M2-M10: implementation, review, merge (M2 engine next).
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 
 ## Decisions
