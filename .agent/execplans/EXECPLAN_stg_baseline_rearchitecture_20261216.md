@@ -335,7 +335,9 @@ Loader contract (exact-key-set strictness everywhere; bool is never an int):
     proof_requirements, migration, consumer_contract, hub, evidence_policy,
     waivers, review.
   - `schema` == `voice-staging-baseline-manifest-v1` else schema_unsupported.
-  - `revision`: int >= 1; `supersedes`: null or int < revision; else bad_lineage.
+  - `revision`: int >= 1; `supersedes`: null or int with 1 <= supersedes <
+    revision; else bad_lineage (tightened in test review: -1/0 can never
+    reference a real baseline, so they are rejected, not accepted).
   - `generated_from`: exact {captured_at, capture_digest, source_sha,
     verifier_version}; captured_at RFC3339; capture_digest 64 lowercase hex
     (tampered value rejected — plan's mandatory negative); source_sha 40
@@ -373,6 +375,18 @@ Loader contract (exact-key-set strictness everywhere; bool is never an int):
   - `waivers`: list (empty allowed) of exact {subject, field_path, digest
     (64 hex), expiry (RFC3339), signer}; cap/expiry/consumption semantics = M6.
   - `review`: exact {reviewer, evidence, gis_provenance_ref}, all non-empty.
+
+Decisions recorded from the M1 test review (authoritative for the loader):
+- `supersedes` rule tightened to null or 1 <= supersedes < revision (reviewer
+  recommendation adopted; -1/0 -> bad_lineage).
+- Non-empty requirement applies to the OUTER mapping only:
+  `streams_subjects_durables` values and `proof_requirements` values may be
+  empty (inner `{}` / `[]` accepted); the outer maps themselves follow their
+  own rules (streams outer non-empty; proof_requirements outer may be empty).
+- Test-author rulings (no dedicated token exists, so mapped to the closest
+  stable reason): workload-name regex violation -> `bad_type`; negative
+  `bytes` -> `bad_choice` (bool `bytes` -> `bad_type`); non-string
+  `captured_at` -> `bad_type`, malformed string -> `bad_timestamp`.
 
 Red-green sequence (focused test -> fail for the right reason -> minimal impl
 -> green; full suite after each batch):
