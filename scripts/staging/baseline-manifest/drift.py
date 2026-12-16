@@ -202,6 +202,14 @@ def _validate_manifest_shape(manifest):
     for key in ('name', 'uid', 'data'):
         if key not in marker:
             _manifest_missing(f'manifest.marker.{key}')
+    # Type-check name/uid (not just presence): marker.uid is read into a
+    # finding's `expected`, so a non-str value would make the report
+    # JSON-unsafe. name is never read by drift, but the guard keeps the
+    # defensive layer symmetric and total.
+    if not isinstance(marker['name'], str):
+        _manifest_bad_type('manifest.marker.name')
+    if not isinstance(marker['uid'], str):
+        _manifest_bad_type('manifest.marker.uid')
     data = _require_mapping(marker['data'], _manifest_bad_type,
                             'manifest.marker.data')
     for key in _MARKER_DATA_KEYS:
