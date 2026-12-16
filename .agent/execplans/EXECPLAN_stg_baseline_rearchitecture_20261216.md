@@ -1,0 +1,379 @@
+# ExecPlan: STG verifier re-architecture — declarative baseline manifest (end of the semantic patch cycle)
+
+> Supersedes `EXECPLAN_stg_successor_admission_r1_20261216.md` (R1 admission-set),
+> which the owner rejected as a stopgap patching the wrong layer.
+> Built from the adversarial audit `.agent/execplans/AUDIT_stg_rearchitecture_plan_20261216.md`
+> (verdict CONDITIONAL); every audit fix is folded in below. Status: **awaiting owner approval**.
+
+## Purpose
+
+Replace the frozen Oct-15 cluster-membership verifier — which demands a code PR for
+every legitimate cluster evolution — with a two-part system:
+
+1. **Baseline manifest (DATA).** A versioned, signed, human-reviewed artifact holding
+   every cluster-*instance* fact: workload inventory, per-container image pins, rosters,
+   counts, resource identities, consumer-contract digest, migration inventory, evidence
+   policy, waivers.
+2. **Engine (CODE).** A stable, versioned verifier/kernel holding the *protocol* and
+   *proof* machinery that is inherently code: mutation safety (CAS/fence/no-replay/
+   journal-before-effect), live authenticated proofs, native JetStream byte-integrity
+   algorithms, evidence-custody rules, source-authority CI protocol.
+
+Re-baselining becomes the ceremony: capture live state → generate candidate manifest →
+human reviews the diff vs the previous baseline → freeze as the new baseline authority.
+
+**Honest promise (the contract this plan makes, and the only one it makes):**
+
+- **Instance evolution** — a new service, cohort growth 22→24, an image-digest change, a
+  replica change, a removal — is a **manifest revision + human review. No semantic
+  verifier patch.** This is the end of the month-long patch cycle for cluster growth.
+- **Schema evolution** — a new workload kind, a new constraint type, a new proof type —
+  is a **reviewed PR**. This is rare, genuine, and must be stated as the new norm, not
+  hidden.
+- **Contract / PVC changes** still require their **existing root ceremonies**
+  (ACL/enrollment, storage re-baseline). A manifest revision does NOT replace them.
+
+This is a bounded improvement: "no more *semantic* patch cycles for cluster growth,"
+**not** "zero future code changes ever." The engine half stays bespoke no matter what;
+that is the safety, not over-engineering.
+
+**Cost honesty:** this defers the STG unblock by ~1.5–2.5 weeks versus R1's ~3–4 days.
+R1 would unblock now at a known *recurring* cost; this ends the recurring cost. The owner
+chose the latter.
+
+## Context
+
+- Docs / sources of truth:
+  - `scripts/staging/nats-rollout-preservation/README.md` — successor contract (:269-284),
+    preservation invariants (:20-37, :209-224), revision-annotation canonicalization
+    (:125-131), ACL/enrollment ceremonies (:373-431, :529-537), storage re-baseline
+    (:185-201), node code-custody transitions (:443-488, :601-724).
+  - `scripts/staging/stage-b-ceremony/baseline-ceremony-pack-T-20261210.md` — HALT verdict,
+    gates (a)-(d), routes, prohibitions §6.
+  - `.agent/PLANS.md`, `.agent/AGENTS.md`, `docs/DEPLOYMENT.md`, `docs/TESTING.md`,
+    `docs/CONTRIBUTING.md`.
+  - Audit: `.agent/execplans/AUDIT_stg_rearchitecture_plan_20261216.md`.
+  - TTenrec: owner R1 authorization c11; verdict c10 + correction c12 on
+    `OPS-STG-REVIEWED-BASELINE-SUCCESSOR-V1`; work tracked on
+    `OPS-STG-SUCCESSOR-ADMISSION-R1-V1` (scope to be retitled to re-architecture on approval).
+- Code on `master` (all citations re-verified against on-disk source 2026-12-16):
+  - **Frozen gates (to be retired from the active path):**
+    - (a) enrollment `compiler.py:313`; (b) image pins `compiler.py:316-323`.
+    - (c) normalize membership `normalize.py:116-117`.
+    - (d) `operator_retirement.py` `media_target_templates:1217-1267` (:1251 membership,
+      :1254 `old` map, :1263 guard, :1265 set-equality) + `verify_media_abort_terminal:1354-1446`
+      (:1401 third enforcement, :1403-1405 expected-UID binding, :1411-1426 retained files,
+      :1436-1445 leaf/actor proofs).
+  - **Hardcoded cluster-evolving constants — the EXPANDED archive list (audit gap #1):**
+    - Literal `22` in **five** live places: `operator_retirement.py:1089`
+      (`media_restart_workloads`), `:1193` (`media_monitor_workloads`), `:1312`
+      (`media_abort_templates`), `stage-b-runner.py:360` (READY `'workloads':22`),
+      `stage-b-admission.sh:153` (`reconstruct_22`). (`60851a173da8` fixed only :1263/:1265.)
+    - `IMAGE_NAMES` 24-name frozenset `source_authority.py:31-33`, enforced
+      `operator_retirement.py:1228`; **also generates `_DIAGNOSTIC_PHASES`
+      `source_authority.py:39`** (a second, easily-missed dependency).
+    - `LEAVES` 18-role tuple `stage_runtime.py:18-20`, enforced `operator_retirement.py:1436-1445`
+      (actors = LEAVES + gateway = 19).
+    - `migrations.DATABASES` 16-DB tuple `migrations.py:12-13` (`auth` special-cased :32,
+      `validate_plan` ≤ len+1 :23) + literal `16` jobs `operator_retirement.py:1294`.
+    - `MEDIA_ABORT_ACTIVE` consumer-contract digest `operator_retirement.py:897`, checked
+      `:1232,:1295,:1376,:1428,:1433`; the 45-consumer literal lives in README + tests.
+    - Hub/PVC custody structure `stage_runtime.py:26-40` (`selected_store_descriptor`).
+    - Retained-evidence file set `operator_retirement.py:1411-1426`.
+    - Canonicalization rules (revision-annotation exclusion) README:125-131.
+    - Namespace constants `guard.NS`, `compiler.py:306`, `normalize.py:111`,
+      `stage_runtime.py:23` — **deliberately stay fixed/fail-closed, NOT manifest data.**
+  - **Frozen-document pins that stay (immutable historical transition pins, NOT cluster-evolving):**
+    `MEDIA_ABORT_OPERATION/CHECKPOINT/COMPATIBILITY/FINISH/JOURNAL` `operator_retirement.py:894-899`,
+    checkpoint `bfa1426b…` (`stage-b-runner.py:104`), blocked `790a980a…`, installed-code sha
+    `:342`, ACL sha `:344`.
+  - **Engine carve-outs that stay code (audit B.1 — inherently not declarative):**
+    mutation protocol (`stage_runtime.py:1-5`, `bootstrap_enrollment.py:36-73`,
+    `gis_first_install.py:554+`, `nonnats_plan.revalidate:319`); live proofs
+    (`operator_retirement.py:1439-1445`, readiness `:1404`); native JetStream byte integrity
+    (README:20-37/209-224, `preserved_upload.py`); no-replay invariants (`:1435`, `:1294`);
+    evidence-custody rules (`:1411-1426`, `root_main.private_json`); source-authority CI
+    protocol (`source_authority.py`).
+  - **Runner:** `stage-b-runner.py` `initial():101-124` (checkpoint pin, owned marker,
+    frozen-cohort replicas==0), `prepare:173` (enrolled), `:219` (templates), `apply:351`,
+    terminal `:415-422`.
+  - **GIS provenance — LIVE node input, must coexist (audit D, GIS note):**
+    `gis_existing_update.load_no_anchor_provenance:53-71` + `load_authority:22-33`, consumed by
+    `staging_prerequisites.load_gis_authority:983-1015`. The owner-written record
+    (`operation d859e8ed8238`, root:root:0600) is NOT replaced or removed by the first re-baseline.
+- Current state (read-only census 2026-12-15/16): 33 Deployments = 22 frozen replicas==0
+  (21 cohort + hub `voice-nats-pvc-candidate`) + 3 successors replicas==1 (`voice-admin`,
+  `voice-gameintegration`, `voice-p3-principal-jwks`) + 8 infra replicas==1. StatefulSets:
+  `voice-clickhouse`, `voice-minio`, `voice-postgres`. Marker `voice-nats-generation` uid
+  `cbafb90c` rv 4817027. **PVC name already drifted within one generation**
+  (`d202610040049430b` in `prebuild_disposition.py:40` vs `d20261014a83c5bdb` in HALT pack) —
+  S10 is not hypothetical. STG is HALT, zero mutations, claim held (r80).
+- Constraints: STG data-preserving only; never break the node; assistant never runs sudo;
+  node `stage-b-runner.py` stays root:root:0600 (patches via repo copy, applied by owner);
+  no Stage-B/C commands or node mutation until merged PR + new owner-approved runbook;
+  frozen documents immutable; TDD per `.agent/workflows/tdd-code-workflow/SKILL.md`; merge
+  commits only; two independent review rounds; subagent briefs English, user Russian.
+
+## Scope
+
+**In (repo-side, code PRs):**
+1. Baseline-manifest schema v1 (complete, per audit B.2) + strict loader + negative tests.
+2. Engine drift-verifier: live cluster vs manifest, fail-closed; per-container images,
+   workload `kind`, `class` (cohort/successor/infra/ignored), lifecycle phase.
+3. **Expanded archive**: migrate every hardcoded cluster-evolving constant above into the
+   manifest, or explicitly declare it a "stable engine" carve-out. Each with a test.
+4. **Parameterized invariant tests**: counts 16/45/19/18/22 become manifest-derived test
+   inputs, not literals (else the patch cycle moves into the test suite).
+5. **Differential-oracle harness (mandatory gate)**: the new verifier must reproduce the
+   frozen verdicts on historical inputs (HALT on the current successor cluster; identical
+   template/render results on frozen-22 inputs; identical fail-closed negatives).
+6. **Waiver mechanism** with the strict anti-sprawl design (below).
+7. Re-baseline tooling: capture live → candidate manifest → human-reviewed diff that
+   dispositions every delta.
+8. Runner migration to the new verifier.
+9. README baseline/admission contract section.
+10. GIS provenance coexistence statement (record stays; manifest references it as evidence).
+
+**In (owner-gated, separate artifact — NOT a normal PR):**
+11. Node-side code-custody transition (sha-pinned bundle install, `--upgrade-idle-*`
+    precedent README:443-488) + re-baseline ceremony runbook + first ceremony (baseline
+    authority #2) + archive frozen paths LAST + rollback path.
+
+**Out:**
+- `voice-history-audit` / F13 sources; node mutation; Stage-B/C commands; STAGING claim
+  release; token rotate/revoke (owner-deferred).
+- R1 admission-set implementation (superseded). Superseded design note (attachment
+  `89045a02`) and runbook steps 2-4 (invalid).
+- Namespace as manifest data (deliberately fixed/fail-closed).
+- Re-implementation of the engine half (mutation protocol, native integrity, crypto
+  proofs, custody rules) — these stay bespoke; only their *inputs* become manifest-driven.
+- Federation; Auth-to-Go port.
+- The first actual re-baseline ceremony RUN (item 11, owner-gated).
+
+**Documentation gaps:** manifest schema + waiver semantics are defined by this plan and the
+PR's README section. No product behavior is invented. A new *database* is an honest
+carve-out: it requires editing `migrations.DATABASES` (code) unless DATABASES is moved to
+the manifest — recorded here so it is not discovered late.
+
+## Milestones
+
+Build-first, switch-last (audit D). No frozen gate is removed before its replacement is
+proven; STG stays HALT throughout.
+
+- [ ] **M0** — Owner approves this plan; TT card retitled to re-architecture; branch
+  `stg-baseline-rearchitecture` created; plan copied into the worktree.
+- [ ] **M1** — Freeze-in-place recorded (frozen gates installed but inert; no rollout
+  command may run until M10); manifest schema v0 + loader RED→GREEN with negative tests.
+- [ ] **M2** — Engine drift-verifier RED→GREEN (reads manifest; fail-closed; per-container
+  images, kind, class, lifecycle phase).
+- [ ] **M3** — Expanded archive: each roster/count constant (22×5, IMAGE_NAMES, LEAVES,
+  DATABASES, 16-jobs, MEDIA_ABORT_ACTIVE, retained-files, `_DIAGNOSTIC_PHASES` derivation)
+  moved to manifest or declared engine carve-out; each with a test.
+- [ ] **M4** — Invariant tests parameterized from the manifest (16/45/19/18/22 no longer literals).
+- [ ] **M5** — Differential-oracle harness GREEN: new verifier == frozen verdicts on all
+  historical inputs. **Named mandatory gate — M6+ cannot merge without it.**
+- [ ] **M6** — Waiver mechanism (strict design below) + tests.
+- [ ] **M7** — Re-baseline tooling + candidate manifest v1 + human-reviewed diff artifact
+  dispositioning every delta (3 successors carrying GIS evidence, 8 infra, 3 StatefulSets,
+  marker/PVC identity).
+- [ ] **M8** — Runner migrated to the new verifier; terminal receipt binds manifest revision.
+- [ ] **M9** — README baseline/admission contract; full regression subset-diff clean;
+  `ci-gate` green on PR head.
+- [ ] **M10** — Two independent review rounds; PR(s) merged (merge commit); main checkout
+  `git fetch origin` + `git merge origin/master`; `graphify update . --no-cluster`; TT
+  comment + checkpoint.
+- [ ] **M11 (owner-gated, separate artifact)** — Node code-custody transition; re-baseline
+  ceremony establishes baseline authority #2 (manifest v1, signed, review evidence); frozen
+  paths archived LAST; rollback path preserved. **No Stage-B/C command is issued from this work.**
+
+## Detailed Steps
+
+1. **Anchors (read-only).** Re-confirm the cited gate code and the expanded constant list
+   (`compiler.py:279-349`, `normalize.py:100-165`, `operator_retirement.py:894-900/1087-1090/
+   1191-1194/1217-1267/1290-1298/1354-1446`, `source_authority.py:31-39`,
+   `stage_runtime.py:18-40`, `migrations.py:10-40`, `stage-b-runner.py:101-239/342-422`,
+   `gis_existing_update.py:12-121`, `staging_prerequisites.py:983-1015`). No cluster access.
+2. **Worktree.** Create branch `stg-baseline-rearchitecture` (treehouse convention); copy
+   this plan + the audit in; record the branch in TT.
+3. **M1 freeze-in-place + schema.** Write the manifest schema (field list below) as data +
+   a strict loader. RED tests first: missing file, malformed schema, unknown field, wrong
+   revision lineage, tampered capture digest. Freeze-in-place is a recorded decision, not a
+   code delete.
+4. **M2 engine.** Implement the drift-verifier against the manifest. RED→GREEN. Model
+   lifecycle phase (ceremony vs steady vs scaled) and workload class so infra drift does
+   not halt and cohort/successor distinction is preserved.
+5. **M3 expanded archive.** For each constant: move the value to the manifest and make the
+   verifier read it, OR add it to the engine carve-out list with a comment + test asserting
+   it is intentionally stable. Delete the five literal-22 checks with the frozen path.
+6. **M4 parameterized tests.** Rewrite invariant assertions to take counts/rosters from the
+   manifest (or a fixture derived from it). No literal 16/45/19/18/22 remains in test bodies.
+7. **M5 oracle.** Build the harness that feeds historical inputs (current successor cluster,
+   frozen-22 snapshots, each fail-closed negative) to BOTH the frozen verifier (reference) and
+   the new verifier, and asserts identical verdicts. This encodes the incident-derived
+   knowledge (revision-annotation incident, Gateway epoch, `index.db` retention, Bot004
+   duplicate-token) so the rewrite cannot silently lose it.
+8. **M6 waivers.** Implement the strict design (below). RED→GREEN, including "data constraint
+   is not waivable" and "waiver cannot admit a workload" negatives.
+9. **M7 re-baseline tooling.** Capture live → candidate manifest v1 → emit a human-reviewed
+   diff vs the Oct-15 baseline. The diff must disposition every delta explicitly.
+10. **M8 runner.** Migrate `stage-b-runner.py` prepare/apply/terminal to the new verifier;
+    bind the terminal receipt to the manifest revision + verifier version.
+11. **M9 README + regression.** Document the baseline/admission contract and the honest
+    boundary. Run the full preservation suite; verify ERROR/FAIL line-set subset-diff
+    worktree-vs-master is a subset of the recorded baseline (zero regression).
+12. **M10 review + merge.** Push, open PR(s) with the review checklist, two independent
+    review rounds, address findings, merge with merge commits, sync main checkout, refresh
+    graphify, post TT comment + checkpoint. Then STOP.
+13. **M11 (owner-gated).** Node custody + ceremony runbook is a separate artifact the owner
+    drives. This work issues no node command.
+
+## Manifest schema v1 (indicative — the complete shape the audit found missing)
+
+```
+schema: voice-staging-baseline-manifest-v1
+revision: <int>                 # monotonic
+supersedes: <revision|null>     # revision lineage / diff anchor
+generated_from:                 # capture provenance (auditable generation)
+  captured_at: <rfc3339>
+  capture_digest: <sha256>      # digest of the exact capture this was generated from
+  source_sha: <git sha>
+  verifier_version: <semver|sha>
+namespace: voice-staging        # FIXED constant, echoed for readability, NOT editable
+marker:
+  name: voice-nats-generation   # scheme = engine; values below = data
+  uid: <uid>
+  data: {knownRolloutOperation, generation, dataPVC}
+workloads:                      # one per tracked resource
+  - name: <string>
+    kind: Deployment|StatefulSet|DaemonSet
+    class: cohort|successor|infra|ignored   # decides halt vs track vs ignore
+    lifecycle: {ceremony_replicas, steady_replicas}   # phase-aware (0 vs 1 vs N)
+    uid: <uid>
+    containers: [{name, image, digest}]   # per-container, incl sidecars/initContainers
+    pvc: {name, uid, claimName} | null
+image_roster: [<names>]         # replaces IMAGE_NAMES(24); drives CI-lock + diagnostic phases
+actor_roster: [<roles>]         # replaces LEAVES+gateway (19)
+leaf_roster: [<roles>]          # replaces LEAVES (18)
+proof_requirements: {<role>: [<proof types>]}
+migration:
+  databases: [<names>]          # replaces migrations.DATABASES tuple
+  jobs: [{name, database, files_hash}]   # replaces literal 16 + inventory
+consumer_contract:
+  digest: <sha256>              # replaces MEDIA_ABORT_ACTIVE
+  streams_subjects_durables: {...}
+  additive_rule: <reference>    # new contract ⊇ old
+hub:
+  name: voice-nats-pvc-candidate
+  claim: <claimName>
+  pv: <pv>
+  fsGroup_runAsUser: {...}      # values = data; structural semantics = engine
+evidence_policy:
+  retained_files: [{path, sha256, mode}]   # replaces operator_retirement.py:1411-1426 set
+waivers: [{subject, field_path, digest, expiry, signer}]   # strict, see below
+review:
+  reviewer: <identity>
+  evidence: <attachment/record refs>
+  gis_provenance_ref: <record digest>   # coexists; NOT replaced
+```
+
+## Waiver design (anti-sprawl — all required)
+
+1. **Consume-on-rebaseline:** a waiver is consumed by exactly one baseline revision;
+   re-baseline invalidates all active waivers (waivers exist only *between* baselines).
+2. **Hard cap ≤2** active waivers; exceeding it blocks deployment and forces a re-baseline.
+3. **Expiry** bounded by the next deployment window or N days, whichever first.
+4. **Narrow scope:** exact resource + exact field path + exact digest; no workload-wide
+   ignores, no wildcards, no class waivers.
+5. **Data-preservation constraints are NEVER waivable** (NATS byte integrity, DB jobs,
+   no-replay, consumer contract, marker custody). This is the line that keeps
+   "data-preserving" meaningful.
+6. **Waivers cannot admit workloads** — new workloads are manifest changes, never waivers
+   (keeps the admission/waiver boundary sharp; prevents the admission-set redux).
+7. **Full visibility:** signed root-private record with reviewer identity, included in the
+   retained evidence set, listed in every verify output, and shown in the re-baseline diff.
+
+## Cutover sequence (build first, switch last)
+
+1. Freeze-in-place (frozen gates inert; deployments disabled by workflow enforcement).
+2. Build schema + engine while old gates remain retrievable (archive = move with tag, never delete).
+3. **Differential-oracle test (mandatory)** — new verifier reproduces old verdicts.
+4. Read-only dry run → candidate manifest v1 + human-reviewed diff dispositioning every delta.
+5. Owner-reviewed node-side install (separate artifact; sha-pinned bundle, README:443-488).
+6. Re-baseline ceremony → baseline authority #2 (signed, review evidence).
+7. Archive frozen paths LAST, after the new system produced one correct terminal verdict.
+8. Rollback preserved: frozen gates + archived code + frozen documents still exist; cluster
+   returns to the safe halted state.
+
+## Validation
+
+- [ ] RED→GREEN for every component; commands via the docker `python:3.12-slim@sha256:dddfd7e0…`
+      driver with PyYAML==6.0.3 per `docs/TESTING.md`.
+- [ ] **Differential oracle GREEN** (M5) — the load-bearing gate.
+- [ ] Fail-closed negatives for every successor/manifest path: missing record, malformed
+      schema, UID drift, digest drift, replicas≠expected-phase, running-image drift, unknown
+      workload kind, name outside roster.
+- [ ] Backward compatibility: the frozen-22-only compile/normalize/verify path behaves
+      identically (the `60851a173da8` property preserved by a dedicated test).
+- [ ] Invariant tests green AND parameterized (no literal 16/45/19/18/22 in test bodies).
+- [ ] Full preservation suite: zero regression proven by ERROR/FAIL line-set subset-diff
+      against the recorded master baseline (not counts).
+- [ ] `ci-gate` PASS on PR head; owned-enrollment/target8 red tolerated only with recorded
+      evidence per the #1266 precedent.
+- [ ] Two independent review rounds recorded (reviewer, scope, findings).
+- [ ] Scope check: `git diff master...branch` touches only files named in Scope; no frozen
+      document, no node path, no Stage-B/C command.
+- [ ] GIS provenance record untouched and still loadable by the existing pipeline.
+
+## Progress
+
+- [x] R1 authorized (c11), then rejected by owner as a stopgap; full option proposed.
+- [x] Adversarial audit completed (CONDITIONAL); report
+      `.agent/execplans/AUDIT_stg_rearchitecture_plan_20261216.md`.
+- [x] Constants re-verified against code; expanded archive list finalized (found 2 extra
+      literal-22 sites + the `_DIAGNOSTIC_PHASES` dependency beyond the audit).
+- [x] This plan rewritten with every audit fix folded in.
+- [ ] M0: owner plan review (current).
+- [ ] M1-M10: implementation, review, merge.
+- [ ] M11: node custody + ceremony (owner-gated, separate).
+
+## Decisions
+
+- **Manifest = data, engine = code.** The manifest owns inventory, pins, rosters, counts,
+  identities, contract digests, constraint values. The engine owns protocol, proofs,
+  byte-integrity algorithms, custody rules. This boundary is stated explicitly to avoid a
+  second round of "everything becomes data" disappointment.
+- **Instance evolution = manifest revision + review; schema evolution = reviewed PR;
+  contract/PVC = existing root ceremony.** The honest, bounded promise.
+- **Build-first cutover with a mandatory differential oracle.** No gate removed before its
+  replacement is proven on historical inputs.
+- **Waivers:** consume-on-rebaseline, cap ≤2, expiry, narrow scope, data constraints
+  non-waivable, workloads non-waivable, full visibility.
+- **Namespace stays fixed/fail-closed**, deliberately not manifest data.
+- **GIS provenance record coexists**; the first re-baseline references it as evidence and
+  does not replace or remove it.
+- **A new database is an honest carve-out** (code edit to `DATABASES`) unless DATABASES is
+  moved to the manifest — recorded, not hidden.
+- **Scope re-estimate:** ~4 repo-side PRs (schema+loader / engine / archive+tests /
+  re-baseline+runner+README) each with RED-first TDD + review, PLUS one owner-gated node
+  artifact. Larger and slower than R1; chosen to end the recurring cost.
+- Merge commits only; no history rewrites.
+
+## Risks And Follow-Ups
+
+- **Risk: building a new verifier has its own risk.** Mitigations: mandatory differential
+  oracle, two review rounds, build-first cutover, preserved rollback path.
+- **Risk: manifest schema under-specified → first new StatefulSet/exporter triggers a HALT
+  (the exact failure mode being escaped).** Mitigations: complete schema (kind/class/
+  lifecycle/per-container), explicit "tracked-but-not-in-cohort" class.
+- **Risk: waiver sprawl = admission-set redux.** Mitigations: the strict waiver design.
+- **Risk: test literals move the patch cycle into the test suite.** Mitigations: M4
+  parameterization.
+- **Risk: over-promising ("zero code changes ever").** Mitigations: the honest boundary is
+  stated in Purpose and Decisions; engine changes remain a reviewed, rare norm.
+- **Risk: cutover window with no active verifier.** Mitigations: freeze-in-place + workflow
+  enforcement; STG is already HALT with zero mutations.
+- **Follow-up (M11, owner-gated):** node code-custody transition + re-baseline ceremony
+  runbook; token rotate/revoke remains the owner's decision until the new ceremony completes;
+  STAGING claim release only after safe operation completion.
+- **Follow-up:** retitle TT card `OPS-STG-SUCCESSOR-ADMISSION-R1-V1` to the re-architecture
+  on approval; keep the c12 correction on the source card.
