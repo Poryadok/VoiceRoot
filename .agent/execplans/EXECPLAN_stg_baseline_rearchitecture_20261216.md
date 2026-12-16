@@ -174,7 +174,8 @@ proven; STG stays HALT throughout.
   (tests + ExecPlan decisions) + `b70893f` (loader); push pending — workstation DNS
   cannot resolve github.com (TT checkpoint e3 records the state).
 - [ ] **M2** — Engine drift-verifier RED→GREEN (reads manifest; fail-closed; per-container
-  images, kind, class, lifecycle phase).
+  images, kind, class, lifecycle phase). Implementation plan + contract below
+  ("M2 implementation plan", D-M2-1..6 recorded); test-author delegation next.
 - [ ] **M3** — Expanded archive: each roster/count constant (22×5, IMAGE_NAMES, LEAVES,
   DATABASES, 16-jobs, MEDIA_ABORT_ACTIVE, retained-files, `_DIAGNOSTIC_PHASES` derivation)
   moved to manifest or declared engine carve-out; each with a test.
@@ -424,6 +425,176 @@ Risks/rollback: M1 is additive (new package only); frozen verifier untouched;
 rollback = delete the package. No cluster access, no node mutation, no
 Stage-B/C commands.
 
+## M2 implementation plan (engine drift-verifier)
+
+Spec/doc sources read:
+- This ExecPlan: Scope item 2, milestone M2, Detailed Steps 4, Validation.
+- Audit scenarios: S2 (workload class), S4 (digest upgrade + in-flight state),
+  S5 (kind/StatefulSet coverage; explicit "tracked-but-not-in-cohort" class so
+  infra drift does not halt), S9 (lifecycle phase: 0 in ceremony vs 1 steady vs
+  N scaled; prepare/apply/terminal windows).
+- Frozen gate anchors (reference semantics ONLY; frozen code is NOT modified —
+  freeze-in-place): `stage-b-runner.py:22-32` `ready()` (uid match,
+  `spec.get('replicas',1)==1`, template equality, `observedGeneration >=
+  generation`, updated/ready/available/status.replicas all == 1);
+  `stage-b-runner.py:121-123` `initial()` ceremony window (uid + template +
+  `spec.get('replicas',1)==0`); `operator_retirement.py:1237-1245` inventory
+  ((kind,name) keys, namespace check, `voice-nats*` exclusion);
+  `:1254-1257` container image map comparison (initContainers + containers).
+- Live shape evidence (census dump 2026-12-16, 33 Deployments): rep==0
+  deployments carry NO status.replicas/readyReplicas/updatedReplicas/
+  availableReplicas (only conditions + observedGeneration == generation);
+  rep==1 carry all five. Live image string is ONE string
+  `<registry-ref>@sha256:<64hex>` (no tag). `IMAGE_NAMES`
+  (`source_authority.py:31-33`) = 24 bare service names.
+
+Location: `scripts/staging/baseline-manifest/drift.py` + `drift_test.py`
+(same package as M1; imports `MARKER_NAME`/`NAMESPACE` from `loader`).
+
+Public API:
+- `DRIFT_VERIFIER_VERSION = '1.0.0'` — engine constant; the M8 terminal
+  receipt binds it (mirrors frozen sha-pin practice).
+- `PHASES = frozenset({'ceremony', 'steady', 'scaled'})` — lifecycle phase is
+  engine-side scheme state (like marker `phase`/`previousGeneration`), NOT
+  manifest data; it is an invocation parameter.
+- `DriftError(reason, message)` with stable snake_case `.reason` — raised ONLY
+  for input-contract (shape) violations of the three arguments.
+- `verify(manifest, snapshot, phase) -> report` — the only comparison entry
+  point. Raises NOTHING except `DriftError`; every value mismatch against the
+  manifest/engine constants is a FINDING, never an exception. Clean split for
+  the M8 runner: `DriftError` = capture/invocation bug (fix tooling);
+  findings = cluster/manifest drift (per-severity handling).
+
+Raise-only tokens (input contract violations):
+`drift_input_manifest_not_object`, `drift_input_snapshot_not_object`,
+`drift_input_bad_phase`, `drift_snapshot_missing_field`,
+`drift_snapshot_unknown_field`, `drift_snapshot_bad_type`,
+`drift_snapshot_empty`, `drift_snapshot_duplicate_workload`,
+`drift_snapshot_unknown_kind`, `drift_snapshot_bad_image`.
+(bool is never an int anywhere; exact key sets on every snapshot mapping.)
+
+Snapshot contract (engine-defined; caller = M7 capture tooling):
+- Top level: exact keys {namespace, marker, workloads}.
+- `namespace`: string; VALUE compared against engine constant → finding.
+- `marker`: exact {name, uid, data}; `data` exact
+  {knownRolloutOperation, generation, dataPVC}; all non-empty strings
+  (shape → raise; values → findings).
+- `workloads`: list of exact {kind, name, uid, replicas, generation,
+  observedGeneration, updatedReplicas, readyReplicas, availableReplicas,
+  containers, pvc}. `kind` ∈ loader.WORKLOAD_KINDS else
+  `drift_snapshot_unknown_kind`. name/uid non-empty strings. `replicas`:
+  explicit int >= 0 — NO `.get('replicas',1)` default (stricter than frozen;
+  oracle-safe because oracle inputs are full captures that always emit it).
+  generation/observedGeneration/updatedReplicas/readyReplicas/
+  availableReplicas: int >= 0 or None (None = absent in live status; rep==0
+  deployments omit them — census evidence). `containers`: non-empty list of
+  exact {name, image}; name non-empty; image matches
+  `^[^@\s]+@sha256:[0-9a-f]{64}$` else `drift_snapshot_bad_image`. `pvc`:
+  null or exact {name, uid, claimName} non-empty strings. Duplicate
+  (kind,name) → `drift_snapshot_duplicate_workload`.
+
+Comparison rules (per manifest workload, manifest order; class semantics):
+- Class severity: `cohort`/`successor` → findings severity `halt`;
+  `infra` → severity `track` (audit S5: tracked, does NOT halt);
+  `ignored` → NOT compared at all (manifest entry exists for visibility).
+- `drift_workload_missing`: no live record with the same (kind, name).
+- `drift_unexpected_workload`: live (kind,name) not in manifest workloads;
+  live records whose name == `hub.name` are EXEMPT (hub custody is the
+  existing engine's job, M8; mirror of frozen `voice-nats*` exclusion).
+- `drift_uid_mismatch`: live uid != manifest uid.
+- Containers (all phases): name sets equal else `drift_container_set_mismatch`;
+  for each shared name: image part (before `@`) equal else
+  `drift_image_mismatch`; digest part equal else `drift_digest_mismatch`.
+  Manifest side: live_image must equal f"{image}@{digest}" (decision D-M2-3).
+- Replicas by phase (decision D-M2-2): `ceremony` → live ==
+  ceremony_replicas; `steady` → live == steady_replicas; `scaled` → live >=
+  steady_replicas (scale-out tolerated, scale-in is drift). Mismatch →
+  `drift_replicas_mismatch` (expected/observed recorded).
+- Readiness (frozen `ready()` mirror): applies when the EFFECTIVE expected
+  replicas > 0 (ceremony/steady) or live replicas > 0 (scaled): status
+  updated/ready/available/status.replicas must all equal the effective count
+  AND observedGeneration must be present and >= generation; else
+  `drift_not_ready` (field names which status field failed). When effective
+  expected == 0: NO readiness/observedGeneration requirement (frozen
+  `initial()` mirror — rep==0 deployments legitimately omit status fields).
+- `drift_pvc_mismatch`: manifest pvc null ⇔ live pvc null, and non-null
+  requires exact {name, uid, claimName} equality. PVC identity is data-
+  preservation → NEVER waivable (M6 rule 5 applies to these codes).
+- Marker/global (ALWAYS halt; marker custody never waivable):
+  `drift_namespace_mismatch`, `drift_marker_name_mismatch`,
+  `drift_marker_uid_mismatch`, `drift_marker_data_mismatch` (field = which
+  of the three data keys; values compared for equality).
+- Manifest-internal consistency (M1 deferred cross-checks; run FIRST;
+  severity halt): `drift_manifest_proof_role_unknown` (proof_requirements
+  keys ⊆ actor_roster), `drift_manifest_leaf_role_unknown` (leaf_roster ⊆
+  actor_roster), `drift_manifest_job_database_unknown` (job.database ⊆
+  migration.databases), `drift_manifest_hub_name_collision` (hub.name ∉
+  workload names).
+
+Report (exact keys, JSON-safe, deterministic):
+`{ok, phase, manifest_revision, verifier_version, findings}`; `ok` = no
+finding with severity `halt` (track findings are listed — waiver-design rule
+7 "listed in every verify output"). Finding exact keys:
+`{code, severity, workload, field, expected, observed}` (workload None for
+marker/global/consistency findings; expected/observed are str/int/None or
+sorted str lists). Findings sorted by (workload or '', code, field,
+str(expected), str(observed)) for stable receipts.
+
+Recorded decisions:
+- D-M2-1: severity mapping — cohort/successor halt, infra track, ignored
+  skipped, unexpected/marker/namespace/consistency always halt. This is the
+  audit-S5 "infra drift does not halt" requirement, made exact.
+- D-M2-2: phase expectations + readiness gating as above (ceremony/steady
+  equality; scaled >= steady; readiness only when replicas > 0).
+- D-M2-3: image contract — manifest {image, digest} split; live single
+  `image@digest` string; exactly one `@` enforced by the snapshot shape.
+- D-M2-4: hub is not a workload; unexpected-check exemption by hub.name;
+  hub live custody deferred to M8 (recorded, not hidden).
+- D-M2-5: `image_roster` is NOT consumed by the drift verifier in M2 —
+  per-container pinning subsumes drift detection; roster semantics (bare
+  service names per IMAGE_NAMES) are pinned when M3 moves IMAGE_NAMES and M7
+  generates manifest v1. Roster-vs-containers consistency check deferred
+  with the same milestones (recorded gap, not invented behavior).
+- D-M2-6: snapshot `replicas` must be explicit (no frozen `.get(...,1)`
+  default); observedGeneration checked only when replicas > 0 (frozen mirror).
+
+Red-green sequence (focused test → fail for the right reason → minimal impl
+→ green; full suite after each batch):
+1. input contract: non-mapping manifest/snapshot, bad phase, missing/extra
+   snapshot keys, bad types, duplicate workloads, unknown kind, bad image.
+2. happy path: clean manifest+snapshot → ok=True, zero findings, all three
+   phases; report shape + determinism (sorted findings, exact keys).
+3. per-check negatives: missing workload, unexpected workload (incl. hub
+   exemption), uid, container set, image, digest, replicas (per phase),
+   not-ready (each status field + stale observedGeneration), pvc (both
+   directions + field drift).
+4. phase semantics: ceremony 0 vs steady 1 vs scaled N; readiness gating at
+   expected==0 (no status fields present → still ok).
+5. class severity: infra drift → track only (ok=True); cohort/successor →
+   halt (ok=False); ignored skipped entirely.
+6. marker/global: namespace, marker name/uid/data mismatches → halt.
+7. manifest consistency: four cross-check negatives.
+8. census-shaped integration: a snapshot built from the real 33-deployment
+   census shape (rep-0 cohort without status fields, rep-1 successor with
+   all five, inline @sha256 images) verifies ok in steady phase.
+
+Commands:
+- Fast: from `scripts/staging/baseline-manifest/` run
+  `python -m unittest drift_test -v` (Python 3.12.10 + PyYAML 6.0.3).
+- Canonical: `docker run --rm --network none -v <repo>:/work
+  -w /work/scripts/staging/baseline-manifest voice-staging-py312-yaml
+  python -m unittest drift_test -v`.
+
+Delegation and ownership: test-author subagent (English brief) writes
+`drift_test.py` ONLY — no `drift.py`, no other files; confirms RED.
+`drift.py` implemented locally. Fresh code reviewer (adversarial: fail-closed
+escapes, severity mapping, phase math, determinism).
+
+Risks/rollback: additive (new module in the new package); frozen verifier
+untouched; rollback = delete the module. No cluster access, no node mutation,
+no Stage-B/C commands. M2 output feeds M5 oracle and M8 runner; nothing here
+changes cluster behavior.
+
 ## Waiver design (anti-sprawl — all required)
 
 1. **Consume-on-rebaseline:** a waiver is consumed by exactly one baseline revision;
@@ -482,8 +653,13 @@ Stage-B/C commands.
 - [x] This plan rewritten with every audit fix folded in.
 - [x] M0: owner approved plan; worktree + branch + TT retitle done.
 - [x] M1: schema v1 + strict loader (64 tests green, reviews passed); commits pushed
-  pending (workstation DNS failure) — current state.
-- [ ] M2-M10: implementation, review, merge (M2 engine next).
+  pending (workstation DNS failure; retry loop exhausted 10×90s, still failing —
+  does not block local work) — current state.
+- [x] M2 plan: drift-verifier contract written (D-M2-1..6: class severity halt/track/
+  skip, phase math ceremony/steady/scaled, image@digest split, hub exemption,
+  roster deferral, explicit snapshot replicas); census shape evidence recorded
+  (rep==0 omits status replica fields); test-author delegation next.
+- [ ] M2-M10: implementation, review, merge (M2 tests next).
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 
 ## Decisions
