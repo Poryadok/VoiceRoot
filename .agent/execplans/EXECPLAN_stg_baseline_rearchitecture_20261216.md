@@ -160,8 +160,10 @@ the manifest — recorded here so it is not discovered late.
 Build-first, switch-last (audit D). No frozen gate is removed before its replacement is
 proven; STG stays HALT throughout.
 
-- [ ] **M0** — Owner approves this plan; TT card retitled to re-architecture; branch
-  `stg-baseline-rearchitecture` created; plan copied into the worktree.
+- [x] **M0** — Owner approved this plan (2026-12-16, "норм, делай"); TT card retitled to
+  re-architecture; branch `stg-baseline-rearchitecture` created from master `ad0bfd73a8c3`;
+  plan + audit copied into worktree `D:\Git\Voice-stg-baseline-rearch` (docs commit
+  `cd28407`, pushed).
 - [ ] **M1** — Freeze-in-place recorded (frozen gates installed but inert; no rollout
   command may run until M10); manifest schema v0 + loader RED→GREEN with negative tests.
 - [ ] **M2** — Engine drift-verifier RED→GREEN (reads manifest; fail-closed; per-container
@@ -332,8 +334,8 @@ review:
 - [x] Constants re-verified against code; expanded archive list finalized (found 2 extra
       literal-22 sites + the `_DIAGNOSTIC_PHASES` dependency beyond the audit).
 - [x] This plan rewritten with every audit fix folded in.
-- [ ] M0: owner plan review (current).
-- [ ] M1-M10: implementation, review, merge.
+- [x] M0: owner approved plan; worktree + branch + TT retitle done (current).
+- [ ] M1-M10: implementation, review, merge (M1 next).
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 
 ## Decisions
