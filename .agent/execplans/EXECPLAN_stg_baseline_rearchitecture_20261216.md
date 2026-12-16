@@ -470,7 +470,8 @@ Raise-only tokens (input contract violations):
 `drift_input_bad_phase`, `drift_snapshot_missing_field`,
 `drift_snapshot_unknown_field`, `drift_snapshot_bad_type`,
 `drift_snapshot_empty`, `drift_snapshot_duplicate_workload`,
-`drift_snapshot_unknown_kind`, `drift_snapshot_bad_image`.
+`drift_snapshot_duplicate_container`, `drift_snapshot_unknown_kind`,
+`drift_snapshot_bad_image`.
 (bool is never an int anywhere; exact key sets on every snapshot mapping.)
 
 Snapshot contract (engine-defined; caller = M7 capture tooling):
@@ -488,7 +489,8 @@ Snapshot contract (engine-defined; caller = M7 capture tooling):
   generation/observedGeneration/updatedReplicas/readyReplicas/
   availableReplicas: int >= 0 or None (None = absent in live status; rep==0
   deployments omit them — census evidence). `containers`: non-empty list of
-  exact {name, image}; name non-empty; image matches
+  exact {name, image}; name non-empty; duplicate container names within one
+  entry → `drift_snapshot_duplicate_container` (D-M2-7); image matches
   `^[^@\s]+@sha256:[0-9a-f]{64}$` else `drift_snapshot_bad_image`. `pvc`:
   null or exact {name, uid, claimName} non-empty strings. Duplicate
   (kind,name) → `drift_snapshot_duplicate_workload`.
@@ -557,6 +559,17 @@ Recorded decisions:
   with the same milestones (recorded gap, not invented behavior).
 - D-M2-6: snapshot `replicas` must be explicit (no frozen `.get(...,1)`
   default); observedGeneration checked only when replicas > 0 (frozen mirror).
+- D-M2-7 (pre-review hardening, red-first): two fail-closed escapes found by
+  the implementer and fixed before code review — (a) an unhashable manifest
+  `workload.class` value (list/dict/set) leaked a `TypeError` out of the enum
+  membership test in the defensive manifest validation; now type-checked as
+  `str` first → `drift_manifest_bad_type`. (b) duplicate container names in
+  one snapshot entry collapsed in the container-set comparison and could mask
+  an image drift on the dropped duplicate (`ok=True, 0 findings` proven by
+  probe); Kubernetes guarantees unique container names, so a duplicate is a
+  malformed capture → new raise token `drift_snapshot_duplicate_container`
+  (symmetric with `drift_snapshot_duplicate_workload`). Both covered by
+  dedicated tests + garbage variants; suite 89 → 91 tests.
 
 Red-green sequence (focused test → fail for the right reason → minimal impl
 → green; full suite after each batch):
