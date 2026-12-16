@@ -732,6 +732,22 @@ class TestManifestShape(DriftAssertions):
                 self.assertEqual('drift_manifest_bad_type',
                                  context.exception.reason)
 
+    def test_manifest_marker_uid_non_str_raises_bad_type(self):
+        # marker.uid is read into a finding's `expected`; a non-str value
+        # would make the report JSON-unsafe (dict / list-of-non-str / float /
+        # bool). The defensive layer must type-check it. Fail-closed: a
+        # non-str uid can never equal the validated snapshot uid, so the
+        # finding would always fire — but the report type discipline (M8
+        # binds to it) requires the raise instead.
+        for bad in ({}, [1, 2], 1.5, True):
+            with self.subTest(bad=type(bad).__name__):
+                manifest = valid_manifest()
+                manifest['marker']['uid'] = bad
+                with self.assertRaises(drift.DriftError) as context:
+                    drift.verify(manifest, valid_snapshot(), 'steady')
+                self.assertEqual('drift_manifest_bad_type',
+                                 context.exception.reason)
+
 
 # ---------------------------------------------------------------------------
 # 3. Snapshot shape raises
@@ -1112,6 +1128,27 @@ class TestWorkloadChecks(DriftAssertions):
         self.assertTrue(report['ok'])
         self.assertEqual([], report['findings'])
 
+    def test_hub_named_live_record_different_kind_exempt_by_name(self):
+        # The exemption keys on NAME only (D-M2-4): a live record named the
+        # hub name is exempt from the unexpected check even when its kind
+        # differs from anything in the manifest.
+        snapshot = valid_snapshot()
+        snapshot['workloads'].append(_live_entry(
+            'StatefulSet', 'voice-nats-pvc-candidate', 'uid-hub-record-ss',
+            replicas=0, generation=1, observed_generation=1,
+            updated_replicas=None, ready_replicas=None,
+            available_replicas=None,
+            containers=[{
+                'name': 'nats',
+                'image': 'ghcr.io/poryadok/voiceroot/nats@sha256:'
+                         + 'd' * 64,
+            }],
+            pvc=None,
+        ))
+        report = drift.verify(valid_manifest(), snapshot, 'steady')
+        self.assertTrue(report['ok'])
+        self.assertEqual([], report['findings'])
+
     def test_uid_mismatch_finds_halt(self):
         snapshot = valid_snapshot()
         _find_live(snapshot, 'voice-admin')['uid'] = 'wrong-admin-uid'
@@ -1475,6 +1512,23 @@ class TestReadiness(DriftAssertions):
             field='observedGeneration',
         )
 
+    def test_generation_none_while_readiness_applies_not_ready(self):
+        # generation=None while readiness applies (live replicas 1): the
+        # observedGeneration >= generation comparison is undefined, so the
+        # workload must be reported not-ready (fail-closed), not skipped.
+        snapshot = valid_snapshot()
+        _find_live(snapshot, 'voice-admin')['generation'] = None
+        report = drift.verify(valid_manifest(), snapshot, 'steady')
+        self.assertFalse(report['ok'])
+        self.assertEqual(1, len(report['findings']))
+        self.assert_finding(
+            report['findings'][0],
+            code='drift_not_ready',
+            severity='halt',
+            workload='voice-admin',
+            field='observedGeneration',
+        )
+
     def test_rep_zero_workload_all_status_none_ok_every_phase(self):
         # voice-analytics: cohort, ceremony=0/steady=0, live replicas=0 with
         # ALL status fields None. Expected==0 -> NO readiness requirement at
@@ -1586,6 +1640,43 @@ class TestClassSeverity(DriftAssertions):
         report = drift.verify(manifest, snapshot, 'steady')
         self.assertTrue(report['ok'])
         self.assertEqual([], report['findings'])
+
+    def test_infra_workload_missing_is_track_not_halt(self):
+        # D-M2-1: infra drift never halts. A MISSING infra workload is the
+        # most severe infra drift, yet it stays severity track and ok=True.
+        snapshot = valid_snapshot()
+        _remove_live(snapshot, 'voice-redis')
+        report = drift.verify(valid_manifest(), snapshot, 'steady')
+        self.assertTrue(report['ok'])
+        self.assertEqual(1, len(report['findings']))
+        self.assert_finding(
+            report['findings'][0],
+            code='drift_workload_missing',
+            severity='track',
+            workload='voice-redis',
+        )
+
+    def test_infra_pvc_drift_is_track_not_halt(self):
+        # Class severity governs PVC drift too: an infra workload's PVC
+        # mismatch is track. ("NEVER waivable" is an M6 waiver rule, not a
+        # severity rule — it constrains waivers, not the halt/track split.)
+        manifest = valid_manifest()
+        _find_workload(manifest, 'voice-redis')['pvc'] = {
+            'name': 'data-voice-redis-0',
+            'uid': 'uid-redis-0',
+            'claimName': 'data-voice-redis-0',
+        }
+        snapshot = valid_snapshot()  # live redis pvc stays None -> mismatch
+        report = drift.verify(manifest, snapshot, 'steady')
+        self.assertTrue(report['ok'])
+        self.assertEqual(1, len(report['findings']))
+        self.assert_finding(
+            report['findings'][0],
+            code='drift_pvc_mismatch',
+            severity='track',
+            workload='voice-redis',
+            field='pvc',
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -1739,6 +1830,23 @@ class TestConsistency(DriftAssertions):
             severity='halt',
             workload=None,
             field=None,
+        )
+
+    def test_hub_name_collision_does_not_skip_workload_comparison(self):
+        # The collision check flags the bad manifest, but the colliding
+        # workload must STILL be compared: drift on it is reported too.
+        manifest = valid_manifest()
+        manifest['hub']['name'] = 'voice-admin'
+        snapshot = valid_snapshot()
+        _find_live(snapshot, 'voice-admin')['uid'] = 'wrong-admin-uid'
+        report = drift.verify(manifest, snapshot, 'steady')
+        self.assertFalse(report['ok'])
+        self.assertEqual(2, len(report['findings']))
+        self.assertEqual(
+            {('drift_manifest_hub_name_collision', None),
+             ('drift_uid_mismatch', 'voice-admin')},
+            {(finding['code'], finding['workload'])
+             for finding in report['findings']},
         )
 
     def test_consistency_sorts_before_workload_findings(self):
