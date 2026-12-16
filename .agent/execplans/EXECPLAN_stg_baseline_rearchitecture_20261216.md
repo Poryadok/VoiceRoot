@@ -465,14 +465,18 @@ Public API:
   the M8 runner: `DriftError` = capture/invocation bug (fix tooling);
   findings = cluster/manifest drift (per-severity handling).
 
-Raise-only tokens (input contract violations):
+Raise-only tokens (input contract violations; authoritative set = 
+`drift_test.py:KNOWN_RAISE_TOKENS`, 14 tokens):
 `drift_input_manifest_not_object`, `drift_input_snapshot_not_object`,
-`drift_input_bad_phase`, `drift_snapshot_missing_field`,
-`drift_snapshot_unknown_field`, `drift_snapshot_bad_type`,
-`drift_snapshot_empty`, `drift_snapshot_duplicate_workload`,
-`drift_snapshot_duplicate_container`, `drift_snapshot_unknown_kind`,
-`drift_snapshot_bad_image`.
-(bool is never an int anywhere; exact key sets on every snapshot mapping.)
+`drift_input_bad_phase`, `drift_manifest_missing_field`,
+`drift_manifest_bad_type`, `drift_manifest_empty`,
+`drift_snapshot_missing_field`, `drift_snapshot_unknown_field`,
+`drift_snapshot_bad_type`, `drift_snapshot_empty`,
+`drift_snapshot_duplicate_workload`, `drift_snapshot_duplicate_container`,
+`drift_snapshot_unknown_kind`, `drift_snapshot_bad_image`.
+(bool is never an int anywhere; exact key sets on every snapshot mapping;
+manifest-side tokens cover the defensive re-check of hand-crafted manifests —
+the loader enforces the same content with its own baseline_manifest_* tokens.)
 
 Snapshot contract (engine-defined; caller = M7 capture tooling):
 - Top level: exact keys {namespace, marker, workloads}.
@@ -571,6 +575,39 @@ Recorded decisions:
   (symmetric with `drift_snapshot_duplicate_workload`). Both covered by
   dedicated tests + garbage variants; suite 89 → 91 tests.
 
+M2 code review round 1 (fresh adversarial subagent; full read of drift.py,
+drift_test.py, loader.py, this contract; 30 in-memory probes; suite runs):
+VERDICT REQUEST_CHANGES — no fail-open and no non-DriftError escape found
+beyond D-M2-7. Disposition:
+- MAJOR-1 (fixed red-first): `manifest.marker.uid` was presence-checked but
+  not type-checked; a hand-crafted non-str uid (dict / list-of-non-str /
+  float / bool) flowed into a finding's `expected`, breaking the report's
+  JSON-safety discipline (direction fail-closed: the finding always fires,
+  ok=False). Fix: isinstance-str guards for `marker.name`/`marker.uid` in
+  the defensive validation → `drift_manifest_bad_type`; regression test
+  covers {}, [1,2], 1.5, True.
+- MINOR-1 (fixed, doc-only): this plan's raise-token list was stale (missing
+  the 3 `drift_manifest_*` defensive tokens the tests assert); it now mirrors
+  `drift_test.KNOWN_RAISE_TOKENS` (14 tokens).
+- MINOR-2 (fixed via pinning tests): 5 characterization tests added for
+  reviewer-probed-but-untested safety areas — infra workload missing → track
+  (ok=True); infra pvc drift → track (class severity governs PVC too;
+  "NEVER waivable" is an M6 waiver rule, not a severity rule); generation=None
+  while readiness applies → drift_not_ready(observedGeneration); hub-named
+  live record with a different kind → exempt by NAME only; hub-name collision
+  does not skip comparison of the colliding workload (collision halt + drift
+  finding both fire). Suite 91 → 97.
+- MINOR-3 (no action): loader-territory leniencies verified fail-closed by
+  reviewer probes (extra manifest top-level keys ignored; revision < 1 echoed
+  as-is; manifest kind outside WORKLOAD_KINDS → missing+unexpected halt pair;
+  sparse migration job entries tolerated; extra manifest pvc keys tolerated).
+  Enforcement stays with the loader.
+- D-M2-7 assessment: both fixes COMPLETE. The manifest-side symmetric hole is
+  provably non-masking: the per-container loop iterates the manifest LIST
+  (not the collapsed map), so hand-crafted duplicates over-report (fail-
+  closed); no defensive-layer change needed there.
+Review round 2 (fresh, post-fix) due before merge per the two-review rule.
+
 Red-green sequence (focused test → fail for the right reason → minimal impl
 → green; full suite after each batch):
 1. input contract: non-mapping manifest/snapshot, bad phase, missing/extra
@@ -668,11 +705,15 @@ changes cluster behavior.
 - [x] M1: schema v1 + strict loader (64 tests green, reviews passed); commits pushed
   pending (workstation DNS failure; retry loop exhausted 10×90s, still failing —
   does not block local work) — current state.
-- [x] M2 plan: drift-verifier contract written (D-M2-1..6: class severity halt/track/
+- [x] M2 plan: drift-verifier contract written (D-M2-1..7: class severity halt/track/
   skip, phase math ceremony/steady/scaled, image@digest split, hub exemption,
-  roster deferral, explicit snapshot replicas); census shape evidence recorded
-  (rep==0 omits status replica fields); test-author delegation next.
-- [ ] M2-M10: implementation, review, merge (M2 tests next).
+  roster deferral, explicit snapshot replicas, pre-review hardening); census shape
+  evidence recorded (rep==0 omits status replica fields).
+- [x] M2 engine: drift verifier GREEN 97/97 (local + canonical docker --network none);
+  review round 1 (fresh adversarial subagent, 30 probes): REQUEST_CHANGES — 1 MAJOR
+  (marker.uid type guard, fixed red-first) + doc/coverage minors dispositioned
+  (see "M2 code review round 1" below); review round 2 next.
+- [ ] M2-M10: review round 2, merge (M3 next after M2 approval).
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 
 ## Decisions
