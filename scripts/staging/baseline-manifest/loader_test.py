@@ -274,6 +274,15 @@ class LoaderTest(unittest.TestCase):
                 path=directory,
             )
 
+    def test_non_path_argument_raises_unreadable(self):
+        with self.assertRaises(loader.ManifestError) as context:
+            loader.load_manifest(12345)
+        self.assertEqual(
+            "baseline_manifest_unreadable",
+            context.exception.reason,
+        )
+        self.assertTrue(str(context.exception))
+
     def test_broken_yaml_raises_yaml_error(self):
         self.assert_rejects(
             "baseline_manifest_yaml_error",
@@ -300,6 +309,26 @@ class LoaderTest(unittest.TestCase):
                 text=text,
             )
             self.assertFalse(target.exists())
+
+    def test_deeply_nested_yaml_rejected(self):
+        depth = 5000
+        text = "schema: " + "{" * depth + "}" * depth + "\n"
+        self.assert_rejects(
+            "baseline_manifest_yaml_error",
+            text=text,
+        )
+
+    def test_oversized_integer_value_rejected(self):
+        self.assert_rejects(
+            "baseline_manifest_yaml_error",
+            text="supersedes: " + "9" * 5000 + "\n",
+        )
+
+    def test_out_of_range_yaml_timestamp_rejected(self):
+        self.assert_rejects(
+            "baseline_manifest_yaml_error",
+            text="schema: 2026-99-01\n",
+        )
 
     def test_empty_file_raises_not_object(self):
         self.assert_rejects("baseline_manifest_not_object", text="")
@@ -359,6 +388,14 @@ class LoaderTest(unittest.TestCase):
         self.assert_rejects(
             "baseline_manifest_unknown_field",
             manifest=manifest,
+        )
+
+    def test_mixed_type_unknown_keys_rejected(self):
+        text = yaml.safe_dump(valid_manifest(), sort_keys=False)
+        text += "42: unexpected\nzzz-extra: unexpected\n"
+        self.assert_rejects(
+            "baseline_manifest_unknown_field",
+            text=text,
         )
 
     def test_missing_nested_field_rejected(self):
