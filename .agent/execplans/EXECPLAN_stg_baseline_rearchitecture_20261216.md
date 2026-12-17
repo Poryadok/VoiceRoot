@@ -1489,7 +1489,9 @@ Probe: read-only `kubectl get -o json` via ssh (pmd), STAGING claim held
 - **D-M7-3 (marker projection):** snapshot.marker and manifest.marker data
   keep EXACTLY `{knownRolloutOperation, generation, dataPVC}`; live extras
   (`phase`, `previousGeneration`) are dropped by projection. Any of the three
-  missing/empty/non-string → fail-closed.
+  missing/empty/non-string → fail-closed. The marker must be the raw
+  ConfigMap object: `kind == 'ConfigMap'` is required (a Secret-shaped or
+  kind-stripped object fails `capture_input_bad_marker`) — review round 1 F8.
 - **D-M7-4 (image normalization):** per container spec image string:
   (a) `<ref>@sha256:<hex>` → pass through; (b) `<ref>:<tag>@sha256:<hex>` →
   strip the tag (snapshot and manifest both carry the tag-free ref);
@@ -1499,7 +1501,10 @@ Probe: read-only `kubectl get -o json` via ssh (pmd), STAGING claim held
   container = `{name, image: <ref>, digest: 'sha256:<hex>'}` (loader
   `_CONTAINER_DIGEST_RE` shape).
 - **D-M7-5 (snapshot entry):** one entry per Deployment/StatefulSet/DaemonSet
-  item: `kind` (must be in `loader.WORKLOAD_KINDS`), `name`/`uid` from
+  item: `kind` (must be in `loader.WORKLOAD_KINDS`) pinned by the LIST
+  position — the item's own `kind` field is validated against it and a
+  mismatch fails closed (`capture_input_bad_workload`; review round 1 F4),
+  `name`/`uid` from
   metadata, `replicas` = explicit `spec.replicas` int ≥ 0 (NO defaulting —
   snapshot contract), `generation` = `metadata.generation`,
   `observedGeneration` + the three status ints = `None` when absent (rep-0
@@ -1509,6 +1514,12 @@ Probe: read-only `kubectl get -o json` via ssh (pmd), STAGING claim held
   ordinal-0 PVC `'{vct}-{name}-0'` from `pvcs`; absent or phase ≠ Bound →
   `capture_pvc_missing`; record `{name, uid, claimName}` (name == claimName).
   Deployment/DaemonSet → `pvc = None`.
+  Review round 1 dispositions (F2/F3): generation/observedGeneration and the
+  three status ints must be non-negative integers or null (negatives fail
+  `capture_input_bad_workload`, matching `drift._require_int_or_none`);
+  duplicate workload `(kind, name)` across the two lists →
+  `capture_input_duplicate_workload`; duplicate PVC names →
+  `capture_input_duplicate_pvc`.
 - **D-M7-6 (classification is caller data, fail-closed):** `build_candidate`
   takes a `baseline` data record with exact keys
   `{cohort, successor, infra, hub, image_roster, actor_roster, leaf_roster,
@@ -1528,10 +1539,15 @@ Probe: read-only `kubectl get -o json` via ssh (pmd), STAGING claim held
 - **D-M7-7 (hub custody):** the hub Deployment appears in the SNAPSHOT (it is
   live) but is EXCLUDED from `manifest.workloads` (custody record; drift
   exempts it via `hub.name`; `_consistency_findings` hub-collision check).
+  The hub MUST be present in the capture document: absence fails closed
+  (`capture_hub_missing`, review round 1 F7 — otherwise a capture missing the
+  hub would verify clean while the custody target was gone).
   The `hub` record (name/claim/pv/security) passes through from baseline.
   `hub.name` colliding with any class list or a captured workload →
   fail-closed.
-- **D-M7-8 (rosters):** `image_roster` from baseline. Pre-check mirroring
+- **D-M7-8 (rosters):** `image_roster` from baseline. All three rosters are
+  type-checked at baseline validation (list of non-empty strings; review
+  round 1 F6). Pre-check mirroring
   drift D-M3-1: every manifest container under `archive.REGISTRY_PREFIX` must
   have its bare name in the roster (else `capture_image_not_in_roster`);
   foreign images (postgres/clickhouse/minio refs) are exempt; roster superset
@@ -1543,8 +1559,11 @@ Probe: read-only `kubectl get -o json` via ssh (pmd), STAGING claim held
 - **D-M7-9 (generated_from + lineage):** `capture_digest` = sha256 over the
   canonical JSON of the capture document (`sort_keys=True,
   separators=(',',':'), allow_nan=False` — rollout_census canonicalization
-  precedent); `captured_at` caller-supplied, canonical UPPERCASE-Z;
-  `source_sha` caller-supplied (git sha40); `verifier_version` =
+  precedent); `captured_at` caller-supplied and ENFORCED canonical
+  UPPERCASE-Z by the tool itself (`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$`,
+  stricter than the loader's superset — the M6 expiry-dialect lesson applied
+  proactively; review round 1 F10);
+  `source_sha` caller-supplied (git sha40, loader-gated); `verifier_version` =
   `CAPTURE_VERIFIER_VERSION = '0.1.0'` (the capture tool's own version; the
   drift report keeps its own `1.0.0`). `revision`/`supersedes` from baseline
   (loader lineage rules apply).
@@ -1571,7 +1590,9 @@ Probe: read-only `kubectl get -o json` via ssh (pmd), STAGING claim held
 - **D-M7-13 (error dialect):** `CaptureError` with stable tokens:
   `capture_input_*` (shape), `capture_unclassified_workload`,
   `capture_unresolved_image`, `capture_pvc_missing`,
-  `capture_image_not_in_roster`, `capture_manifest_invalid`. Deterministic
+  `capture_image_not_in_roster`, `capture_image_roster_size_mismatch`,
+  `capture_input_duplicate_workload`, `capture_input_duplicate_pvc`,
+  `capture_hub_missing`, `capture_manifest_invalid`. Deterministic
   messages; no timestamps in messages (determinism).
 
 ### Contract under test (new module `capture_test.py`)
@@ -1622,6 +1643,71 @@ evidence_policy, migration jobs, hub claim/pv/security, rosters) come from
 the dry-run baseline record assembled from live read-only capture + frozen
 references — the dry-run artifact must cite their sources row by row; the
 tool validates shapes, not their provenance.
+
+### M7 implementation record (RED→GREEN, 2026-12-17)
+
+RED: `python -m unittest capture_test` → `ModuleNotFoundError: No module
+named 'capture'` (import failure of the absent module, M4/M5/M6 precedent).
+GREEN: `capture.py` implemented; first full run exposed one implementation
+bug (manifest container `digest` built with the `@sha256:` marker, leaking
+the `@` — loader `baseline_manifest_bad_digest`), fixed in the same cycle.
+Four test-side fixture defects also fixed before the first green run: STS
+fixture status lacked the three status ints (probe3 then grounded the live
+shape: k3s DOES report `updatedReplicas`/`currentReplicas`, NOT
+`fullyLabeledReplicas`); `test_extra_workload_halts` appended a raw kubectl
+item instead of a parsed snapshot entry; a first-run-mode assertion compared
+a list to a set; the loader-gate test used a baseline violation that is a
+drift consistency check rather than a loader check (replaced with
+`revision=0`). Suite: 360/360 local AND canonical docker
+(`PYTHONDONTWRITEBYTECODE=1`, `--network none`); hygiene gates clean
+(frozen-path diff empty; zero `\b(16|45|19|18|22)\b` in both new modules;
+no `__pycache__`). Commit `a9bba78c1d0b`, pushed.
+
+### M7 review round 1 (fresh adversarial, 31 mutation probes): APPROVE
+
+Method: fresh read-only auditor; full read of both M7 files + the plan +
+loader/drift/archive contracts; 31 mutation probes and 30 edge-case probes
+on temp copies (`m7_review_r1`); canonical docker re-run; hygiene gates
+re-verified independently. Result: **APPROVE** — all D-M7-1..13 implemented
+as specified; 23/30 mutations caught (1 equivalent mutant, 6 real test
+gaps); no blocker/major findings.
+
+Disposition (applied in the disposition commit, D-M7 decisions amended
+above):
+- F1 (minor): `build_candidate` docstring no longer promises "raises only
+  CaptureError" for hand-rolled inputs; the internal-contract precondition
+  (parse_snapshot output + validated baseline) is now explicit.
+- F2 (minor): `_int_or_none` rejects negative generation/observedGeneration/
+  status ints (aligns with `drift._require_int_or_none`); tests added.
+- F3 (minor): fail-closed duplicate guards — `capture_input_duplicate_workload`
+  (kind,name) and `capture_input_duplicate_pvc`; tests added.
+- F4 (minor): item `kind` validated against the list position
+  (`capture_input_bad_workload`); the plan-promised kind-guard test added.
+- F5 (minor): six coverage gaps closed with focused tests — malformed digest
+  hex; canonical-digest form pinned byte-exactly + NaN rejection;
+  registry:port image forms (tag strip preserves ports); manifest↔snapshot
+  PVC non-aliasing; `capture_digest`/`parse_snapshot` non-mapping guards;
+  marker-name check pinned.
+- F6 (minor): `image_roster`/`actor_roster`/`leaf_roster` type-checked in
+  baseline validation (list of non-empty strings); tests added.
+- F7 (nit, hub half): hub absence now fails closed (`capture_hub_missing`) —
+  upgraded from dry-run checklist to a tool gate, because a capture missing
+  the custody target would otherwise verify clean. The dataPVC↔pvcs
+  cross-check stays a dry-run checklist item.
+- F8 (nit): marker must carry `kind: 'ConfigMap'`; tests added.
+- F9 (nit): `diff_manifests` docstring records the loader-valid-input
+  expectation (no behavior change; note-only finding).
+- F10 (nit): first-run assertion strengthened (row set == top-level keys,
+  not a tautology); `captured_at` canonical uppercase-Z ENFORCED by the tool
+  (stricter than the loader superset — M6 dialect lesson applied
+  proactively); sha40 delegation tests added.
+- F11 (nit, plan-side): D-M7-13 token list completed
+  (`capture_image_roster_size_mismatch` was already implemented per
+  D-M7-8; plan list was incomplete).
+
+Suite after disposition: 379/379 local. Dry-run checklist additions (F7
+residual): the dry-run artifact must confirm the hub Deployment and the
+marker `dataPVC` PVC are present and Bound in the capture document.
 
 ## Waiver design (anti-sprawl — all required)
 

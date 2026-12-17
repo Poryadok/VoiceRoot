@@ -70,6 +70,13 @@ _SNAPSHOT_STATUS_FIELDS = ('updatedReplicas', 'readyReplicas',
 _DIGEST_MARKER = '@sha256:'
 _HEX64_RE = re.compile(r'^[0-9a-f]{64}$')
 
+# Canonical UTC stamp emitted by M7+ (the M6 expiry-dialect lesson:
+# uppercase Z, no offsets, no lowercase form). The loader accepts a
+# superset; the capture tool is deliberately stricter so candidate
+# manifests always carry canonical timestamps.
+_CANONICAL_TIMESTAMP_RE = re.compile(
+    r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$')
+
 
 class CaptureError(Exception):
     """Capture failure carrying a stable snake_case reason token."""
@@ -201,6 +208,10 @@ def _parse_marker(configmap):
     if not isinstance(configmap, dict):
         _fail('capture_input_bad_marker',
               'marker: expected the raw ConfigMap mapping')
+    if configmap.get('kind') != 'ConfigMap':
+        _fail('capture_input_bad_marker',
+              'marker: expected the raw ConfigMap object (kind must be '
+              f'"ConfigMap", got {configmap.get("kind")!r})')
     metadata = configmap.get('metadata')
     if not isinstance(metadata, dict):
         _fail('capture_input_bad_marker',
@@ -229,9 +240,11 @@ def _parse_marker(configmap):
 def _int_or_none(value, what):
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, int):
+    if isinstance(value, bool) or not isinstance(value, int) \
+            or value < 0:
         _fail('capture_input_bad_workload',
-              f'{what}: expected an integer or null, got {value!r}')
+              f'{what}: expected a non-negative integer or null, got '
+              f'{value!r}')
     return value
 
 
@@ -277,6 +290,11 @@ def _parse_workload(item, kind, doc, pvc_index):
     if not isinstance(item, dict):
         _fail('capture_input_bad_type',
               f'{kind} item: expected a mapping')
+    if item.get('kind') != kind:
+        _fail('capture_input_bad_workload',
+              f'{kind} list: an item carries kind='
+              f'{item.get("kind")!r}; expected {kind!r} (the kind is '
+              'pinned by the list position, never by the item itself)')
     metadata = item.get('metadata')
     if not isinstance(metadata, dict):
         _fail('capture_input_bad_workload',
@@ -392,13 +410,29 @@ def parse_snapshot(doc):
         if not isinstance(pvc_name, str) or not pvc_name:
             _fail('capture_input_bad_type',
                   'pvcs: every item must carry metadata.name')
+        if pvc_name in pvc_index:
+            _fail('capture_input_duplicate_pvc',
+                  f'pvcs: duplicate PVC name {pvc_name!r}')
         pvc_index[pvc_name] = pvc
 
     workloads = []
+    seen_workloads = set()
     for item in _list_items(doc['deployments'], 'deployments'):
-        workloads.append(_parse_workload(item, 'Deployment', doc, pvc_index))
+        entry = _parse_workload(item, 'Deployment', doc, pvc_index)
+        key = (entry['kind'], entry['name'])
+        if key in seen_workloads:
+            _fail('capture_input_duplicate_workload',
+                  f'deployments: duplicate workload {entry["name"]!r}')
+        seen_workloads.add(key)
+        workloads.append(entry)
     for item in _list_items(doc['statefulsets'], 'statefulsets'):
-        workloads.append(_parse_workload(item, 'StatefulSet', doc, pvc_index))
+        entry = _parse_workload(item, 'StatefulSet', doc, pvc_index)
+        key = (entry['kind'], entry['name'])
+        if key in seen_workloads:
+            _fail('capture_input_duplicate_workload',
+                  f'statefulsets: duplicate workload {entry["name"]!r}')
+        seen_workloads.add(key)
+        workloads.append(entry)
     workloads.sort(key=lambda entry: (entry['kind'], entry['name']))
 
     return {'namespace': loader.NAMESPACE, 'marker': marker,
@@ -444,6 +478,17 @@ def _validate_baseline(baseline):
                       f'{classified[name]!r} and {class_key!r}')
             seen.add(name)
             classified[name] = class_key
+
+    for roster_key in ('image_roster', 'actor_roster', 'leaf_roster'):
+        value = baseline[roster_key]
+        if not isinstance(value, list):
+            _fail('capture_input_bad_baseline',
+                  f'baseline.{roster_key}: expected a list')
+        for entry in value:
+            if not isinstance(entry, str) or not entry:
+                _fail('capture_input_bad_baseline',
+                      f'baseline.{roster_key}: every entry must be a '
+                      'non-empty string')
 
     hub = baseline['hub']
     if not isinstance(hub, dict):
@@ -523,9 +568,13 @@ def _check_roster(baseline, workloads):
 def build_candidate(snapshot, baseline, captured_at, source_sha, digest):
     """Build the candidate manifest from a parsed snapshot + baseline.
 
-    The candidate is validated with the loader before being returned
+    Contract: ``snapshot`` must be the output of :func:`parse_snapshot` and
+    ``baseline`` the caller's classification record (validated here for
+    shape). Feeding hand-rolled structures that violate those internal
+    contracts may raise :class:`CaptureError` or a plain Python exception;
+    the candidate is validated with the loader before being returned
     (D-M7-11); any loader rejection surfaces as
-    ``capture_manifest_invalid``. Raises only :class:`CaptureError`.
+    ``capture_manifest_invalid``.
     """
     for value, what in ((captured_at, 'captured_at'),
                         (source_sha, 'source_sha'),
@@ -533,9 +582,19 @@ def build_candidate(snapshot, baseline, captured_at, source_sha, digest):
         if not isinstance(value, str) or not value:
             _fail('capture_input_bad_type',
                   f'{what}: expected a non-empty string')
+    if not _CANONICAL_TIMESTAMP_RE.fullmatch(captured_at):
+        _fail('capture_input_bad_type',
+              'captured_at: expected a canonical UTC timestamp '
+              '(YYYY-MM-DDTHH:MM:SS[.fff]Z with an uppercase Z)')
 
     classified = _validate_baseline(baseline)
     hub_name = baseline['hub']['name']
+
+    snapshot_names = {entry['name'] for entry in snapshot['workloads']}
+    if hub_name not in snapshot_names:
+        _fail('capture_hub_missing',
+              f'hub {hub_name!r} is not present in the capture document; '
+              'hub custody requires the live hub Deployment to be captured')
 
     workloads = []
     for entry in snapshot['workloads']:
@@ -715,6 +774,11 @@ def diff_manifests(reference, candidate):
     changed fields, ``marker/...``, ``generated_from/...`` and whole-field
     rows for the remaining top-level keys. Rows are sorted by (op, path);
     inputs are never mutated.
+
+    Both inputs are expected to be loader-valid manifests (the dry run
+    diffs a frozen reference against a capture-produced candidate);
+    malformed structures are not diagnosed — non-mapping workload entries
+    are ignored and duplicate workload keys collapse.
     """
     if not isinstance(candidate, dict):
         _fail('capture_input_bad_type',

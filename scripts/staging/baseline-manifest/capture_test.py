@@ -24,6 +24,7 @@ outputs and inputs are never mutated (M6 discipline).
 
 import copy
 import hashlib
+import json
 import os
 import tempfile
 import unittest
@@ -103,6 +104,8 @@ ROSTER = sorted({
 
 def _marker():
     return {
+        'kind': 'ConfigMap',
+        'apiVersion': 'v1',
         'metadata': {
             'name': 'voice-nats-generation',
             'uid': 'cbafb90c-6974-4642-86d6-09b2eef1c843',
@@ -315,6 +318,44 @@ class TestCaptureDocumentShape(unittest.TestCase):
             capture.parse_snapshot(doc)
         self.assertEqual('capture_input_bad_marker', ctx.exception.reason)
 
+    def test_marker_must_be_a_configmap(self):
+        # D-M7-3: the marker is the raw ConfigMap object; a Secret-shaped
+        # object (or one stripped of its kind) must not pass.
+        for kind in ('Secret', None):
+            doc = capture_document()
+            if kind is None:
+                del doc['marker']['kind']
+            else:
+                doc['marker']['kind'] = kind
+            with self.assertRaises(capture.CaptureError) as ctx:
+                capture.parse_snapshot(doc)
+            self.assertEqual('capture_input_bad_marker',
+                             ctx.exception.reason)
+
+    def test_duplicate_workload_name_fails(self):
+        doc = capture_document()
+        doc['deployments']['items'].append(
+            copy.deepcopy(doc['deployments']['items'][0]))
+        with self.assertRaises(capture.CaptureError) as ctx:
+            capture.parse_snapshot(doc)
+        self.assertEqual('capture_input_duplicate_workload',
+                         ctx.exception.reason)
+
+    def test_duplicate_pvc_name_fails(self):
+        doc = capture_document()
+        doc['pvcs']['items'].append(
+            copy.deepcopy(doc['pvcs']['items'][0]))
+        with self.assertRaises(capture.CaptureError) as ctx:
+            capture.parse_snapshot(doc)
+        self.assertEqual('capture_input_duplicate_pvc',
+                         ctx.exception.reason)
+
+    def test_non_dict_document_fails(self):
+        for bad in (None, 'nope', 7, ['x']):
+            with self.assertRaises(capture.CaptureError) as ctx:
+                capture.parse_snapshot(bad)
+            self.assertEqual('capture_input_bad_type', ctx.exception.reason)
+
     def test_list_shapes(self):
         for key in ('deployments', 'statefulsets', 'pvcs'):
             doc = capture_document()
@@ -379,6 +420,49 @@ class TestImageNormalization(unittest.TestCase):
             capture.parse_snapshot(doc)
         self.assertEqual('capture_input_bad_image', ctx.exception.reason)
 
+    def test_malformed_digest_hex_fails(self):
+        # Pins the digest shape: exactly 64 lowercase hex after @sha256:.
+        bad_digests = (
+            'a' * 63,                    # too short
+            'a' * 65,                    # too long
+            'g' * 64,                    # non-hex characters
+            'A' * 64,                    # uppercase hex
+        )
+        for bad in bad_digests:
+            doc = capture_document()
+            doc['deployments']['items'][0]['spec']['template']['spec'][
+                'containers'][0]['image'] = REGISTRY + 'gateway@sha256:' + bad
+            with self.assertRaises(capture.CaptureError) as ctx:
+                capture.parse_snapshot(doc)
+            self.assertEqual('capture_input_bad_image',
+                             ctx.exception.reason, msg=bad)
+
+    def test_registry_port_forms_preserved(self):
+        # drift._split_image allows registry ports; _strip_tag must only
+        # remove the tag after the last '/', never the port.
+        digest = _hex('ported')
+        base = 'registry.example:5000/team/app'
+        cases = (
+            (base + '@sha256:' + digest, base + '@sha256:' + digest),
+            (base + ':v1@sha256:' + digest, base + '@sha256:' + digest),
+        )
+        for spec_image, expected in cases:
+            doc = capture_document()
+            doc['deployments']['items'][0]['spec']['template']['spec'][
+                'containers'][0]['image'] = spec_image
+            entry = _entry(capture.parse_snapshot(doc), 'voice-gateway')
+            self.assertEqual(expected, entry['containers'][0]['image'])
+
+    def test_tag_only_registry_port_resolved(self):
+        spec_image = 'registry.example:5000/team/app:stable'
+        resolved = 'registry.example:5000/team/app@sha256:' + _hex('ported2')
+        doc = capture_document()
+        doc['deployments']['items'][0]['spec']['template']['spec'][
+            'containers'][0]['image'] = spec_image
+        doc['resolved_images'][spec_image] = resolved
+        entry = _entry(capture.parse_snapshot(doc), 'voice-gateway')
+        self.assertEqual(resolved, entry['containers'][0]['image'])
+
     def test_non_string_image_fails(self):
         doc = capture_document()
         doc['deployments']['items'][0]['spec']['template']['spec'][
@@ -442,6 +526,31 @@ class TestSnapshotAssembly(unittest.TestCase):
         self.assertIn(('Deployment', HUB), names)
         self.assertEqual(len(names), len(COHORT) + len(SUCCESSORS)
                          + len(INFRA_DEPLOYS) + len(STS_ROWS) + 1)
+
+    def test_negative_generation_fails(self):
+        # Capture fails closed at parse time instead of leaking a snapshot
+        # that drift would reject (drift._require_int_or_none enforces >= 0).
+        doc = capture_document()
+        doc['deployments']['items'][0]['metadata']['generation'] = -5
+        with self.assertRaises(capture.CaptureError) as ctx:
+            capture.parse_snapshot(doc)
+        self.assertEqual('capture_input_bad_workload', ctx.exception.reason)
+
+    def test_negative_status_int_fails(self):
+        doc = capture_document()
+        doc['deployments']['items'][0]['status']['readyReplicas'] = -1
+        with self.assertRaises(capture.CaptureError) as ctx:
+            capture.parse_snapshot(doc)
+        self.assertEqual('capture_input_bad_workload', ctx.exception.reason)
+
+    def test_item_kind_must_match_list(self):
+        # The kind is pinned by the list position; an item claiming a
+        # different kind must not slip through.
+        doc = capture_document()
+        doc['deployments']['items'][0]['kind'] = 'ReplicaSet'
+        with self.assertRaises(capture.CaptureError) as ctx:
+            capture.parse_snapshot(doc)
+        self.assertEqual('capture_input_bad_workload', ctx.exception.reason)
 
     def test_missing_replicas_fails_without_default(self):
         doc = capture_document()
@@ -638,6 +747,29 @@ class TestClassification(unittest.TestCase):
             capture.capture(capture_document(), base, CAPTURED_AT, SOURCE_SHA)
         self.assertEqual('capture_input_bad_baseline', ctx.exception.reason)
 
+    def test_hub_must_be_present_in_capture(self):
+        # Hub custody requires the live hub Deployment; a capture document
+        # missing it must fail closed rather than verify clean.
+        doc = capture_document()
+        doc['deployments']['items'] = [
+            item for item in doc['deployments']['items']
+            if item['metadata']['name'] != HUB]
+        with self.assertRaises(capture.CaptureError) as ctx:
+            capture.capture(doc, baseline(), CAPTURED_AT, SOURCE_SHA)
+        self.assertEqual('capture_hub_missing', ctx.exception.reason)
+
+    def test_rosters_must_be_lists_of_strings(self):
+        for key in ('image_roster', 'actor_roster', 'leaf_roster'):
+            for bad in ('abc', 7, ['ok', 3], ['ok', '']):
+                base = baseline()
+                base[key] = bad
+                with self.assertRaises(capture.CaptureError) as ctx:
+                    capture.capture(capture_document(), base, CAPTURED_AT,
+                                    SOURCE_SHA)
+                self.assertEqual('capture_input_bad_baseline',
+                                 ctx.exception.reason,
+                                 msg=f'{key}={bad!r}')
+
 
 class TestCandidateManifest(unittest.TestCase):
     def test_candidate_passes_loader_validation(self):
@@ -676,6 +808,71 @@ class TestCandidateManifest(unittest.TestCase):
         self.assertRegex(digest_a, r'^[0-9a-f]{64}$')
         reordered = {key: doc[key] for key in reversed(list(doc))}
         self.assertEqual(digest_a, capture.capture_digest(reordered))
+
+    def test_capture_digest_canonical_form_pinned(self):
+        # Pins the D-M7-9 canonicalization byte-exactly with an independent
+        # implementation: sort_keys, compact separators, no NaN/Infinity.
+        doc = capture_document()
+        expected = hashlib.sha256(
+            json.dumps(doc, sort_keys=True, separators=(',', ':'),
+                       allow_nan=False).encode('utf-8')).hexdigest()
+        self.assertEqual(expected, capture.capture_digest(doc))
+
+    def test_capture_digest_rejects_non_finite_numbers(self):
+        doc = capture_document()
+        doc['deployments']['items'][0]['spec']['replicas'] = float('nan')
+        with self.assertRaises(capture.CaptureError) as ctx:
+            capture.capture_digest(doc)
+        self.assertEqual('capture_input_bad_type', ctx.exception.reason)
+
+    def test_capture_digest_rejects_non_mapping(self):
+        for bad in (None, 'nope', 7, ['x']):
+            with self.assertRaises(capture.CaptureError) as ctx:
+                capture.capture_digest(bad)
+            self.assertEqual('capture_input_bad_type', ctx.exception.reason)
+
+    def test_marker_name_must_match_engine_constant(self):
+        doc = capture_document()
+        doc['marker']['metadata']['name'] = 'some-other-configmap'
+        with self.assertRaises(capture.CaptureError) as ctx:
+            capture.parse_snapshot(doc)
+        self.assertEqual('capture_input_bad_marker', ctx.exception.reason)
+
+    def test_manifest_pvc_does_not_alias_snapshot(self):
+        result = _capture()
+        manifest_pvc = next(
+            w for w in result['manifest']['workloads']
+            if w['name'] == 'voice-postgres')['pvc']
+        snapshot_pvc = _entry(result['snapshot'], 'voice-postgres')['pvc']
+        self.assertEqual(snapshot_pvc, manifest_pvc)
+        self.assertIsNot(snapshot_pvc, manifest_pvc)
+        manifest_pvc['uid'] = 'mutated'
+        self.assertNotEqual('mutated', snapshot_pvc['uid'])
+
+    def test_captured_at_must_be_canonical_uppercase_z(self):
+        # D-M7-9 + the M6 expiry-dialect lesson: M7+ emits canonical
+        # uppercase-Z stamps. The loader accepts a superset (offsets,
+        # lowercase); the capture tool is deliberately stricter.
+        for bad in ('2026-12-17T00:00:00+00:00', '2026-12-17t00:00:00z',
+                    '2026-12-17 00:00:00Z', '2026-12-17'):
+            with self.assertRaises(capture.CaptureError) as ctx:
+                capture.capture(capture_document(), baseline(), bad,
+                                SOURCE_SHA)
+            self.assertEqual('capture_input_bad_type',
+                             ctx.exception.reason, msg=bad)
+
+    def test_source_sha_format_delegated_to_loader_gate(self):
+        # Empty is caught by the capture's own non-empty check; every other
+        # malformed form reaches the loader gate (D-M7-11).
+        with self.assertRaises(capture.CaptureError) as ctx:
+            capture.capture(capture_document(), baseline(), CAPTURED_AT, '')
+        self.assertEqual('capture_input_bad_type', ctx.exception.reason)
+        for bad in ('abc', 'a' * 39, 'a' * 41, 'A' * 40):
+            with self.assertRaises(capture.CaptureError) as ctx:
+                capture.capture(capture_document(), baseline(), CAPTURED_AT,
+                                bad)
+            self.assertEqual('capture_manifest_invalid',
+                             ctx.exception.reason, msg=bad)
 
     def test_marker_from_capture(self):
         result = _capture()
@@ -769,10 +966,12 @@ class TestDiff(unittest.TestCase):
         rows = capture.diff_manifests(None, candidate)
         self.assertTrue(rows)
         self.assertEqual({'added'}, set(row['op'] for row in rows))
-        paths = {row['path'] for row in rows}
-        self.assertIn('workloads', paths)
-        self.assertIn('marker', paths)
-        self.assertEqual(sorted(paths), sorted(set(row['path'] for row in rows)))
+        # One row per top-level key, exactly (pins the row set, not a
+        # tautology).
+        self.assertEqual(set(candidate),
+                         {row['path'] for row in rows})
+        self.assertEqual(len(rows), len(candidate))
+        self.assertTrue(all(row['before'] is None for row in rows))
 
     def test_class_change_row(self):
         candidate = self._candidate()
