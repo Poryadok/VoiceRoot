@@ -30,9 +30,10 @@ Grounded on the M8 implementation plan (ExecPlan "M8 implementation plan"):
   violations — every value mismatch is a FINDING.
 
 Fixtures reuse ``capture_test`` shapes; the hub Deployment fixture adds
-the frozen custody structure verified against the live capture document
-of 2026-12-17 (probe: jsdata PVC volume, pod fsGroup + policy, nats
-container uid/gid/nonRoot, Bound PVC with the hub PV).
+the frozen custody structure AND values verified against the live capture
+document of 2026-12-17 (probe: jsdata PVC volume, pod fsGroup 10000 +
+policy OnRootMismatch, nats container uid/gid 10000/nonRoot true, Bound
+PVC with the hub PV).
 """
 
 import copy
@@ -53,10 +54,10 @@ HUB_CLAIM = 'voice-nats-jsdata-x'
 HUB_PV = 'pvc-hub-0'
 
 SECURITY = {
-    'fsGroup': 1000,
+    'fsGroup': 10000,
     'fsGroupChangePolicy': 'OnRootMismatch',
-    'runAsUser': 1000,
-    'runAsGroup': 1000,
+    'runAsUser': 10000,
+    'runAsGroup': 10000,
     'runAsNonRoot': True,
 }
 
@@ -281,6 +282,18 @@ class HubCustodyTest(unittest.TestCase):
             baseline_runner.verify_hub_custody(self.manifest, None)
         with self.assertRaises(baseline_runner.RunnerError):
             baseline_runner.verify_hub_custody(self.manifest, {'no': 'doc'})
+
+    def test_manifest_without_hub_key_raises(self):
+        manifest = copy.deepcopy(self.manifest)
+        del manifest['hub']
+        with self.assertRaises(baseline_runner.RunnerError):
+            baseline_runner.verify_hub_custody(manifest, self.doc)
+
+    def test_manifest_without_hub_security_raises(self):
+        manifest = copy.deepcopy(self.manifest)
+        del manifest['hub']['security']
+        with self.assertRaises(baseline_runner.RunnerError):
+            baseline_runner.verify_hub_custody(manifest, self.doc)
 
 
 class ConsumerContractTest(unittest.TestCase):
