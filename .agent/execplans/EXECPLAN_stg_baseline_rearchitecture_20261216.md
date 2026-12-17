@@ -1747,6 +1747,63 @@ Suite after N1/N2 disposition: 381/381 local AND canonical docker
 no `__pycache__`). M7 code PR now has two APPROVE rounds → ready for the
 M7b dry run.
 
+### M7b dry-run record (read-only, claim held, 2026-12-17)
+
+Procedure: re-ran the capture-document probe on the node under the held
+STAGING claim (`4fec503c…`, window `584fc3f8…`, state=held re-verified this
+session): resolved=9, unresolved=0 → `capture_doc.json` (218592 bytes). The
+baseline record v1 was assembled locally from the live capture + frozen
+references — every field cited row by row (`baseline_record_v1.json`; the
+tool validates shapes, not provenance — M7 risks note). Ran
+`capture.capture()` with `source_sha=4842501b2136…` and `captured_at` =
+capture-document mtime canonicalized to UTC Z (`2026-12-17T08:58:31Z`).
+
+Candidate v1: revision 1, supersedes null, 35 workloads (21 cohort + 3
+successor + 11 infra; hub = custody, never a workload), marker projected to
+the 3-key engine contract, image_roster 26 (25 live + renderer), actor 19 /
+leaf 18, proof_requirements 19×4, migration.databases 16 / jobs [] (recorded
+gap), consumer contract 15 streams / 42 pairs from `deployed-contract.json`
+with PROVISIONAL digest `MEDIA_ABORT_ACTIVE` (live JetStream re-verification
+deferred to M8), evidence_policy {} (recorded gap — root-owned node files →
+M11), waivers [], review block with `gis_provenance_ref
+owner-record:d859e8ed8238` (coexists, NOT replaced).
+
+Equivalence re-proven on REAL inputs (closes the HARD GAP — no fixture
+represents the live cluster):
+- `drift.verify(candidate, snapshot, 'steady')` → ok=True, findings=[]
+  (verifier 1.0.0, revision 1); ceremony + scaled observations also clean.
+- 5 snapshot mutation probes ALL halted with expected halt codes:
+  `drift_digest_mismatch`, `drift_replicas_mismatch`,
+  `drift_marker_data_mismatch`, `drift_workload_missing`,
+  `drift_uid_mismatch`; pristine re-verify clean afterwards.
+- YAML round-trip through `loader.load_manifest` identical.
+- Dry-run checklist 39/39 pass, including the F7 residuals: hub Deployment
+  present; marker `dataPVC` PVC present AND Bound; hub jsdata claim == marker
+  dataPVC; PV == `pvc-cca61497…`; hub security == frozen `stage_runtime.py:
+  33-38` (verified identical live).
+
+Digest cross-check (evidence): live capture vs TT STAGING observed.images
+(operation 17, 2026-12-15T21:26:22Z): 23/23 byte-identical, 0 mismatched.
+Recorded gaps (not drift): `voice-federation-federation` and
+`voice-minio-minio` have no op-17 entries (added after the observation
+window); `voice-p3-principal-jwks` runs a foreign nginx image. The
+ExecPlan:1439 digest prefixes are census-time snapshots superseded by the
+op-17 observation.
+
+Diff dispositioning: every delta vs frozen-22 dispositioned row by row
+(`diff_dispositions_v1.json`): cohort rep-0 = frozen CORE+web+developer-
+portal (ExecPlan:692); successors/infra admitted via manifest (never
+waivers — waiver design #6); the intra-generation PVC drift is exactly why
+the hub claim is captured live; roster +federation +minio +renderer;
+jobs/evidence/contract-digest gaps recorded. Five artifacts attached to the
+TT card `OPS-STG-SUCCESSOR-ADMISSION-R1-V1`: candidate_manifest_v1.yaml,
+baseline_record_v1.json, dryrun_checklist_v1.json, equivalence_report_v1.json,
+diff_dispositions_v1.json. No repo code changed; no cluster mutation; no
+Stage-B/C commands.
+
+Next: M8 runner (the live JetStream contract check replaces the provisional
+digest; hub custody verification lands here per D-M2-4).
+
 ## Waiver design (anti-sprawl — all required)
 
 1. **Consume-on-rebaseline:** a waiver is consumed by exactly one baseline revision;
@@ -2019,6 +2076,16 @@ M7b dry run.
   `.replace` on a non-string expiry would leak AttributeError); M7 must emit
   canonical uppercase `Z` expiries so the trap never fires in generated
   manifests. Two-review rule satisfied. **M6 waiver mechanism DONE.**
+- [x] M7: capture tooling — DONE. RED→GREEN + two fresh adversarial APPROVE
+  rounds (31 mutation probes + round-2 re-verification); suite 381/381 local
+  + canonical docker; N1/N2 dispositions landed (`4842501b2136`, pushed).
+  Records: "M7 implementation record" + review rounds above.
+- [x] M7b: read-only dry run — DONE. Live capture probe (resolved=9 /
+  unresolved=0) under the held claim; candidate v1 + equivalence re-proof on
+  real inputs (steady clean, 5/5 mutation probes halt, YAML round-trip
+  identical, checklist 39/39); 23/23 observed digests byte-identical vs TT
+  op-17; diff dispositions cover every delta vs frozen-22; five artifacts
+  attached to the TT card. Next: M8 runner.
 - [ ] M2-M10: merge (after M3+ reviews; M4+ follow).
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 
