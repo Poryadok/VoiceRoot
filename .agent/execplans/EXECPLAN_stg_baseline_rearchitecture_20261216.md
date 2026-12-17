@@ -1064,6 +1064,39 @@ recorded limitation, covered by the consumers axis.
 
 Round 2 (fresh adversarial, post-disposition) next; on APPROVE, M4 done.
 
+### M4 review round 2 (fresh adversarial, post-disposition): APPROVE
+
+Disposition commit `34b459f` verified docs-only (ExecPlan only, no .py); the
+MINOR-1 fix wording cross-checked against the engine (`drift.py:496-498`
+hub-collision check; `drift.py:689` hub exemption `entry['name'] != hub_name`)
+— accurate. Mandatory verifications: D-M4-1 frozen-path diff EMPTY, diff vs
+master additions-only; D-M4-2 no-literal grep zero matches + per-helper read
+(all `derive_*` structural; `actor == leaf + gateway` not asserted). Fresh
+probes all clean: execution-order independence, 20× determinism
+(byte-identical `json.dumps`), non-leaf-actor false-positive probe (a
+consistent manifest with an extra non-leaf actor stays clean — the key D-M4-2
+boundary), JSON-safety of multi-finding reports, suite 204/204.
+
+- **M4-MINOR-2 (fixed in `8175b40`, test-only):** surviving mutation
+  `derive_roster_count → len(manifest['workloads'])` — the baseline fixture
+  carries one roster entry per workload (4:4 coincidence), so no test could
+  tell the two counts apart. Fix WITHOUT touching shared
+  `drift_test.valid_manifest()` (112 drift tests depend on it): a new
+  `TestDerivedCounts.test_roster_count_is_discriminating_against_workload_count`
+  appends a non-container roster entry (`nats-hub-config-renderer`, documented
+  legitimate in `archive.py:57-58`) inside the test module and asserts the
+  roster count moves with the roster while the workload count stays put, and
+  the report stays clean (engine checks containers ⊆ roster, never reverse —
+  `drift.py:501`). Verified: the mutation now fails exactly this one test
+  (`5 != 4`); suite 204 → 205 GREEN locally AND canonical docker; no-literal
+  grep still zero.
+- **Observations (accepted):** the closure field→axis link is by method name
+  (inherent to a test-defined closure); databases count has no dedicated axis
+  (folded into the jobs axis; the derivation is structural so zero-patch holds).
+
+**M4 DONE** (implementation + two APPROVE review rounds; MINOR-1 and MINOR-2
+both fixed). Suite 205/205. Next: M5 differential oracle (mandatory gate).
+
 ## Waiver design (anti-sprawl — all required)
 
 1. **Consume-on-rebaseline:** a waiver is consumed by exactly one baseline revision;
@@ -1141,12 +1174,14 @@ Round 2 (fresh adversarial, post-disposition) next; on APPROVE, M4 done.
   disposition, observations closed test-only). Suite 185/185 local +
   canonical docker. Commits `9945f02`, `fec97a6`, `f83324b`, `117e1b6`,
   `381927b`, + round-2 disposition.
-- [x] M4: parameterized invariant tests — implementation DONE (test-only). New
-  module `invariants_test.py` (19 tests): derived counts, enforced-relationship
-  invariants through `drift.verify`, reparameterization acceptance criterion
-  (grow/shrink per axis), archive closure. No cluster-count literal in the
-  module (grep-verified); frozen path byte-identical to master. Suite 204/204
-  local + canonical docker. Commit `14f5aec`. Two reviews next.
+- [x] M4: parameterized invariant tests — DONE (test-only, two APPROVE review
+  rounds). New module `invariants_test.py` (20 tests): derived counts,
+  enforced-relationship invariants through `drift.verify`, reparameterization
+  acceptance criterion (grow/shrink per axis), archive closure, discriminating
+  roster-count test. No cluster-count literal in the module (grep-verified);
+  frozen path byte-identical to master. Suite 205/205 local + canonical docker.
+  Commits `14f5aec`, `aa1b5d1`, `34b459f`, `8175b40` (MINOR-2 fix).
+- [ ] M5: differential oracle (mandatory gate) — next.
 - [ ] M2-M10: merge (after M3+ reviews; M4+ follow).
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 
