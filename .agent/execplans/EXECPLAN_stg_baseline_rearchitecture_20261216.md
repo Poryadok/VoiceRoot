@@ -81,8 +81,9 @@ chose the latter.
     - Hub/PVC custody structure `stage_runtime.py:26-40` (`selected_store_descriptor`).
     - Retained-evidence file set `operator_retirement.py:1411-1426`.
     - Canonicalization rules (revision-annotation exclusion) README:125-131.
-    - Namespace constants `guard.NS`, `compiler.py:306`, `normalize.py:111`,
-      `stage_runtime.py:23` — **deliberately stay fixed/fail-closed, NOT manifest data.**
+    - Namespace constants `guard.NS`, `compiler.py:306`, `normalize.py:44/80/155`
+      (`guard.NS` consumption; `:111` is the voice-nats name exclusion, not a
+      namespace pin), `stage_runtime.py:23` — **deliberately stay fixed/fail-closed, NOT manifest data.**
   - **Frozen-document pins that stay (immutable historical transition pins, NOT cluster-evolving):**
     `MEDIA_ABORT_OPERATION/CHECKPOINT/COMPATIBILITY/FINISH/JOURNAL` `operator_retirement.py:894-899`,
     checkpoint `bfa1426b…` (`stage-b-runner.py:104`), blocked `790a980a…`, installed-code sha
@@ -695,7 +696,7 @@ disposition record — manifest field | engine carve-out | frozen pin):
 | 7 | `MEDIA_ABORT_ACTIVE` digest | `operator_retirement.py:897`; checked `:1232,1295,1376,1428,1433` | frozen pin (doc) + manifest (live) | `consumer_contract.digest` carries the live contract digest; frozen checks pin historical docs. 45-consumer literal → M4 parameterized tests. Live JetStream contract check → M7/M8. |
 | 8 | hub/PVC custody structure | `stage_runtime.py:26-40` (`selected_store_descriptor`) | manifest + engine carve-out | `hub{name,claim,pv,security}` carries identity+security. Live hub custody deferred M8 (D-M2-4). Structural checks (single broker/volume, jsdata mount path) = engine custody carve-out. |
 | 9 | retained-evidence file set | `operator_retirement.py:1411-1426` | manifest | `evidence_policy.retained_files` (name→{sha256,bytes}, frozen shape). Consumed M7/M8. |
-| 10 | namespace | `guard.NS`, `compiler.py:306`, `normalize.py:111`, `stage_runtime.py:23` | carve-out (fixed/fail-closed) | Deliberately NOT manifest data. Manifest echoes `namespace==voice-staging` (engine constant); drift compares it. |
+| 10 | namespace | `guard.NS`, `compiler.py:306`, `normalize.py:44/80/155` (`guard.NS` consumption; `:111` is the voice-nats exclusion), `stage_runtime.py:23` | carve-out (fixed/fail-closed) | Deliberately NOT manifest data. Manifest echoes `namespace==voice-staging` (engine constant); drift compares it. |
 | 11 | canonicalization rules | README:125-131 (revision-annotation exclusion) | engine carve-out | Canonicalization is protocol, not data. A new churn-tolerance rule = reviewed PR. |
 | 12 | frozen-document pins | `MEDIA_ABORT_OPERATION/CHECKPOINT/…` `:894-899`; checkpoint `bfa1426b` (`stage-b-runner.py:104`); blocked `790a980a`; installed-code sha `:342`; ACL sha `:344` | frozen pin (stay) | Immutable historical transition pins, NOT cluster-evolving. Stay as-is. |
 | 13 | engine carve-outs | mutation protocol, live proofs, native JetStream byte integrity, no-replay invariants, evidence-custody rules, source-authority CI protocol | engine carve-outs | Inherently not declarative (audit B.1). Only their INPUTS become manifest-driven. |
@@ -787,6 +788,27 @@ Suite: 180/180 GREEN (64 loader + 107 drift + 9 archive) locally AND canonical
 docker `--network none`. Commits: `9945f02` (red suite), `fec97a6` (green impl).
 Two-review rule: round 1 (fresh adversarial) next.
 
+### M3 review round 1 (fresh adversarial, 107 probes): APPROVE
+
+No fail-open path, no non-`DriftError` escape, suite 180/180, archive record
+data-only and internally consistent. One MINOR + observations:
+
+- **M3-MINOR-1 (fixed):** `archive.py` `namespace` entry cited
+  `normalize.py:111` as a `guard.NS` consumption site, but :111 is the
+  voice-nats name exclusion (`rollout_target_nats_resource_forbidden`); the
+  actual consumption sites are `normalize.py:44/80/155`. Corrected in
+  `archive.py` (data-only, no runtime impact) and mirrored in this plan's
+  constants inventory. The same mis-citation was inherited from the audit.
+- **Coverage observations (closed test-only, implementation untouched):**
+  added three characterization tests — roster check phase-independence
+  (ceremony/steady/scaled), infra-class roster violation is halt-not-track
+  (workload drift is track per audit S5, but a manifest-internal consistency
+  check is always halt), and coexistence of a roster finding with a
+  container-set mismatch on the same workload (no masking). Suite 180 → 183
+  GREEN locally AND canonical docker.
+
+Round 2 (fresh adversarial, post-disposition) next; on APPROVE, M3 done.
+
 ## Waiver design (anti-sprawl — all required)
 
 1. **Consume-on-rebaseline:** a waiver is consumed by exactly one baseline revision;
@@ -862,7 +884,8 @@ Two-review rule: round 1 (fresh adversarial) next.
   disposition record + consistency checks); RED→GREEN done (180/180 local +
   canonical docker; roster-vs-containers check D-M3-1, image_roster guard
   D-M3-2, archive.py disposition record). Commits `9945f02` (red), `fec97a6`
-  (green). Two reviews next.
+  (green). Review round 1 APPROVE (107 probes); MINOR-1 citation fix +
+  coverage-observation tests closed (suite 183/183). Round 2 next.
 - [ ] M2-M10: merge (after M3+ reviews; M4+ follow).
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 
