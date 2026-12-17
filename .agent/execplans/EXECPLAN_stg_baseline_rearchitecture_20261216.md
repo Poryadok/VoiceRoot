@@ -993,9 +993,12 @@ Design notes (implementation decisions within the plan):
   produce two `(Deployment, <hub>)` entries and trip
   `drift_snapshot_duplicate_workload` (a shape raise, not a finding). The test
   instead mutates `hub.name` ONTO an existing workload name — every live
-  `(kind, name)` pair stays distinct, the collision finding fires, and the
-  stale hub record surfaces only as an (ignored, filtered) unexpected-workload
-  finding.
+  `(kind, name)` pair stays distinct, the collision finding fires. Note the
+  report is NOT clean in this case: the hub exemption only skips live entries
+  whose name equals `hub.name`, so the stale `voice-nats-pvc-candidate` record
+  (≠ the mutated `voice-analytics`) also surfaces as a genuine halt-severity
+  `drift_unexpected_workload` finding. The test correctly scopes to the
+  collision finding only and never asserts cleanliness for this mutation.
 - No-literal guarantee (D-M4-2): verified by `grep -E '\b(16|45|19|18|22)\b'`
   over the module — zero matches, including docstrings and comments. Archive
   count constants are selected by FIELD/disposition (never by the literal-
@@ -1021,6 +1024,45 @@ byte-identical to master (`git diff master -- scripts/staging/
 nats-rollout-preservation scripts/staging/nats-known-baseline
 scripts/staging/stage-b-ceremony` empty). Two independent adversarial review
 rounds next (round 2 must verify the frozen-path diff and the no-literal grep).
+
+### M4 review round 1 (fresh adversarial, 10 mutations): APPROVE
+
+No CRITICAL/MAJOR findings. All 10 requested mutations were CAUGHT (no missed
+mutation), in a temp copy outside the repo with hash-verified restores:
+deleting each of the five `_consistency_findings` checks fails exactly its
+violation test; making `_consistency_findings` return `[]` fails all five
+(strongest signal); inverting the roster direction fails the off-roster test;
+`derive_consumer_count` counting subjects (instead of durables) fails the
+consumers axis; `derive_cohort_count` counting all workloads, `derive_leaf_count`
+returning the actor count, and `derive_job_count` returning a fixed constant all
+fail the recount + reparameterization tests (D-M4-3's acceptance criterion is
+load-bearing — a hardcoded count breaks `test_jobs_axis_tracks_manifest`).
+Suite 204/204 GREEN; per-class counts 4/6/4/5; no-literal grep zero matches
+(plus an evasion scan for `0x`/`1_6` forms — none); frozen-path diff EMPTY;
+diff vs master is additions-only. Hub-collision test genuinely fires the finding
+and does NOT trip `drift_snapshot_duplicate_workload` (the plan's pitfall is
+correctly avoided). `assert_report_clean` is strict (`findings == []` AND `ok`).
+Recount tests judged non-tautological (mutations h/i/j prove they catch semantic
+redefinitions); the consumers baseline blind spot (1 subject = 1 durable) is the
+recorded limitation, covered by the consumers axis.
+
+- **M4-MINOR-1 (fixed):** the implementation record described the hub-mutation
+  report as having the stale hub record "surface only as an (ignored, filtered)
+  unexpected-workload finding". Inaccurate: the hub exemption only skips entries
+  whose name equals `hub.name`, so `voice-nats-pvc-candidate` (≠ the mutated
+  `voice-analytics`) also yields a genuine halt-severity `drift_unexpected_workload`
+  finding; the report is not clean. The TEST module was already correct (it
+  scopes to the collision finding and never asserts cleanliness) — only the
+  record prose was imprecise. Corrected above.
+- **Observations (accepted, not defects):** (1) the closure field→axis link is
+  by method name, not behavior — inherent to a test-defined closure; (2) the
+  databases count has no dedicated axis (folded into the jobs axis + the two
+  recounts) — minor coverage asymmetry, the derivation is structural so the
+  zero-patch property holds; (3) the consumers-axis `assert_report_clean` is
+  vacuous (the engine ignores `consumer_contract`) — the count-derivation
+  assertion is the real check there.
+
+Round 2 (fresh adversarial, post-disposition) next; on APPROVE, M4 done.
 
 ## Waiver design (anti-sprawl — all required)
 
