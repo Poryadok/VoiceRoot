@@ -2097,6 +2097,60 @@ class TestRosterConsistency(DriftAssertions):
         )
         self.assertFalse(report['ok'])
 
+    def test_roster_check_phase_independent(self):
+        # The roster check is manifest-internal (it lives in
+        # _consistency_findings, which takes no phase): it fires identically
+        # in every lifecycle phase and never depends on the snapshot. Round-1
+        # review observation: pin phase-independence explicitly.
+        manifest = valid_manifest()
+        manifest['image_roster'].remove('analytics')
+        for phase in ('ceremony', 'steady', 'scaled'):
+            with self.subTest(phase=phase):
+                report = drift.verify(manifest, valid_snapshot(), phase)
+                codes = {finding['code'] for finding in report['findings']}
+                self.assertIn('drift_manifest_image_roster_mismatch', codes)
+                self.assertFalse(report['ok'])
+
+    def test_infra_class_roster_violation_is_halt_not_track(self):
+        # Subtle distinction (round-1 review observation): infra workload
+        # DRIFT is track (ok stays True, audit S5), but the roster check is a
+        # manifest-internal consistency check that is ALWAYS halt regardless
+        # of the workload's class. So an infra container missing from the
+        # roster halts the report.
+        manifest = valid_manifest()
+        manifest['image_roster'].remove('redis')  # voice-redis is infra
+        report = drift.verify(manifest, valid_snapshot(), 'steady')
+        roster_findings = [
+            finding for finding in report['findings']
+            if finding['code'] == 'drift_manifest_image_roster_mismatch'
+        ]
+        self.assertEqual(1, len(roster_findings))
+        self.assertEqual('halt', roster_findings[0]['severity'])
+        self.assertEqual('voice-redis', roster_findings[0]['workload'])
+        self.assertFalse(report['ok'])
+
+    def test_roster_finding_coexists_with_container_set_mismatch(self):
+        # No masking (round-1 review observation): a container-set mismatch
+        # and a roster violation on the SAME workload both fire independently.
+        # The set mismatch suppresses per-CONTAINER pin checks, not the
+        # manifest-internal consistency check, so the two codes coexist.
+        manifest = valid_manifest()
+        admin = _find_workload(manifest, 'voice-admin')
+        admin['containers'].append({
+            'name': 'admin-sidecar',
+            'image': 'ghcr.io/poryadok/voiceroot/admin-sidecar',
+            'digest': 'sha256:' + 'f' * 64,
+        })
+        # Deliberately NOT added to image_roster -> roster violation.
+        snapshot = valid_snapshot()
+        live = _find_live(snapshot, 'voice-admin')
+        live['containers'] = _manifest_live_containers(admin)[:1]  # drop it
+        report = drift.verify(manifest, snapshot, 'steady')
+        codes = {finding['code'] for finding in report['findings']}
+        self.assertIn('drift_container_set_mismatch', codes)
+        self.assertIn('drift_manifest_image_roster_mismatch', codes)
+        self.assertFalse(report['ok'])
+
 
 # ---------------------------------------------------------------------------
 # 12. Report shape + determinism
