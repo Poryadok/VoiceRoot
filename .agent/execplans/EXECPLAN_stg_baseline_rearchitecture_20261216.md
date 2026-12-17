@@ -842,6 +842,133 @@ Observations (non-blocking) dispositioned:
 Two-review rule satisfied. M3 engine DONE. Suite 185/185 GREEN (64 loader +
 112 drift + 9 archive) locally AND canonical docker.
 
+## M4 implementation plan (parameterized invariant tests)
+
+Goal (milestone M4 / audit fix #3): the invariant assertions that today hardcode
+the cluster counts 16 (migration jobs), 45 (consumers), 19 (actors), 18 (leaves),
+22 (frozen workloads) must become **manifest-derived** so instance evolution is a
+manifest data revision, not a test/code patch. The audit's concern: "if the tests
+stay as code with literals, every invariant change is still a test patch — the
+patch cycle moves into the test suite."
+
+### Inventory grounding (exhaustive subagent sweep, 2026-12-17)
+
+- The new package (`loader.py`, `drift.py`, `archive.py` + tests) is **already
+  literal-free** in test bodies (verified: zero hits for `\b16\b|\b45\b|\b19\b|
+  \b18\b|\b22\b` as count assertions; only synthetic toy rosters and the M3
+  disposition *record about* the literals).
+- The five counts live in the **frozen** path: frozen CODE gates
+  (`operator_retirement.py:1089/1193/1294/1312`, `gis_first_install.py:836/860/878`,
+  `nats_contract_integration.py:222/340`, `stage-b-runner.py:45/360`,
+  `stage-b-admission.sh:153`) and frozen TEST fixtures (`media_abort_test.py:144`,
+  `compiler_test.py:70`, `bridge_composition_test.py:1833`,
+  `gis_first_install_test.py:64`, `gis_prerequisite_test.py:807/809`), plus
+  roster SOURCE definitions that carry **no numeric literal** and are consumed
+  dynamically (`migrations.py` DATABASES, `nonnats_plan.py` ROW_IDS,
+  `stage_runtime.py` LEAVES, `source_authority.py` IMAGE_NAMES/_DIAGNOSTIC_PHASES).
+
+### Decisions
+
+- **D-M4-1 (scope — the new package only; frozen path untouched).** The
+  parameterized invariant suite is a NEW module `scripts/staging/baseline-manifest/
+  invariants_test.py`. Frozen tests and frozen code are NOT edited. Rationale:
+  (a) M3's approved disposition for `literal-22` is "deleted-M11 … **never patched
+  in place**"; (b) freeze-in-place is a recorded M1 decision; (c) the M5 oracle
+  needs the frozen verifier + its tests as an UNCHANGED reference; (d) the frozen
+  code does not read the manifest, so parameterizing a frozen test against the
+  manifest would assert a fiction. The frozen literal-count tests remain the
+  historical reference until the M11 archive; the M5 differential oracle keeps
+  them honest until then. This closes the audit's "residual patch surface": in the
+  new architecture the patch surface for instance evolution is **manifest data**.
+- **D-M4-2 (assert relationships + derivations, never absolute counts).** Every
+  count the suite needs is computed FROM a manifest fixture; no literal
+  16/45/19/18/22 appears in a test body or assertion. The suite asserts the
+  manifest-internal RELATIONSHIPS the engine actually enforces (`drift.py
+  _consistency_findings`) plus count derivations that replace the frozen literals:
+  - `leaf_roster ⊆ actor_roster` (engine: `drift_manifest_leaf_role_unknown`) —
+    the leaf axis. The frozen 18/19 literals become `len(leaf_roster)` /
+    `len(actor_roster)` derivations. NOTE: `actor == leaf ∪ {gateway}` is a
+    FROZEN-BASELINE assumption (`operator_retirement.py:1437`
+    `roles = set(LEAVES)|{'gateway'}`), NOT an engine invariant — the engine
+    deliberately does not forbid non-leaf actors. The suite derives the counts and
+    asserts the enforced subset relationship only; it does NOT hardcode the
+    gateway-only assumption as a universal check.
+  - every `migration.jobs[].database ∈ migration.databases` (engine:
+    `drift_manifest_job_database_unknown`) — replaces the frozen 16-jobs literal
+    (job count is whatever `migration.jobs` holds).
+  - every registry-prefix container bare name `∈ image_roster` (engine:
+    `drift_manifest_image_roster_mismatch`, D-M3-1) — the image/roster axis.
+  - cohort count `== len(workloads where class == cohort)`; the hub is not a
+    workload (engine: `drift_manifest_hub_name_collision` + name exemption) —
+    replaces the frozen 22 literal (derived, per the M3 `literal-22` row).
+  - consumer count derived from `consumer_contract.streams_subjects_durables`
+    (durables/subjects present), never an absolute 45 — the contract axis.
+- **D-M4-3 (re-parameterization proof — the acceptance criterion).** A
+  parameterized test grows/shrinks the manifest fixture (add a migration job, add
+  a leaf + its actor, add a consumer subject/durable, add a cohort workload) and
+  asserts (i) all relationship invariants still hold and (ii) the engine-derived
+  counts track the manifest EXACTLY (computed from the manifest, not from a
+  literal). This is the proof that instance evolution is a manifest revision with
+  ZERO test edits — the property the whole re-architecture exists to deliver.
+- **D-M4-4 (archive closure).** A test cross-references `archive.py`
+  `ARCHIVE_INVENTORY`: for each of the five frozen count constants
+  (`literal-16-jobs`, `MEDIA_ABORT_ACTIVE` [45], the actor/leaf rosters,
+  `literal-22`), assert a manifest-field home exists (iff rule) AND a
+  parameterized invariant in this suite covers it. No frozen count constant is
+  left undispositioned (the audit's core concern).
+- **D-M4-5 (test-only; no silent engine change).** M4 adds tests, not production
+  code. `drift.py` already enforces the relationship invariants; the suite exercises
+  them THROUGH the engine (`drift.verify` consistency findings) rather than
+  reimplementing their logic. If a needed invariant is NOT enforced, M4 records it
+  as a gap (a loader-testable manifest-internal property or a follow-up) — it does
+  NOT add a new drift check under cover of "parameterized tests" (that would be an
+  M2/M3 contract change requiring its own RED-first cycle + review).
+
+### Contract under test (new module `invariants_test.py`)
+
+Imports: `unittest`, `copy`, `drift`, `loader`, `archive`. Reuses the
+`valid_manifest()` / `valid_snapshot()` fixture style of `drift_test.py` (import
+the helpers from `drift_test` if they are importable, else define a local
+baseline-shaped fixture — decided at implementation from what `drift_test.py`
+exposes). Test classes:
+
+1. `TestDerivedCounts` — for a baseline-shaped fixture, the derived counts
+   (cohort count, `len(actor_roster)`, `len(leaf_roster)`, job count, consumer
+   count from the contract structure) are computed from the manifest via helper
+   functions and match the fixture's declared structure; no literals. (For the
+   current baseline fixture the actor count happens to equal leaf count + 1, but
+   the suite computes it from `actor_roster`, never asserting the frozen
+   gateway-only assumption.)
+2. `TestRelationshipInvariants` — drive `drift.verify` on a manifest that VIOLATES
+   each ENFORCED relationship (an orphan leaf outside `actor_roster`, a job whose
+   database is outside `migration.databases`, an off-roster registry container, a
+   hub name colliding with a workload) and assert the corresponding halt finding
+   fires; then the consistent variant yields no such finding. (Exercises the
+   engine's `_consistency_findings`, no reimplementation. Non-leaf actors are NOT
+   flagged — the engine does not enforce gateway-only, per D-M4-2.)
+3. `TestReparameterization` — parameterized growth/shrink of the fixture (subTest
+   per axis: jobs, leaves+actors, consumers, cohort workloads); assert invariants
+   hold and derived counts track the manifest exactly. THE acceptance criterion.
+4. `TestArchiveClosure` — the D-M4-4 cross-reference against `archive.ARCHIVE_INVENTORY`.
+
+### TDD + review
+
+RED first: the module does not exist → collection failure; write the tests,
+confirm they fail for the right reason (missing helpers/behavior where a gap is
+real), then GREEN. No production change expected (D-M4-5). Full suite after each
+batch; canonical docker `--network none`. Two independent adversarial review
+rounds (fresh subagents); the round-2 reviewer must specifically verify D-M4-1
+(frozen path byte-identical to master: `git diff master -- scripts/staging/
+nats-rollout-preservation scripts/staging/nats-known-baseline
+scripts/staging/stage-b-ceremony` empty) and D-M4-2 (no literal 16/45/19/18/22 in
+the new module's assertions).
+
+Risks/rollback: additive (one new test module); frozen path untouched; rollback =
+delete `invariants_test.py`. No cluster access, no node mutation, no Stage-B/C
+commands. Residual (recorded, not hidden): the frozen literal-count tests stay
+until M11 — accepted residual patch surface, bounded by the M5 oracle and the M11
+archive; the M4 suite is the go-forward literal-free invariant surface.
+
 ## Waiver design (anti-sprawl — all required)
 
 1. **Consume-on-rebaseline:** a waiver is consumed by exactly one baseline revision;
