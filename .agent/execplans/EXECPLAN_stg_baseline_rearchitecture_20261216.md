@@ -183,7 +183,8 @@ proven; STG stays HALT throughout.
 - [ ] **M4** — Invariant tests parameterized from the manifest (16/45/19/18/22 no longer literals).
 - [ ] **M5** — Differential-oracle harness GREEN: new verifier == frozen verdicts on all
   historical inputs. **Named mandatory gate — M6+ cannot merge without it.**
-- [ ] **M6** — Waiver mechanism (strict design below) + tests.
+- [ ] **M6** — Waiver mechanism (strict design below) + tests. Implementation
+  plan + decisions D-M6-1..11 recorded ("M6 implementation plan").
 - [ ] **M7** — Re-baseline tooling + candidate manifest v1 + human-reviewed diff artifact
   dispositioning every delta (3 successors carrying GIS evidence, 8 infra, 3 StatefulSets,
   marker/PVC identity).
@@ -1240,6 +1241,170 @@ Residual (recorded, not hidden): the oracle proves verdict equivalence on
 SYNTHESIZED historical inputs (no live-cluster fixture exists); real-input
 equivalence is re-proven by the M7 read-only dry run against the live census
 before any cutover.
+
+## M6 implementation plan (waiver mechanism — strict anti-sprawl)
+
+Requirements source: "Waiver design (anti-sprawl — all required)" below,
+audit section C (AUDIT:202-242, seven rules), ExecPlan schema block
+(`waivers` entry), Detailed Steps item 8 (RED→GREEN including the mandated
+negatives "data constraint is not waivable" and "waiver cannot admit a
+workload"). M5 gate GREEN ⇒ the mandatory-gate condition for M6 is met.
+
+### Fact base (verified by direct reads, 2026-12-17)
+
+- Loader validates waiver SHAPE only (loader.py:539-552): exact keys
+  {subject, field_path, digest, expiry, signer}; subject/field_path/signer
+  non-empty strings; digest = BARE 64-lowercase-hex (loader.py:48
+  `_HASH64_RE`); expiry = RFC3339 with tz designator (loader.py:50-52).
+  NO waiver semantics exist anywhere (drift.py has zero waiver handling —
+  grep-verified).
+- Digest format split (pins D-M6-5): manifest container digests carry the
+  `sha256:` prefix (loader.py:47 `_CONTAINER_DIGEST_RE`; drift_test
+  fixtures); live digests in findings are re-prefixed by `_split_image`
+  (drift.py:335-349 returns `'sha256:' + hex`); the waiver digest is BARE.
+  Waiver matching MUST normalize across the two formats.
+- Finding shape (drift.py:455-463): {code, severity, workload, field,
+  expected, observed}; `workload=None` for global findings; `field=None`
+  for drift_namespace_mismatch, drift_marker_name_mismatch,
+  drift_marker_uid_mismatch, drift_workload_missing,
+  drift_unexpected_workload.
+- Waiver-reachable never-waivable codes (subject+field_path matchable):
+  drift_pvc_mismatch (field=pvc|name|uid|claimName), drift_uid_mismatch
+  (field=uid), drift_manifest_image_roster_mismatch (field=image_roster).
+  The remaining never-waivable codes are STRUCTURALLY unreachable for a
+  waiver: their findings carry workload=None or field=None, while waiver
+  subject/field_path are loader-enforced non-empty strings. Tests pin both
+  the dynamic rejection and the structural unreachability.
+- Timestamps: `datetime.fromisoformat` parses the loader regex form on
+  py3.12 (Z/t designators, optional fraction, ±HH:MM offsets).
+
+### Decisions
+
+- **D-M6-1 (scope): two NEW modules** `waivers.py` + `waivers_test.py`.
+  drift.py/loader.py UNTOUCHED (protect the 221-test suite, the M2
+  report/finding key pins in drift_test.py, and the M5 oracle imports).
+  Pure entry `waivers.evaluate(manifest, report, *, now)` — explicit
+  clock input (tz-aware datetime), no wall-clock read inside. Dialect
+  mirrors M2: `WaiverError(reason, message)` for input-contract violations
+  ONLY; every policy outcome is a verdict, never an exception.
+- **D-M6-2 (cap): counts ALL listed waivers.** len(manifest['waivers']) >
+  WAIVER_CAP (=2) ⇒ verdict 'blocked', reason 'waiver_cap_exceeded', NO
+  waiver applied (all-or-nothing), every listed waiver carries status
+  'rejected' + reason 'cap_exceeded' in the ledger. Strict anti-sprawl
+  reading of audit rule 2; the alternative (count only unexpired waivers)
+  considered and REJECTED — an expired waiver still consumed review
+  attention, and forcing the cap budget to be spent on LIVE waivers is the
+  point. Exceeding the cap forces a re-baseline (waivers die there,
+  D-M6-7), never a third waiver.
+- **D-M6-3 (statuses): applied | expired | unused | rejected** — one per
+  listed waiver, manifest order, all-or-nothing: a waiver suppresses its
+  FULL match set or nothing; a rejection or cap breach is global (verdict
+  'blocked', ok=False) regardless of findings.
+- **D-M6-4 (never-waivable set + dynamic rejection):**
+  NEVER_WAIVABLE = every `drift_manifest_*` code (prefix rule — future
+  manifest-internal codes are auto-covered, fail-closed),
+  every `drift_marker_*` code (prefix), plus exact {drift_namespace_mismatch,
+  drift_pvc_mismatch, drift_workload_missing, drift_unexpected_workload,
+  drift_uid_mismatch} (audit rule 5 data-preservation + ExecPlan :527-533 +
+  rule 6 admission boundary). REJECTION IS DYNAMIC: a waiver whose
+  (subject, field_path) matches any HALT finding whose code is
+  never-waivable ⇒ status 'rejected' (reason 'never_waivable'), verdict
+  'blocked' — regardless of digest value: the attempt to waive
+  data/identity/admission scope is itself the violation and must be visible.
+  Rejection PRECEDES expiry (a policy violation stays visible after the
+  waiver dies). Static field-path rejection considered and rejected
+  (over-reach: a never-matching waiver is harmless sprawl, handled by the
+  cap + ledger visibility).
+- **D-M6-5 (matching + digest normalization):** a waiver APPLIES only to
+  findings with severity halt AND workload == subject AND field ==
+  field_path AND normalize(observed) == digest AND code never-waivable ==
+  False. normalize = strip an optional case-insensitive `sha256:` prefix,
+  lowercase; the waiver digest is defensively re-validated as bare
+  64-lowercase-hex (WaiverError otherwise, mirroring loader). EXPECTED
+  NEVER MATCHES: the waiver pins the exact OBSERVED (live) deviation —
+  pinning the manifest/expected digest would waive every digest value for
+  that field, i.e. exactly the class waiver audit rule 4 forbids. Honest
+  consequence, recorded: under this schema only drift_digest_mismatch
+  findings can ever be applied (other codes' observed values are not
+  digests); waivers against other non-never-waivable codes (image,
+  replicas, not_ready, container_set) are well-formed but permanently
+  'unused' — visible in the ledger and cap-counted, which is the intended
+  anti-sprawl pressure.
+- **D-M6-6 (expiry):** expired iff now > expiry (valid AT equality — audit
+  rule 3 bounds the expiry instant, not the comparison side). Expired
+  waivers never apply (a matching expired finding stays a finding) and
+  never reject; status 'expired'. Check order per waiver: (1) never-waivable
+  match → rejected; (2) expired → expired; (3) digest match → applied;
+  (4) else unused.
+- **D-M6-7 (consume-on-rebaseline = statelessness):** the engine holds NO
+  state; "consumption" is structural — a waiver is consumed by exactly one
+  baseline revision because the next re-baseline emits `waivers: []`
+  (M7 handoff, recorded here: the M7 re-baseline tooling MUST emit an empty
+  waiver list and the re-baseline diff MUST show every consumed waiver).
+  Purity pinned by tests: identical inputs ⇒ identical outputs; inputs not
+  mutated (deep comparison); no module-level mutable state.
+- **D-M6-8 (signer trust boundary):** signer identity is CARRIED through to
+  the ledger (audit rule 7 visibility); signature VERIFICATION is
+  ceremony-side (M11) — the engine performs no cryptography. Recorded, not
+  implemented.
+- **D-M6-9 (verdict composition):** any rejected waiver OR cap breach ⇒
+  verdict 'blocked', ok=False, reason 'waiver_rejected' /
+  'waiver_cap_exceeded'. Otherwise: remaining findings = report findings
+  minus those suppressed by applied waivers (waivers are evaluated against
+  HALT findings only — track findings always pass through untouched); ok =
+  no halt-severity finding remains; verdict = 'pass' / 'halt'.
+- **D-M6-10 (visibility ledger):** result = {ok, verdict, phase,
+  manifest_revision, waiver_verifier_version, findings, waived, waivers,
+  reason}; the ledger lists EVERY listed waiver exactly once, manifest
+  order: {index, subject, field_path, digest, expiry, signer, status,
+  reason}; `waived` mirrors the suppressed findings (same sort order as the
+  report); `reason` non-null iff blocked. Every verify output (M8 runner
+  composition) lists the ledger; the re-baseline diff (M7) shows it —
+  audit rule 7 full visibility.
+- **D-M6-11 (admission boundary structural + pinned):** workload_missing /
+  unexpected_workload findings carry field=None, so no waiver can match
+  them by construction. The mandated negative is pinned with a well-formed
+  waiver aimed at an unexpected workload ⇒ 'unused', finding stands,
+  verdict 'halt'. New workloads are manifest changes, never waivers.
+
+### Contract under test (new modules)
+
+- waivers.py surface: WAIVER_CAP, NEVER_WAIVABLE classification
+  (`is_never_waivable(code)`), WaiverError, `evaluate(manifest, report,
+  *, now)` → result dict (D-M6-10). Defensive input re-validation (manifest
+  dict with a 'waivers' list; report dict with well-formed 'findings'
+  list; per-waiver shape re-check mirroring loader; `now` tz-aware
+  datetime) raising WaiverError with stable snake_case reason tokens
+  (`waiver_input_*` / `waiver_bad_*`), mirroring the DriftError pattern.
+- waivers_test.py classes: TestNeverWaivable (pvc rejection = mandated
+  "data constraint not waivable"; uid rejection; roster-mismatch rejection;
+  marker/namespace/unexpected structural unreachability), TestWaiverCap
+  (three listed ⇒ blocked + none applied; two listed ⇒ honored; cap counts
+  expired waivers), TestExpiry (expired digest waiver ⇒ not applied +
+  'expired'; equality boundary valid; rejection precedence over expiry),
+  TestMatching (applied digest waiver suppresses its finding ⇒ 'pass';
+  wrong digest ⇒ 'unused' + 'halt'; normalization: prefixed finding digest
+  vs bare waiver digest; track findings never waived),
+  TestAdmissionBoundary (mandated negative), TestPurity (idempotence + no
+  mutation + `now` required keyword), TestVisibility (ledger total/order/
+  signer carried; `waived` mirrors suppressed), TestInputContract
+  (WaiverError tokens for malformed manifest/report/waiver/clock).
+
+### TDD + review
+
+RED first (waivers_test.py against the absent module — import failure is
+the RED evidence, M4/M5 precedent), GREEN, suite grows past 221, hygiene
+gates (zero cluster-count literals 16/45/19/18/22 in the new modules,
+frozen-path diff empty, no `__pycache__`, canonical docker with
+PYTHONDONTWRITEBYTECODE=1), then two fresh adversarial review rounds with
+mutation probes on temp copies, disposition commits, TT checkpoint.
+
+Risks/rollback: additive (two new modules); rollback = delete
+`waivers.py` + `waivers_test.py`. No cluster access, no node mutation, no
+Stage-B/C commands. Residual (recorded, not hidden): waiver semantics are
+proven against SYNTHESIZED findings/reports (same honesty posture as M5);
+real-waiver usage begins only after M7 candidate-manifest review, and every
+live waiver is cap-counted, ledger-visible, and dies at the next re-baseline.
 
 ## Waiver design (anti-sprawl — all required)
 
