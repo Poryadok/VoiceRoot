@@ -758,6 +758,33 @@ class TestClassification(unittest.TestCase):
             capture.capture(doc, baseline(), CAPTURED_AT, SOURCE_SHA)
         self.assertEqual('capture_hub_missing', ctx.exception.reason)
 
+    def test_hub_kind_must_be_deployment(self):
+        # Review round 2 N1: the hub custody target is a Deployment
+        # (probe-grounded). A StatefulSet carrying the hub name must not
+        # slip through the name-only drift exemption.
+        doc = capture_document()
+        doc['deployments']['items'] = [
+            item for item in doc['deployments']['items']
+            if item['metadata']['name'] != HUB]
+        sts = copy.deepcopy(doc['statefulsets']['items'][0])
+        sts['metadata']['name'] = HUB
+        sts['spec'].pop('volumeClaimTemplates', None)
+        doc['statefulsets']['items'].append(sts)
+        with self.assertRaises(capture.CaptureError) as ctx:
+            capture.capture(doc, baseline(), CAPTURED_AT, SOURCE_SHA)
+        self.assertEqual('capture_hub_kind_mismatch', ctx.exception.reason)
+
+    def test_dual_hub_entries_fail_closed(self):
+        # Same name under two kinds: the extra entry must fail closed too.
+        doc = capture_document()
+        sts = copy.deepcopy(doc['statefulsets']['items'][0])
+        sts['metadata']['name'] = HUB
+        sts['spec'].pop('volumeClaimTemplates', None)
+        doc['statefulsets']['items'].append(sts)
+        with self.assertRaises(capture.CaptureError) as ctx:
+            capture.capture(doc, baseline(), CAPTURED_AT, SOURCE_SHA)
+        self.assertEqual('capture_hub_kind_mismatch', ctx.exception.reason)
+
     def test_rosters_must_be_lists_of_strings(self):
         for key in ('image_roster', 'actor_roster', 'leaf_roster'):
             for bad in ('abc', 7, ['ok', 3], ['ok', '']):
@@ -854,12 +881,16 @@ class TestCandidateManifest(unittest.TestCase):
         # uppercase-Z stamps. The loader accepts a superset (offsets,
         # lowercase); the capture tool is deliberately stricter.
         for bad in ('2026-12-17T00:00:00+00:00', '2026-12-17t00:00:00z',
-                    '2026-12-17 00:00:00Z', '2026-12-17'):
+                    '2026-12-17 00:00:00Z', '2026-12-17',
+                    # Review round 2 N2: unicode-digit lookalikes are
+                    # rejected HERE (explicit [0-9] classes), not deferred
+                    # to the loader gate — Python \d would match them.
+                    '\uff12\uff10\uff12\uff16-12-17T00:00:00Z'):
             with self.assertRaises(capture.CaptureError) as ctx:
                 capture.capture(capture_document(), baseline(), bad,
                                 SOURCE_SHA)
             self.assertEqual('capture_input_bad_type',
-                             ctx.exception.reason, msg=bad)
+                             ctx.exception.reason, msg=repr(bad))
 
     def test_source_sha_format_delegated_to_loader_gate(self):
         # Empty is caught by the capture's own non-empty check; every other

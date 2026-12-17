@@ -73,9 +73,12 @@ _HEX64_RE = re.compile(r'^[0-9a-f]{64}$')
 # Canonical UTC stamp emitted by M7+ (the M6 expiry-dialect lesson:
 # uppercase Z, no offsets, no lowercase form). The loader accepts a
 # superset; the capture tool is deliberately stricter so candidate
-# manifests always carry canonical timestamps.
+# manifests always carry canonical timestamps. Digits are explicit
+# [0-9] classes: unicode-digit forms are rejected HERE, not deferred to
+# the loader gate (review round 2 N2).
 _CANONICAL_TIMESTAMP_RE = re.compile(
-    r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$')
+    r'^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}'
+    r'(\.[0-9]+)?Z$')
 
 
 class CaptureError(Exception):
@@ -590,11 +593,22 @@ def build_candidate(snapshot, baseline, captured_at, source_sha, digest):
     classified = _validate_baseline(baseline)
     hub_name = baseline['hub']['name']
 
-    snapshot_names = {entry['name'] for entry in snapshot['workloads']}
-    if hub_name not in snapshot_names:
+    hub_entries = [entry for entry in snapshot['workloads']
+                   if entry['name'] == hub_name]
+    if not hub_entries:
         _fail('capture_hub_missing',
               f'hub {hub_name!r} is not present in the capture document; '
               'hub custody requires the live hub Deployment to be captured')
+    for entry in hub_entries:
+        if entry['kind'] != 'Deployment':
+            # The hub custody target is a Deployment (probe-grounded); a
+            # non-Deployment entry under the hub name (or an extra one
+            # besides the Deployment) must not slip through the name-only
+            # drift exemption (review round 2 N1).
+            _fail('capture_hub_kind_mismatch',
+                  f'hub {hub_name!r}: snapshot entry kind is '
+                  f'{entry["kind"]!r}; the hub custody target must be a '
+                  'Deployment')
 
     workloads = []
     for entry in snapshot['workloads']:

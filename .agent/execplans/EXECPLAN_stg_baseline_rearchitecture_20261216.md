@@ -1541,7 +1541,11 @@ Probe: read-only `kubectl get -o json` via ssh (pmd), STAGING claim held
   exempts it via `hub.name`; `_consistency_findings` hub-collision check).
   The hub MUST be present in the capture document: absence fails closed
   (`capture_hub_missing`, review round 1 F7 — otherwise a capture missing the
-  hub would verify clean while the custody target was gone).
+  hub would verify clean while the custody target was gone). EVERY snapshot
+  entry carrying the hub name must be `kind == 'Deployment'`: a non-Deployment
+  entry under the hub name (or an extra one beside the Deployment) fails
+  closed (`capture_hub_kind_mismatch`, review round 2 N1 — the drift hub
+  exemption is name-only, so the capture tool owns the kind check).
   The `hub` record (name/claim/pv/security) passes through from baseline.
   `hub.name` colliding with any class list or a captured workload →
   fail-closed.
@@ -1560,9 +1564,12 @@ Probe: read-only `kubectl get -o json` via ssh (pmd), STAGING claim held
   canonical JSON of the capture document (`sort_keys=True,
   separators=(',',':'), allow_nan=False` — rollout_census canonicalization
   precedent); `captured_at` caller-supplied and ENFORCED canonical
-  UPPERCASE-Z by the tool itself (`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$`,
+  UPPERCASE-Z by the tool itself
+  (`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?Z$`,
   stricter than the loader's superset — the M6 expiry-dialect lesson applied
-  proactively; review round 1 F10);
+  proactively; review round 1 F10; review round 2 N2: explicit `[0-9]`
+  classes, so unicode-digit lookalikes are rejected here, not deferred to
+  the loader gate — Python `\d` matches them);
   `source_sha` caller-supplied (git sha40, loader-gated); `verifier_version` =
   `CAPTURE_VERIFIER_VERSION = '0.1.0'` (the capture tool's own version; the
   drift report keeps its own `1.0.0`). `revision`/`supersedes` from baseline
@@ -1592,7 +1599,8 @@ Probe: read-only `kubectl get -o json` via ssh (pmd), STAGING claim held
   `capture_unresolved_image`, `capture_pvc_missing`,
   `capture_image_not_in_roster`, `capture_image_roster_size_mismatch`,
   `capture_input_duplicate_workload`, `capture_input_duplicate_pvc`,
-  `capture_hub_missing`, `capture_manifest_invalid`. Deterministic
+  `capture_hub_missing`, `capture_hub_kind_mismatch`,
+  `capture_manifest_invalid`. Deterministic
   messages; no timestamps in messages (determinism).
 
 ### Contract under test (new module `capture_test.py`)
@@ -1708,6 +1716,36 @@ above):
 Suite after disposition: 379/379 local. Dry-run checklist additions (F7
 residual): the dry-run artifact must confirm the hub Deployment and the
 marker `dataPVC` PVC are present and Bound in the capture document.
+
+### M7 review round 2 (fresh adversarial, post-disposition): APPROVE
+
+Method: second fresh read-only auditor; full re-verification of the M7
+contract independently of round 1 (no trust inherited); `git show`
+cross-check of every F1-F11 disposition against the current code; 13
+disposition+regression mutations on temp copies (`m7_review_r2`) plus 22
+adversarial probes on the new disposition paths. Result: **APPROVE** — all
+11 dispositions genuinely implemented; 13/13 mutations caught (2 designed
+survivors prove sole-catcher coverage); 22 adversarial probes found no
+fail-open path. Two nit findings, both dispositioned in the same cycle:
+
+- N1 (nit): hub identity was name-only — a StatefulSet (or any non-Deployment
+  entry) under the hub name would slip through the name-only drift exemption.
+  Fixed: every snapshot entry carrying the hub name must be
+  `kind == 'Deployment'`, else `capture_hub_kind_mismatch` (D-M7-7 amended;
+  D-M7-13 token list completed). Two tests added (hub-as-StatefulSet; dual
+  hub entries).
+- N2 (nit): `\d` in `_CANONICAL_TIMESTAMP_RE` matches unicode digits
+  (Python default), so unicode-digit lookalike stamps would have been
+  accepted by capture AND by the loader's own `\d`-based superset regex.
+  Fixed: explicit `[0-9]` classes in the capture regex (D-M7-9 amended);
+  the loader gate is unchanged (frozen-equivalent engine discipline). Test
+  case added to the canonical-timestamp loop.
+
+Suite after N1/N2 disposition: 381/381 local AND canonical docker
+(`PYTHONDONTWRITEBYTECODE=1`, `--network none`); hygiene gates clean
+(frozen-path diff empty; zero `\b(16|45|19|18|22)\b` in both M7 modules;
+no `__pycache__`). M7 code PR now has two APPROVE rounds → ready for the
+M7b dry run.
 
 ## Waiver design (anti-sprawl — all required)
 
