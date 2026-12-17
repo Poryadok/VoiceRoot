@@ -2335,6 +2335,37 @@ receipt schema without a reviewed schema revision.
 - [ ] M2-M10: merge (after M3+ reviews; M4+ follow).
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 
+### M10 review round 1 (fresh read-only subagent, full PR scope): FINDINGS — 0 blocker/major, 1 minor, 1 nit
+
+PR #1268 opened (base master, head stg-baseline-rearchitecture). Round 1
+reviewed the full `master...HEAD` diff (18 files) against the ExecPlan/audit
+and the frozen references; suite from a temp mirror 416/416 OK; frozen-paths
+diff EMPTY; `\b(16|45|19|18|22)\b` hits classified (all recorded
+dispositions: archive.py records *about* literals per ExecPlan M4 exception,
+archive_test names those constants, README describes the gate itself);
+Progress commit hashes spot-checked against `git log master..HEAD`.
+
+- **#13 (minor)**: `drift.py` readiness does not check `status.replicas`
+  (frozen `ready()` — stage-b-runner.py:30 — also requires
+  `status.replicas == 1`; the M2 readiness rule lists updated/ready/
+  available/status.replicas). The snapshot contract (SNAPSHOT_ENTRY_KEYS;
+  capture.py projects only `spec.replicas`) does not carry the field, so the
+  fourth check is structurally unimplementable — the plan is internally
+  inconsistent (rule line vs its own snapshot contract ~30 lines above).
+  Narrow fail-open divergence vs the frozen gate: an extra Terminating
+  old-revision pod with N healthy new pods passes updated/ready/available==N
+  where the frozen gate would block (status.replicas==N+1). Not flagged in
+  either M2 review round. Disposition: RECORD — the implementation is
+  consistent with the snapshot contract and fully test-pinned; extending the
+  snapshot contract is a contract change requiring its own reviewed round (no
+  unreviewed post-approval mutations in this PR — M6-R2-OBS-1 discipline).
+  Follow-up recorded in Risks And Follow-Ups. Not a merge blocker (reviewer
+  concurs).
+- **#14 (nit)**: `archive_test.py` docstring still described the pre-M3 RED
+  state ("archive.py does not exist yet"). Disposition: FIX — docstring
+  reworded to the current authoritative-contract description (docstring-only;
+  suite 416/416 OK after).
+
 ## Decisions
 
 - **Manifest = data, engine = code.** The manifest owns inventory, pins, rosters, counts,
@@ -2376,3 +2407,9 @@ receipt schema without a reviewed schema revision.
   STAGING claim release only after safe operation completion.
 - **Follow-up:** retitle TT card `OPS-STG-SUCCESSOR-ADMISSION-R1-V1` to the re-architecture
   on approval; keep the c12 correction on the source card.
+- **Follow-up (post-M10, own reviewed PR):** the snapshot contract carries only
+  `spec.replicas`, so `drift.py` readiness cannot check `status.replicas`
+  (frozen `ready()` does — M10 round-1 record #13). Extending the snapshot
+  contract with the status replica count (+ an oracle case for a Terminating
+  old-revision pod) closes the narrow fail-open window. Contract change = its
+  own reviewed round; deliberately NOT part of PR #1268.

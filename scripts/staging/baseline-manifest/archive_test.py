@@ -11,13 +11,12 @@ value lives now:
 - ``carve_out``: intentionally stable engine code (not cluster-evolving).
 - ``frozen_pin``: immutable historical pin that stays in frozen code.
 
-``archive.py`` does not exist yet; the expected RED state of this suite is a
-ModuleNotFoundError for the top-level ``archive`` import. These tests are the
-authoritative contract for the disposition record: they cross-reference the
-record against the loader schema (a ``manifest`` disposition MUST name a real
-``loader.TOP_LEVEL_KEYS`` field, preventing the record from drifting from the
-loader), pin the 14 known frozen constants as present (deletions fail; future
-additions are allowed), and keep the module data-only (no logic creep).
+These tests are the authoritative contract for the disposition record: they
+cross-reference the record against the loader schema (a ``manifest``
+disposition MUST name a real ``loader.TOP_LEVEL_KEYS`` field, preventing the
+record from drifting from the loader), pin the 14 known frozen constants as
+present (deletions fail; future additions are allowed), and keep the module
+data-only (no logic creep).
 
 Run: ``python -m unittest archive_test -v`` from this directory.
 """
