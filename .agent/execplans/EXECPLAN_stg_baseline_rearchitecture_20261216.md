@@ -1807,8 +1807,8 @@ digest; hub custody verification lands here per D-M2-4).
 ## M8 implementation plan
 
 Scope decision (recorded before code, per TDD workflow): M8 lands the
-**pure verification module** `scripts/staging/baseline-manifest/runner.py` +
-`runner_test.py`. It is repo code only — no node ops, no Stage-B/C commands,
+**pure verification module** `scripts/staging/baseline-manifest/baseline_runner.py` +
+`baseline_runner_test.py`. It is repo code only — no node ops, no Stage-B/C commands,
 no cluster mutation. The frozen `stage-b-runner.py` node mechanics (root
 lock, ACL pin, code-binding check, apply loop) stay frozen until M11 owner
 ceremony; M8 supplies the new-verifier functions and the terminal receipt
@@ -1829,8 +1829,16 @@ rows 7/8/9 (consumer_contract / hub / evidence_policy deferrals), audit S4/S8,
 frozen runner receipt `stage-b-runner.py:336-424` (terminal receipt binds
 MEDIA_ABORT_ACTIVE; M8 receipt binds manifest revision instead).
 
-Location: `scripts/staging/baseline-manifest/runner.py` + `runner_test.py`
-(same package; imports `capture`, `drift`, `loader`).
+Location: `scripts/staging/baseline-manifest/baseline_runner.py` +
+`baseline_runner_test.py` (same package; imports `capture`, `drift`,
+`loader`). Naming refinement (recorded during RED): the module was
+planned as `runner.py`, renamed because the frozen
+`nats-rollout-preservation/` directory ships its own `runner.py` +
+`runner_test.py` and `oracle_test.py:84-87` puts that directory first on
+`sys.path` — an unprefixed name resolves order-dependently (a combined
+suite run would silently execute the frozen `BootstrapAuthorityTests`
+instead of the new tests). Discovered via the combined-run count
+mismatch (383 ≠ 381+33) before any commit.
 
 Public API (pure functions; raise NOTHING except `RunnerError`, which is for
 input-contract (shape) violations only — every value mismatch is a FINDING):
@@ -1880,17 +1888,21 @@ input-contract (shape) violations only — every value mismatch is a FINDING):
   `verifier_version` (`drift.DRIFT_VERIFIER_VERSION`), the four verdicts'
   ok-flags, and provenance (`capture_digest`, `captured_at`). Pure dict
   builder; `ok` = AND of all four verdicts.
-- `run(manifest, doc, phase, active_contract=None, evidence_files=None)
-  -> receipt`: orchestrator — `capture.parse_snapshot(doc)` →
-  `drift.verify(snapshot)` → `verify_hub_custody` → contract/evidence checks
-  when the corresponding argument is provided (None = not supplied by this
-  invocation, recorded as `provided: false` in the verdict slot, NOT a pass
-  and NOT a halt). `ok` = AND of provided verdicts. Raises only
-  `RunnerError`/`DriftError`/`CaptureError` for input bugs (clean split per
-  ExecPlan:467-469: tooling bug vs cluster/manifest drift).
+- `run(manifest, doc, phase, captured_at,
+  active_contract=None, evidence_files=None) -> receipt`: orchestrator —
+  `capture.parse_snapshot(doc)` → `drift.verify(snapshot)` →
+  `verify_hub_custody` → contract/evidence checks when the corresponding
+  argument is provided (None = not supplied by this invocation, recorded as
+  `provided: false` in the verdict slot, NOT a pass and NOT a halt).
+  `capture_digest` is derived inside run() via `capture.capture_digest(doc)`
+  (deterministic from the doc); `captured_at` is a required parameter —
+  the capture document does NOT carry it (it lives in the capture record),
+  so an honest receipt cannot derive it. `ok` = AND of provided verdicts.
+  Raises only `RunnerError`/`DriftError`/`CaptureError` for input bugs
+  (clean split per ExecPlan:467-469: tooling bug vs cluster/manifest drift).
 
 Red-green sequence:
-1. RED: `runner_test.py` — fixtures reuse `capture_test.py`
+1. RED: `baseline_runner_test.py` — fixtures reuse `capture_test.py`
    `baseline()`/`capture_document()` shapes. Coverage: hub custody positive
    (real M7b `capture_doc.json` structure) + each negative token above;
    contract digest match/mismatch; evidence match/missing/sha256/bytes +
@@ -1899,8 +1911,9 @@ Red-green sequence:
    ok receipt; mutated doc → drift findings + custody verdicts propagate);
    `RunnerError` on bad inputs (non-dict manifest/doc, bad phase, missing
    hub keys). Full suite stays green except the new red tests.
-2. GREEN: implement `runner.py` behavior-only (no I/O, no cluster, no
-   network); refactor only if duplication appears with drift/waivers.
+2. GREEN: implement `baseline_runner.py` behavior-only (no I/O, no
+   cluster, no network); refactor only if duplication appears with
+   drift/waivers.
 3. Verify: full suite local + canonical docker (`Ran N tests ... OK`,
    N = 381 + new); hygiene gates (frozen-paths diff vs master empty, no
    `\b(16|45|19|18|22)\b` literals in new code, no `__pycache__`);
