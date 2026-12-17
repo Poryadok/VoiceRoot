@@ -725,8 +725,12 @@ M3 code deliverables (all inside `scripts/staging/baseline-manifest/`):
 2. **Archive disposition record** — new data-only module `archive.py`:
    `REGISTRY_PREFIX` (the carve-out constant) and `ARCHIVE_INVENTORY` (the
    table above as structured data: constant, frozen_site, disposition ∈
-   {manifest, carve_out, frozen_pin}, home/rationale, consumer ∈ {drift,
-   M2-consistency, deferred-M7/M8, deleted-M11}). Pure data; no logic.
+   {manifest, derived, carve_out, frozen_pin}, home/rationale, consumer ∈
+   {drift, M2-consistency, deferred-M7/M8, deleted-M11}). Pure data; no
+   logic. (Round-2 observation 4: the plan prose originally listed three
+   dispositions; the shipped record and archive_test.py pin four, adding
+   `derived` for values computed from manifest data without a named field.
+   The test is the authoritative contract.)
 3. **Closure tests** — `archive_test.py`:
    - Every `ARCHIVE_INVENTORY` entry has a non-empty disposition and a named
      consumer/deferral (catches a future hardcoded constant left
@@ -809,6 +813,35 @@ data-only and internally consistent. One MINOR + observations:
 
 Round 2 (fresh adversarial, post-disposition) next; on APPROVE, M3 done.
 
+### M3 review round 2 (fresh adversarial, post-disposition): APPROVE — M3 DONE
+
+Zero CRITICAL/MAJOR/MINOR findings. 25 probe angles + 5 mutation probes, all
+clean: 22 unhashable/non-str/non-list roster variants raise
+`drift_manifest_bad_type`; 4 classes × 3 phases fire; no case folding, no
+normalization, no dedup; per-container findings; byte-identical reports over
+20 runs; KNOWN_RAISE_TOKENS provably unchanged (AST closure: 14 tokens, 1
+raise site); archive.py data-only (AST: zero imports, two public names);
+REGISTRY_PREFIX == frozen `source_authority.REGISTRY + '/'`. Disposition
+commits verified defect-free; the three characterization tests were
+mutation-tested against wrong implementations and each catches its mutation.
+Observations (non-blocking) dispositioned:
+
+- **Obs-1 (stale docstring):** TestRosterConsistency docstring still said
+  "the engine check does not exist yet" — refreshed (test-only).
+- **Obs-2 (coverage pins):** case-folding and same-workload-dedup mutations
+  survived the suite (engine correct today) — pinned with two new
+  characterization tests: `test_no_case_folding` (both directions) and
+  `test_two_offending_containers_same_workload_two_findings`. Suite 183 → 185.
+- **Obs-3 (`''` roster entry):** unreachable from loader-validated manifests
+  (loader rejects empty entries); drift's shape-only layer deliberately does
+  not re-validate value content. No action; consistent with documented design.
+- **Obs-4 (plan prose):** M3 plan text listed three dispositions, shipped
+  contract has four (`derived` added) — plan prose corrected; the test is the
+  authoritative contract.
+
+Two-review rule satisfied. M3 engine DONE. Suite 185/185 GREEN (64 loader +
+112 drift + 9 archive) locally AND canonical docker.
+
 ## Waiver design (anti-sprawl — all required)
 
 1. **Consume-on-rebaseline:** a waiver is consumed by exactly one baseline revision;
@@ -880,12 +913,13 @@ Round 2 (fresh adversarial, post-disposition) next; on APPROVE, M3 done.
   no non-DriftError escape, sibling-hole audit clean, D-M2-7 re-verified, one
   non-blocking observation (marker.name pinning test) closed test-only (suite 98).
   Two-review rule satisfied. M2 engine DONE.
-- [x] M3: expanded archive — implementation plan written (constants inventory +
-  disposition record + consistency checks); RED→GREEN done (180/180 local +
-  canonical docker; roster-vs-containers check D-M3-1, image_roster guard
-  D-M3-2, archive.py disposition record). Commits `9945f02` (red), `fec97a6`
-  (green). Review round 1 APPROVE (107 probes); MINOR-1 citation fix +
-  coverage-observation tests closed (suite 183/183). Round 2 next.
+- [x] M3: expanded archive — DONE. RED→GREEN (roster-vs-containers check
+  D-M3-1, image_roster guard D-M3-2, archive.py disposition record);
+  round-1 APPROVE (107 probes, MINOR-1 fixed), round-2 APPROVE (post-
+  disposition, observations closed test-only). Suite 185/185 local +
+  canonical docker. Commits `9945f02`, `fec97a6`, `f83324b`, `117e1b6`,
+  `381927b`, + round-2 disposition.
+- [ ] M4: parameterized invariant tests (next).
 - [ ] M2-M10: merge (after M3+ reviews; M4+ follow).
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 
