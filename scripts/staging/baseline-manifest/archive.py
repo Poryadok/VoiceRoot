@@ -141,7 +141,9 @@ ARCHIVE_INVENTORY = (
     },
     {
         'constant': 'namespace',
-        'frozen_site': 'guard.NS; compiler.py:306; normalize.py:111; '
+        'frozen_site': 'guard.NS; compiler.py:306; normalize.py:44/80/155 '
+                       '(guard.NS consumption; :111 is the voice-nats name '
+                       'exclusion, not a namespace pin); '
                        'stage_runtime.py:23',
         'disposition': 'carve_out',
         'home': 'fixed engine constant voice-staging (fail-closed, '
