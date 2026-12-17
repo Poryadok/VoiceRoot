@@ -1945,10 +1945,12 @@ class TestRosterConsistency(DriftAssertions):
       deployable-image inventory, not the live-comparison scope.
 
     This is a FINDING, never a raise — the 14 KNOWN_RAISE_TOKENS are
-    unchanged. The engine check does not exist yet: the five presence tests
-    below are the RED contract for the M3 implementation; the three absence
-    tests (clean fixture, foreign image, roster superset) are sanity anchors
-    that pass before AND after.
+    unchanged. The presence tests pin the halt semantics; the absence tests
+    (clean fixture, foreign image, roster superset) are sanity anchors. The
+    round-1 characterization tests pin phase-independence, infra-class
+    halt-not-track, and coexistence with a container-set mismatch; the
+    round-2 tests pin no-case-folding and per-container (no same-workload
+    dedup) semantics.
     """
 
     def test_clean_fixture_no_roster_finding(self):
@@ -2149,6 +2151,75 @@ class TestRosterConsistency(DriftAssertions):
         codes = {finding['code'] for finding in report['findings']}
         self.assertIn('drift_container_set_mismatch', codes)
         self.assertIn('drift_manifest_image_roster_mismatch', codes)
+        self.assertFalse(report['ok'])
+
+    def test_no_case_folding(self):
+        # Round-2 review observation (mutation probe M-D): membership is
+        # exact — no case folding in either direction. A roster entry that
+        # differs only in case from the bare image name does NOT match, so
+        # the finding fires; a case-shifted image does not silently match a
+        # correctly-cased roster entry.
+        manifest = valid_manifest()
+        manifest['image_roster'][0] = 'Analytics'  # wrong case
+        report = drift.verify(manifest, valid_snapshot(), 'steady')
+        roster_findings = [
+            finding for finding in report['findings']
+            if finding['code'] == 'drift_manifest_image_roster_mismatch'
+        ]
+        self.assertEqual(1, len(roster_findings))
+        self.assertEqual('voice-analytics', roster_findings[0]['workload'])
+        self.assertEqual(
+            'ghcr.io/poryadok/voiceroot/analytics',
+            roster_findings[0]['observed'])
+        self.assertFalse(report['ok'])
+
+        # Reverse direction: case-shifted image vs correctly-cased roster.
+        manifest = valid_manifest()
+        _find_workload(manifest, 'voice-analytics')['containers'][0][
+            'image'] = 'ghcr.io/poryadok/voiceroot/Analytics'
+        report = drift.verify(manifest, valid_snapshot(), 'steady')
+        roster_findings = [
+            finding for finding in report['findings']
+            if finding['code'] == 'drift_manifest_image_roster_mismatch'
+        ]
+        self.assertEqual(1, len(roster_findings))
+        self.assertEqual(
+            'ghcr.io/poryadok/voiceroot/Analytics',
+            roster_findings[0]['observed'])
+        self.assertFalse(report['ok'])
+
+    def test_two_offending_containers_same_workload_two_findings(self):
+        # Round-2 review observation (mutation probe M-E): findings are
+        # per-CONTAINER, never deduplicated by workload. Two offending
+        # containers on ONE workload produce two findings (distinct
+        # observed refs), even though the workload field is identical.
+        manifest = valid_manifest()
+        admin = _find_workload(manifest, 'voice-admin')
+        admin['containers'].append({
+            'name': 'sidecar-a',
+            'image': 'ghcr.io/poryadok/voiceroot/sidecar-a',
+            'digest': 'sha256:' + 'a' * 64,
+        })
+        admin['containers'].append({
+            'name': 'sidecar-b',
+            'image': 'ghcr.io/poryadok/voiceroot/sidecar-b',
+            'digest': 'sha256:' + 'b' * 64,
+        })
+        # Neither sidecar is in image_roster -> two roster violations.
+        # The snapshot stays pristine (a container-set mismatch coexists;
+        # it does not suppress the consistency check).
+        report = drift.verify(manifest, valid_snapshot(), 'steady')
+        roster_findings = [
+            finding for finding in report['findings']
+            if finding['code'] == 'drift_manifest_image_roster_mismatch'
+        ]
+        self.assertEqual(2, len(roster_findings))
+        self.assertEqual(
+            {('voice-admin', 'ghcr.io/poryadok/voiceroot/sidecar-a'),
+             ('voice-admin', 'ghcr.io/poryadok/voiceroot/sidecar-b')},
+            {(finding['workload'], finding['observed'])
+             for finding in roster_findings},
+        )
         self.assertFalse(report['ok'])
 
 
