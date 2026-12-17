@@ -671,6 +671,88 @@ untouched; rollback = delete the module. No cluster access, no node mutation,
 no Stage-B/C commands. M2 output feeds M5 oracle and M8 runner; nothing here
 changes cluster behavior.
 
+## M3 implementation plan (expanded archive)
+
+Goal: the manifest is the single source of truth for every hardcoded
+cluster-evolving constant, and every constant that stays code is an explicitly
+declared carve-out or frozen pin — so the frozen path can be archived (M11)
+without losing cluster-evolving knowledge. Freeze-in-place: NO frozen file is
+touched; the five literal-22 sites are deleted with the frozen path at M11,
+not here. M3 adds one deferred engine check + a machine-readable disposition
+record + closure tests.
+
+Constants inventory (verified against frozen code 2026-12-16/17; each row is a
+disposition record — manifest field | engine carve-out | frozen pin):
+
+| # | Constant | Frozen site(s) | Disposition | Home / rationale / consumer |
+|---|----------|----------------|-------------|------------------------------|
+| 1 | literal `22` ×5 | `operator_retirement.py:1089,1193,1312`; `stage-b-runner.py:360`; `stage-b-admission.sh:153` | manifest derivation | 22 = CORE(20 = hub+gateway+18 leaves)+web+developer-portal = cohort(21)+hub(1). Cohort count = `len(workloads[class==cohort])`; hub via `hub.name` (D-M2-4). Drift inventory check (missing/unexpected) subsumes membership. Sites deleted with frozen path (M11). |
+| 2 | `IMAGE_NAMES` 24 bare names | `source_authority.py:31-33`; enforced `operator_retirement.py:1228` | manifest | `image_roster`. M3 adds the deferred containers⊆roster consistency check (D-M2-5, D-M3-1). |
+| 3 | `_DIAGNOSTIC_PHASES` derivation | `source_authority.py:34-40` (`registry-image-<name>` per IMAGE_NAMES) | engine carve-out (rule) | Phase-set rule is stable; its INPUT becomes the manifest roster at cutover (M11). Dependency recorded here so the roster move cannot silently drop the derivation. Pinned by M5 oracle / M4. |
+| 4 | `LEAVES` 18 roles | `stage_runtime.py:18-20`; enforced `operator_retirement.py:1436-1445` | manifest | `leaf_roster`; actors = leaf_roster+gateway = `actor_roster`. M2 already enforces leaf⊆actors (`drift_manifest_leaf_role_unknown`). |
+| 5 | `DATABASES` 16 | `migrations.py:12-13` (auth special `:32`; `validate_plan`≤len+1 `:23`) | manifest | `migration.databases`. New DB = manifest revision; frozen `migrations.py` tuple stays until M11 (honest carve-out note, Documentation gaps). |
+| 6 | literal `16` jobs | `operator_retirement.py:1294` (frozen checkpoint-doc check) | frozen pin (hist) + manifest (live) | `:1294` verifies a historical checkpoint (16 jobs at capture) = frozen pin. Live job inventory = `migration.jobs`; M2 enforces job.database⊆databases (`drift_manifest_job_database_unknown`). |
+| 7 | `MEDIA_ABORT_ACTIVE` digest | `operator_retirement.py:897`; checked `:1232,1295,1376,1428,1433` | frozen pin (doc) + manifest (live) | `consumer_contract.digest` carries the live contract digest; frozen checks pin historical docs. 45-consumer literal → M4 parameterized tests. Live JetStream contract check → M7/M8. |
+| 8 | hub/PVC custody structure | `stage_runtime.py:26-40` (`selected_store_descriptor`) | manifest + engine carve-out | `hub{name,claim,pv,security}` carries identity+security. Live hub custody deferred M8 (D-M2-4). Structural checks (single broker/volume, jsdata mount path) = engine custody carve-out. |
+| 9 | retained-evidence file set | `operator_retirement.py:1411-1426` | manifest | `evidence_policy.retained_files` (name→{sha256,bytes}, frozen shape). Consumed M7/M8. |
+| 10 | namespace | `guard.NS`, `compiler.py:306`, `normalize.py:111`, `stage_runtime.py:23` | carve-out (fixed/fail-closed) | Deliberately NOT manifest data. Manifest echoes `namespace==voice-staging` (engine constant); drift compares it. |
+| 11 | canonicalization rules | README:125-131 (revision-annotation exclusion) | engine carve-out | Canonicalization is protocol, not data. A new churn-tolerance rule = reviewed PR. |
+| 12 | frozen-document pins | `MEDIA_ABORT_OPERATION/CHECKPOINT/…` `:894-899`; checkpoint `bfa1426b` (`stage-b-runner.py:104`); blocked `790a980a`; installed-code sha `:342`; ACL sha `:344` | frozen pin (stay) | Immutable historical transition pins, NOT cluster-evolving. Stay as-is. |
+| 13 | engine carve-outs | mutation protocol, live proofs, native JetStream byte integrity, no-replay invariants, evidence-custody rules, source-authority CI protocol | engine carve-outs | Inherently not declarative (audit B.1). Only their INPUTS become manifest-driven. |
+| 14 | registry path `ghcr.io/poryadok/voiceroot` | `source_authority.py:21` | engine carve-out (stable infra) | Registry prefix used by the M3 roster check to extract the bare service name (frozen assumes image == REGISTRY+'/'+service). A registry change = reviewed PR, not a manifest revision. |
+
+M3 code deliverables (all inside `scripts/staging/baseline-manifest/`):
+
+1. **Roster-vs-containers consistency check** (the D-M2-5 deferred item) in
+   `drift.py._consistency_findings`. New halt FINDING (not a raise; the 14
+   raise tokens are unchanged): `drift_manifest_image_roster_mismatch`.
+   - D-M3-1 semantics: for every manifest workload container whose `image`
+     starts with the engine constant `REGISTRY_PREFIX`
+     (`ghcr.io/poryadok/voiceroot/`), the bare service name after the prefix
+     MUST be in `image_roster`; otherwise the finding fires (halt). Direction
+     is containers ⊆ roster — the roster MAY contain names that are not
+     workload containers (e.g. `nats-hub-config-renderer`), so the reverse
+     direction is NOT checked here.
+   - Containers whose image is NOT under the registry prefix are exempt
+     (foreign images, e.g. `voice-p3-principal-jwks` nginx) — recorded, and
+     fail-safe because a foreign image cannot be a voiceroot roster drift.
+   - Fail-closed edge: a registry-prefix image with an empty bare name
+     (`image == REGISTRY_PREFIX`) is not in the roster → finding fires.
+   - Boundary (recorded, not invented): `image_roster == 24 IMAGE_NAMES` is a
+     baseline-CONTENT invariant enforced by M7 capture + M5 oracle, NOT by the
+     drift verifier. The drift check only enforces containers ⊆ roster.
+2. **Archive disposition record** — new data-only module `archive.py`:
+   `REGISTRY_PREFIX` (the carve-out constant) and `ARCHIVE_INVENTORY` (the
+   table above as structured data: constant, frozen_site, disposition ∈
+   {manifest, carve_out, frozen_pin}, home/rationale, consumer ∈ {drift,
+   M2-consistency, deferred-M7/M8, deleted-M11}). Pure data; no logic.
+3. **Closure tests** — `archive_test.py`:
+   - Every `ARCHIVE_INVENTORY` entry has a non-empty disposition and a named
+     consumer/deferral (catches a future hardcoded constant left
+     undispositioned — the audit's core concern).
+   - Every disposition==manifest entry's `home` names a real loader schema
+     field (cross-reference to `loader`), so the record cannot drift from the
+     schema.
+   - `REGISTRY_PREFIX` matches the frozen registry (pinned constant).
+   - Roster-vs-containers check negatives (in `drift_test.py`): container
+     service missing from roster → halt finding; foreign image exempt;
+     empty-bare fail-closed; roster superset tolerated; clean manifest → no
+     finding.
+
+Red-green sequence: (1) add roster-vs-containers negatives to `drift_test.py`
+→ RED (finding code absent); (2) implement the check in `drift.py` → GREEN;
+(3) add `archive.py` + `archive_test.py` closure tests → GREEN; full suite
+after each batch. Delegation: test-author subagent writes `drift_test.py`
+additions + `archive_test.py` ONLY (confirms RED); `drift.py` + `archive.py`
+implemented locally. Fresh adversarial code reviewer (two rounds).
+
+Risks/rollback: additive (new module + one check); frozen verifier untouched;
+rollback = delete `archive.py`/`archive_test.py` and revert the check. No
+cluster access, no node mutation, no Stage-B/C commands. The disposition table
+is the auditable "expanded archive" record required by audit gap #1; M4
+parameterizes the frozen invariant-test literals, M5 oracle proves verdict
+equivalence.
+
 ## Waiver design (anti-sprawl — all required)
 
 1. **Consume-on-rebaseline:** a waiver is consumed by exactly one baseline revision;
