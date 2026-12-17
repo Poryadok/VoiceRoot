@@ -174,14 +174,14 @@ proven; STG stays HALT throughout.
   canonical docker (`voice-staging-py312-yaml`, `--network none`). Commits `52c4fb7`
   (tests + ExecPlan decisions) + `b70893f` (loader); push pending — workstation DNS
   cannot resolve github.com (TT checkpoint e3 records the state).
-- [ ] **M2** — Engine drift-verifier RED→GREEN (reads manifest; fail-closed; per-container
+- [x] **M2** — Engine drift-verifier RED→GREEN (reads manifest; fail-closed; per-container
   images, kind, class, lifecycle phase). Implementation plan + contract below
   ("M2 implementation plan", D-M2-1..6 recorded); test-author delegation next.
-- [ ] **M3** — Expanded archive: each roster/count constant (22×5, IMAGE_NAMES, LEAVES,
+- [x] **M3** — Expanded archive: each roster/count constant (22×5, IMAGE_NAMES, LEAVES,
   DATABASES, 16-jobs, MEDIA_ABORT_ACTIVE, retained-files, `_DIAGNOSTIC_PHASES` derivation)
   moved to manifest or declared engine carve-out; each with a test.
-- [ ] **M4** — Invariant tests parameterized from the manifest (16/45/19/18/22 no longer literals).
-- [ ] **M5** — Differential-oracle harness GREEN: new verifier == frozen verdicts on all
+- [x] **M4** — Invariant tests parameterized from the manifest (16/45/19/18/22 no longer literals).
+- [x] **M5** — Differential-oracle harness GREEN: new verifier == frozen verdicts on all
   historical inputs. **Named mandatory gate — M6+ cannot merge without it.**
 - [x] **M6** — Waiver mechanism (strict design below) + tests. Implementation
   plan + decisions D-M6-1..11 recorded ("M6 implementation plan"); two
@@ -189,7 +189,10 @@ proven; STG stays HALT throughout.
 - [ ] **M7** — Re-baseline tooling + candidate manifest v1 + human-reviewed diff artifact
   dispositioning every delta (3 successors carrying GIS evidence, 8 infra, 3 StatefulSets,
   marker/PVC identity).
-- [ ] **M8** — Runner migrated to the new verifier; terminal receipt binds manifest revision.
+- [x] **M8** — Runner migrated to the new verifier; terminal receipt binds manifest revision.
+  Scope split (recorded in the M8 implementation plan, reviewed twice): M8 lands the
+  verification module + terminal-receipt builder; the frozen node runner's mechanics
+  migrate with M11 (owner-gated node custody transition).
 - [ ] **M9** — README baseline/admission contract; full regression subset-diff clean;
   `ci-gate` green on PR head.
 - [ ] **M10** — Two independent review rounds; PR(s) merged (merge commit); main checkout
@@ -1933,6 +1936,88 @@ is an explicit recorded gap, not a silent pass: `run()` without an
 active-contract argument marks the contract slot `provided: false`, so a
 receipt can never claim a live contract check happened.
 
+### M8 implementation record (RED→GREEN, 2026-12-17)
+
+Scope: pure verification module `baseline_runner.py` + `baseline_runner_test.py`
+(repo code only — no node ops, no Stage-B/C commands). Plan refinements
+recorded before code: (a) the planned `runner.py` name collides with the
+frozen `nats-rollout-preservation/runner.py` that `oracle_test.py:84-87`
+puts first on `sys.path` (discovered via a combined-run count mismatch,
+383 ≠ 381+33, before any commit — the combined suite would silently run
+the frozen `BootstrapAuthorityTests`); (b) `captured_at` is a required
+`run()` parameter — the capture document does NOT carry it (it lives in
+the capture record), so an honest receipt cannot derive it; `capture_digest`
+is derived inside `run()` via `capture.capture_digest(doc)`.
+
+RED: `ModuleNotFoundError` against the absent module. GREEN: 33 tests.
+Suite 414/414 local + canonical docker (loader 64, drift 112, archive 9,
+invariants 20, oracle 16, waivers 57, capture 103, runner 33).
+
+Live validation (read-only, no cluster contact, claim held):
+`verify_hub_custody` against the real M7b `capture_doc.json` → ok=True,
+findings=[]; full `run()` → receipt ok=True, schema
+`voice-staging-baseline-terminal-receipt-v1`, manifest_revision 1,
+verifier_version 1.0.0, contract/evidence slots `provided: false`
+(cluster HALT + root-owned feeds → M11 owner ceremony); capture_digest
+`4522aedd364e…` byte-identical to the M7b record; captured_at
+`2026-12-17T08:58:31Z`.
+
+Hygiene gates clean: frozen-paths diff vs master EMPTY; zero
+`\b(16|45|19|18|22)\b` literals in the new files; no `__pycache__` under
+scripts/staging. Commits: `3ebaf60a7b8f` (module + tests + plan),
+`6e4823c2ef5a` (round-1 dispositions).
+
+### M8 review round 1 (fresh read-only subagent): FINDINGS — 0 blocker/major, 2 minor, 1 nit
+
+- **#10 (minor)**: fixture `SECURITY` values were 1000 while the live hub
+  pin is 10000; the docstring claim was accurate only for structure.
+  Disposition: FIX — values → 10000 (fsGroup/runAsUser/runAsGroup),
+  docstring reworded to "structure AND values verified against the live
+  capture document".
+- **#11 (minor)**: no `RunnerError` test for a manifest missing hub keys
+  (the `_require_hub` path untested). Disposition: FIX — two tests added:
+  manifest without `hub` → RunnerError; manifest without `hub['security']`
+  → RunnerError (both via `verify_hub_custody`).
+- **#12 (nit)**: the receipt does not bind the verification phase.
+  Disposition: NO CODE CHANGE — the plan fixes the receipt schema fields;
+  recorded as an M11 consumer note below.
+
+Applying the dispositions accidentally dropped the
+`class ConsumerContractTest(unittest.TestCase):` declaration line (its
+methods merged into `HubCustodyTest`; the duplicate
+`test_runner_error_on_bad_inputs` shadowed one test — 35 defs, 34 ran).
+Caught by a count mismatch BEFORE commit; class line restored; 35/35 +
+416/416 OK local + canonical docker.
+
+### M8 review round 2 (fresh read-only subagent, post-disposition): APPROVE
+
+All round-1 dispositions verified (A1-A4) plus a full re-review of the
+module invariants: purity (no I/O/subprocess/network), RunnerError-only
+for shape violations with every value mismatch a halt finding, raw-doc
+custody, canonical form byte-identical to `operator_retirement.py:42`,
+receipt bindings + revision/verifier consistency cross-checks,
+`provided: false` semantics (never a silent pass), non-mutation,
+fail-closed on ambiguous jsdata/nats structures. Suite from a temp mirror:
+416 OK + 35 OK alone; AST check: five classes, no duplicate method names,
+`ConsumerContractTest` holds exactly its three tests. One nit (no action):
+`verify_evidence_policy` consumes `retained_files` entries via `.get()`
+without a runner-side isinstance check — a manifest bypassing the loader
+could leak `AttributeError` instead of `RunnerError`. Reachable only
+outside the documented contract (`loader.py:527-536` guarantees the entry
+shape); fails loudly, never silently passes. Recorded, no change (same
+review discipline as M6-R2-OBS-1: no unreviewed post-approval mutations).
+Two-review rule satisfied. **M8 runner module DONE.**
+
+### M11 consumer note (from M8 round-1 #12)
+
+The terminal receipt does NOT bind the verification phase — `phase` is
+consumed only by `drift.verify` and is not a receipt field (the M8 plan
+fixes the receipt schema; adding a key would be a schema change). The M11
+runner migration MUST record the phase in the ceremony evidence (e.g. the
+runbook's receipt wrapper or the TT checkpoint text) so the terminal
+artifact states which phase produced it. Do not add a phase key to the
+receipt schema without a reviewed schema revision.
+
 ## Waiver design (anti-sprawl — all required)
 
 1. **Consume-on-rebaseline:** a waiver is consumed by exactly one baseline revision;
@@ -2215,6 +2300,17 @@ receipt can never claim a live contract check happened.
   identical, checklist 39/39); 23/23 observed digests byte-identical vs TT
   op-17; diff dispositions cover every delta vs frozen-22; five artifacts
   attached to the TT card. Next: M8 runner.
+- [x] M8: baseline runner module — DONE. `baseline_runner.py` +
+  `baseline_runner_test.py` (renamed from the planned `runner.py` — frozen
+  collision via `oracle_test` sys.path); RED→GREEN; suite 416/416 local +
+  canonical docker (35 runner tests); live read-only validation against the
+  real M7b capture doc (custody ok, receipt ok, capture_digest matches the
+  M7b record, contract/evidence `provided: false` → M11 ceremony). Review
+  round 1: FINDINGS (0 blocker/major, 2 minor + 1 nit) — dispositions
+  landed (`6e4823c2ef5a`); round 2: **APPROVE** (1 contract-scope nit
+  recorded, no change). M11 consumer note recorded: receipt does not bind
+  phase (plan-fixed schema) — the M11 runner must carry the phase in the
+  ceremony evidence. Commits `3ebaf60a7b8f`, `6e4823c2ef5a`.
 - [ ] M2-M10: merge (after M3+ reviews; M4+ follow).
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 
