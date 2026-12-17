@@ -58,7 +58,9 @@ ARCHIVE_INVENTORY = (
                 'hold non-container names such as nats-hub-config-renderer)',
         'consumer': 'drift M3 roster-vs-containers consistency check '
                     '(D-M3-1); the roster==24 content invariant is enforced '
-                    'by M7 capture + M5 oracle, not by the drift verifier',
+                    'by the M7 live capture — the M5 oracle verifies only '
+                    'the synthesized manifest\'s internal consistency, not '
+                    'the real image inventory — not by the drift verifier',
         'field': 'image_roster',
     },
     {

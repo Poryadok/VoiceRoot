@@ -1376,6 +1376,28 @@ before any cutover.
   has no importable constant at the frozen site; direction is fail-closed.
   Suite 221/221 local + canonical docker (`--network none`,
   `PYTHONDONTWRITEBYTECODE=1`).
+  Review round 2 (fresh adversarial subagent, full mutation battery +
+  guard-attack probes + hash-seed sweep): **APPROVE**. Round-1 fixes proved
+  real: MINOR-1 disjunct isolation kills MUT-c (`FAILED (failures=1)` @
+  `oracle_test.py:552`, `'blocked' != 'pass'` under the mutant, real code
+  OK); tagging guard catches every realistic escape (module-level base,
+  imported TestCase, mis-tag — all fail closed); map attributions verified
+  against test bodies. Full mutant battery (a: unexpected-workload skip →
+  3 failures; b: frozen size disjunct → 2; b2: whole gate line → 3; c: HUB
+  disjunct → 1; d: hub exemption → 13; e: roster hole → 2; s3: HUB rewrite
+  exemption → 1) — every gate-component removal detected. Hash seeds
+  0/1/12345: stable. Hygiene re-verified: zero literals, frozen diff empty,
+  no `__pycache__`, repo clean. OBSERVATION-4 (archive.py over-attributed
+  the roster==24 content invariant to the M5 oracle) fixed doc-only: the
+  oracle enforces synthesized-manifest internal consistency; the ==24
+  content invariant lands with the M7 live capture. Two non-blocking
+  observations recorded, no action for this gate: (1) the tagging guard has
+  a contrived blind spot (base class on a non-module-attribute holder —
+  unreachable in the current module, all classes inherit TestCase directly);
+  (2) two frozen branches (digest-regex rejection `:1309`, HUB live-snapshot
+  preference `:1305`) are not discriminated by synthesized inputs — they
+  stay covered by the frozen path's own tests and face real data at M7.
+  Two-review rule satisfied. M5 oracle DONE.
 - [ ] M2-M10: merge (after M3+ reviews; M4+ follow).
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 
