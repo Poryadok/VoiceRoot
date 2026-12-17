@@ -1446,6 +1446,15 @@ Probe: read-only `kubectl get -o json` via ssh (pmd), STAGING claim held
   evidence confirmed.
 - 3 StatefulSets, all `spec.replicas=1`: `voice-postgres` (vct `pgdata`),
   `voice-clickhouse` (vct `chdata`), `voice-minio` (vct `data`).
+- Follow-up status probe (probe3, same claim): live StatefulSet status keys
+  are `{availableReplicas, collisionCount, currentReplicas, currentRevision,
+  observedGeneration, readyReplicas, replicas, updateRevision,
+  updatedReplicas}` — this k3s DOES report `updatedReplicas` (=1) and
+  `currentReplicas`, and does NOT report `fullyLabeledReplicas`. The engine's
+  uniform readiness mirror (checks `updatedReplicas`/`readyReplicas`/
+  `availableReplicas`) is therefore satisfied by the live STS shape; no
+  permanent `drift_not_ready` track findings. Test fixtures mirror this
+  grounded shape.
 - PVCs carry NO ownerReferences; the StatefulSet PVC is found by the
   `{vct}-{sts}-0` naming convention — live: `pgdata-voice-postgres-0`,
   `chdata-voice-clickhouse-0`, `data-voice-minio-0`, all Bound.
