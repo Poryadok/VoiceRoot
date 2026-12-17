@@ -44,12 +44,16 @@ digests are BARE 64-lowercase-hex (``loader._HASH64_RE``). Matching
 normalizes both sides (strip an optional case-insensitive ``sha256:``
 prefix, lowercase).
 
-Honest consequence (recorded, D-M6-5): under this schema only
-``drift_digest_mismatch`` findings can ever be applied — other codes'
-observed values are not digests. Waivers against other non-never-waivable
-codes (image, replicas, not_ready, container_set) are well-formed but
-permanently 'unused': visible in the ledger and cap-counted, which is the
-intended anti-sprawl pressure.
+Honest consequence (recorded, D-M6-5; corrected after review round 1): a
+waiver can apply to ANY finding code whose observed value is a bare 64-hex
+digest after normalization — ``drift.py`` itself only produces such
+observed values for ``drift_digest_mismatch``, but a hand-built report
+with, e.g., ``drift_image_mismatch`` carrying a bare 64-hex observed ref
+is also waiver-matched (the matching path rejects only via the
+never-waivable set, never by code). Waivers against non-never-waivable
+codes whose observed values are not digests (replicas, not_ready,
+container_set) are well-formed but permanently 'unused': visible in the
+ledger and cap-counted, which is the intended anti-sprawl pressure.
 """
 
 import datetime
@@ -182,10 +186,15 @@ def _validate_finding(finding, index):
     code = finding['code']
     if not isinstance(code, str) or not code:
         _fail('waiver_bad_finding', f'{what}.code: expected a non-empty str')
-    if finding['severity'] not in _SEVERITIES:
+    # MINOR-1 (review round 1): the isinstance guard must come BEFORE the
+    # membership test — an unhashable severity (list/dict) would otherwise
+    # leak TypeError from `in _SEVERITIES` instead of WaiverError (D-M6-1
+    # promises the dialect raises ONLY WaiverError).
+    severity = finding['severity']
+    if not isinstance(severity, str) or severity not in _SEVERITIES:
         _fail('waiver_bad_finding',
               f'{what}.severity: expected one of '
-              f'{sorted(_SEVERITIES)}, got {finding["severity"]!r}')
+              f'{sorted(_SEVERITIES)}, got {severity!r}')
     for key in ('workload', 'field'):
         value = finding[key]
         if value is not None and not isinstance(value, str):
@@ -269,6 +278,11 @@ def evaluate(manifest, report, *, now):
     mirrors the suppressed findings (report order); ``waivers`` is the
     TOTAL ledger (one entry per listed waiver, manifest order, signer
     carried through); ``reason`` is non-null iff blocked.
+
+    Caller contract (M8 runner, OBS-9 review round 1): the result's
+    ``findings`` and ``waived`` lists are fresh, but their elements are
+    the SAME finding dict objects as in the input report (no copying) —
+    callers must not mutate them.
     """
     _validate_clock(now)
     _validate_manifest(manifest)
@@ -294,7 +308,7 @@ def evaluate(manifest, report, *, now):
                                REASON_WAIVER_CAP_EXCEEDED)
 
     ledger = []
-    waived = []
+    waived_ids = set()
     for index, waiver in enumerate(waivers):
         subject = waiver['subject']
         field_path = waiver['field_path']
@@ -316,7 +330,8 @@ def evaluate(manifest, report, *, now):
         digest = waiver['digest']
         matched = [
             finding for finding in findings
-            if finding['severity'] == SEVERITY_HALT
+            if id(finding) not in waived_ids
+            and finding['severity'] == SEVERITY_HALT
             and finding['workload'] == subject
             and finding['field'] == field_path
             and not is_never_waivable(finding['code'])
@@ -324,7 +339,10 @@ def evaluate(manifest, report, *, now):
             and _normalize_digest(finding['observed']) == digest
         ]
         if matched:
-            waived.extend(matched)
+            # OBS-7 (review round 1): prune findings already waived by an
+            # earlier waiver, so a duplicate waiver finds nothing left and
+            # falls 'unused' instead of double-listing the finding.
+            waived_ids.update(id(finding) for finding in matched)
             ledger.append(_ledger_entry(index, waiver, STATUS_APPLIED, None))
         else:
             ledger.append(_ledger_entry(index, waiver, STATUS_UNUSED, None))
@@ -333,7 +351,10 @@ def evaluate(manifest, report, *, now):
     # ok is recomputed from the remaining findings (the report's own ok
     # field is NOT trusted — a contradictory report cannot slip).
     rejected = any(entry['status'] == STATUS_REJECTED for entry in ledger)
-    waived_ids = {id(finding) for finding in waived}
+    # D-M6-10 (MINOR-4 / OBS-7, review round 1): `waived` mirrors the
+    # suppressed findings in REPORT order, each occurrence listed at most
+    # once (rebuild from `findings`, not waiver-iteration order).
+    waived = [finding for finding in findings if id(finding) in waived_ids]
     remaining = [finding for finding in findings
                  if id(finding) not in waived_ids]
     ok = (not rejected

@@ -1324,10 +1324,15 @@ workload"). M5 gate GREEN ⇒ the mandatory-gate condition for M6 is met.
   NEVER MATCHES: the waiver pins the exact OBSERVED (live) deviation —
   pinning the manifest/expected digest would waive every digest value for
   that field, i.e. exactly the class waiver audit rule 4 forbids. Honest
-  consequence, recorded: under this schema only drift_digest_mismatch
-  findings can ever be applied (other codes' observed values are not
-  digests); waivers against other non-never-waivable codes (image,
-  replicas, not_ready, container_set) are well-formed but permanently
+  consequence (CORRECTED after review round 1; the first draft overstated
+  it): a waiver can apply to ANY finding code whose observed value is a
+  bare 64-hex digest after normalization — in practice drift.py only
+  produces such observed values for drift_digest_mismatch, but a
+  hand-built report with e.g. drift_image_mismatch carrying a bare
+  64-hex observed ref is also waiver-matched (the matching path rejects
+  only via the never-waivable set, never by code). Waivers against
+  non-never-waivable codes whose observed values are not digests
+  (replicas, not_ready, container_set) are well-formed but permanently
   'unused' — visible in the ledger and cap-counted, which is the intended
   anti-sprawl pressure.
 - **D-M6-6 (expiry):** expired iff now > expiry (valid AT equality — audit
@@ -1601,6 +1606,51 @@ live waiver is cap-counted, ledger-visible, and dies at the next re-baseline.
   (`--network none`, `PYTHONDONTWRITEBYTECODE=1`). Hygiene: frozen-path diff
   vs master EMPTY, no `__pycache__` in frozen dirs, zero cluster-count
   literals in both new modules (comments included).
+  **Review round 1 (fresh adversarial subagent, workspace
+  `review_m6_r1/`): APPROVE** — no fail-open path found; all 6 mandated
+  mutations (drop never-waivable rejection, cap >99, flip expiry to `>=`,
+  match EXPECTED instead of OBSERVED, strip prefix normalization, trust
+  `report['ok']`) kill the suite. 3 MINOR + 6 OBSERVATION. Disposition
+  (independently re-proved before fixing — MINOR-1 leak reproduced
+  directly): **MINOR-1** exception-dialect leak — `severity=[]`/`{}`
+  (unhashable) escapes `_validate_finding`'s `in _SEVERITIES` as `TypeError`
+  instead of `WaiverError`, violating D-M6-1's "raises ONLY WaiverError";
+  unreachable from `drift.verify` (always emits halt/track strings) but the
+  contract promise is falsifiable — FIX: `isinstance(severity, str)` check
+  before membership, + test. **MINOR-2** matching-path pins under-pinned —
+  the subject and field_path discriminators would survive silent removal:
+  FIX: new tests — waiver with WRONG subject + right field/digest ⇒ unused;
+  image-finding trick (digest finding + image finding both normalize to the
+  same digest, waiver field_path='image') ⇒ only the image finding waived.
+  **MINOR-3** `observed` non-str guard unpinned (replicas finding
+  observed=3 + waiver field='replicas') — FIX: pin `isinstance(observed,
+  str)` with a test. **MINOR-4** `waived` order deviates from D-M6-10
+  (report order) when multiple waivers apply — FIX: prune already-waived
+  ids in the match comprehension + dedupe by id + order by report
+  position; + multi-waiver order test. **OBS-5** doc overstatement "only
+  drift_digest_mismatch can apply" — `drift_image_mismatch` with a bare
+  64-hex observed ref CAN apply — CORRECTED in waivers.py docstring +
+  ExecPlan D-M6-5 (done). **OBS-6** track-severity never-waivable ⇒
+  'unused' not 'rejected' (rejection requires severity halt; sound
+  asymmetry — a track finding never halts, so there is no violation to
+  reject) — PIN with a test. **OBS-7** duplicate waivers double-list in
+  `waived` — fixed by the MINOR-4 prune/dedupe restructure (second
+  duplicate ⇒ 'unused'); + test. **OBS-8** aliased finding objects
+  (same dict twice in the list) — recorded, no action (unreachable from
+  `drift.verify`, which builds fresh dicts). **OBS-9** result `findings`/
+  `waived` lists share identity with input finding dicts — one-line
+  docstring note for the M8 runner contract (callers must not mutate).
+  Disposition IMPLEMENTED + VERIFIED: new tests written RED-first (3
+  discriminating tests fail pre-fix — MINOR-1 TypeError leak on list/dict
+  severity, MINOR-4 waived order, OBS-7 duplicate double-list; the 4
+  pin-tests pass pre-fix, confirming the existing behaviour was already
+  correct), then waivers.py fixed (severity isinstance guard before the
+  membership test; `waived` pruned by id and rebuilt in report order;
+  D-M6-5 docstring correction; identity note). Suite 271 → 278 (7 new)
+  GREEN local + canonical docker; hygiene gates clean (frozen diff empty,
+  no `__pycache__`, zero cluster-count literals); all three fix-mutants
+  KILLED on temp copies (`mutant_m6_r1disp/`: drop the severity guard /
+  drop the prune / reverse the rebuilt order each fail the matching test).
 - [ ] M2-M10: merge (after M3+ reviews; M4+ follow).
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 

@@ -187,6 +187,27 @@ class TestNeverWaivable(unittest.TestCase):
             make_report([finding]), now=NOW)
         self.assertEqual('rejected', result['waivers'][0]['status'])
 
+    def test_track_severity_never_waivable_is_unused_not_rejected(self):
+        # OBS-6 (review round 1): rejection requires a HALT finding. A
+        # never-waivable code at TRACK severity never halts, so there is no
+        # violation to reject — the sound asymmetry: the waiver stays
+        # 'unused' (cap-counted, ledger-visible), the track finding passes
+        # through untouched, and the verdict is 'pass'. This pins that the
+        # rejection branch is gated on severity==halt, not on code alone.
+        finding = make_finding('drift_pvc_mismatch', 'track', 'voice-redis',
+                               'claimName', expected='data-0',
+                               observed='data-1')
+        result = waivers.evaluate(
+            make_manifest([make_waiver(subject='voice-redis',
+                                       field_path='claimName',
+                                       digest='f' * 64)]),
+            make_report([finding]), now=NOW)
+        self.assertEqual('pass', result['verdict'])
+        self.assertTrue(result['ok'])
+        self.assertEqual('unused', result['waivers'][0]['status'])
+        self.assertEqual([finding], result['findings'])
+        self.assertEqual([], result['waived'])
+
 
 # ---------------------------------------------------------------------------
 # Rule 2 — hard cap, counting ALL listed waivers (D-M6-2).
@@ -370,6 +391,75 @@ class TestMatching(unittest.TestCase):
         self.assertEqual('pass', result['verdict'])
         self.assertEqual([], result['findings'])
         self.assertEqual([first, second], result['waived'])
+
+    def test_wrong_subject_does_not_match(self):
+        # MINOR-2 (review round 1): the SUBJECT pin is discriminating —
+        # a waiver aimed at a different workload, with the right field_path
+        # and the right observed digest, must not suppress the finding.
+        finding = digest_finding('voice-admin', observed='b' * 64)
+        result = waivers.evaluate(
+            make_manifest([make_waiver(subject='voice-analytics',
+                                       field_path='digest',
+                                       digest='b' * 64)]),
+            make_report([finding]), now=NOW)
+        self.assertEqual('halt', result['verdict'])
+        self.assertEqual('unused', result['waivers'][0]['status'])
+        self.assertEqual([finding], result['findings'])
+
+    def test_wrong_field_does_not_match_among_normalized_ties(self):
+        # MINOR-2 (review round 1): the FIELD_PATH pin is discriminating.
+        # Two findings whose observed values normalize to the SAME digest
+        # but differ in field: a waiver pinning field_path='image' waives
+        # ONLY the image finding. (Bare-64-hex observed on an image finding
+        # is waiver-reachable per corrected D-M6-5 — _IMAGE_RE admits a
+        # digest-only reference; the engine never rejects by code on the
+        # matching path.)
+        observed = 'b' * 64
+        digest_finding_ = make_finding(
+            'drift_digest_mismatch', 'halt', 'voice-admin', 'digest',
+            expected='sha256:' + 'a' * 64, observed='sha256:' + observed)
+        image_finding_ = make_finding(
+            'drift_image_mismatch', 'halt', 'voice-admin', 'image',
+            expected='ghcr.io/poryadok/voiceroot/admin', observed=observed)
+        result = waivers.evaluate(
+            make_manifest([make_waiver('voice-admin', 'image', observed)]),
+            make_report([digest_finding_, image_finding_]), now=NOW)
+        self.assertEqual('halt', result['verdict'])
+        self.assertEqual('applied', result['waivers'][0]['status'])
+        self.assertEqual([digest_finding_], result['findings'])
+        self.assertEqual([image_finding_], result['waived'])
+
+    def test_non_string_observed_does_not_match(self):
+        # MINOR-3 (review round 1): the isinstance(observed, str) guard is
+        # discriminating — a non-string observed value (replicas=3) must not
+        # reach _normalize_digest (a removed guard would crash with
+        # TypeError, not produce a verdict).
+        finding = make_finding('drift_replicas_mismatch', 'halt',
+                               'voice-admin', 'replicas',
+                               expected=2, observed=3)
+        result = waivers.evaluate(
+            make_manifest([make_waiver('voice-admin', 'replicas',
+                                       'c' * 64)]),
+            make_report([finding]), now=NOW)
+        self.assertEqual('halt', result['verdict'])
+        self.assertEqual('unused', result['waivers'][0]['status'])
+        self.assertEqual([finding], result['findings'])
+
+    def test_duplicate_waiver_applies_once_then_unused(self):
+        # OBS-7 (review round 1): two identical listed waivers (the cap
+        # allows it) — the first applies, the second finds nothing left to
+        # match and is 'unused'; the waived list carries the finding
+        # exactly ONCE (no double-listing).
+        finding = digest_finding()
+        result = waivers.evaluate(
+            make_manifest([make_waiver(digest='b' * 64),
+                           make_waiver(digest='b' * 64)]),
+            make_report([finding]), now=NOW)
+        self.assertEqual('pass', result['verdict'])
+        self.assertEqual('applied', result['waivers'][0]['status'])
+        self.assertEqual('unused', result['waivers'][1]['status'])
+        self.assertEqual([finding], result['waived'])
+        self.assertEqual([], result['findings'])
 
 
 # ---------------------------------------------------------------------------
@@ -560,6 +650,23 @@ class TestVisibility(unittest.TestCase):
         self.assertEqual([first], result['waived'])
         self.assertEqual([second], result['findings'])
 
+    def test_waived_order_is_report_order_with_multiple_waivers(self):
+        # MINOR-4 (review round 1): D-M6-10 pins `waived` to REPORT order.
+        # With two applied waivers listed in the REVERSE of report order,
+        # a per-waiver extend would list them in waiver order; the result
+        # must still be report order.
+        first = digest_finding('voice-admin', observed='b' * 64)
+        second = digest_finding('voice-analytics', observed='e' * 64)
+        result = waivers.evaluate(
+            make_manifest([make_waiver('voice-analytics', 'digest',
+                                       'e' * 64),
+                           make_waiver('voice-admin', 'digest',
+                                       'b' * 64)]),
+            make_report([first, second]), now=NOW)
+        self.assertEqual('pass', result['verdict'])
+        self.assertEqual([first, second], result['waived'])
+        self.assertEqual([], result['findings'])
+
 
 # ---------------------------------------------------------------------------
 # Input contract — WaiverError tokens (D-M6-1), all-or-nothing.
@@ -624,6 +731,24 @@ class TestInputContract(unittest.TestCase):
         finding['severity'] = 'warn'
         report['findings'] = [finding]
         self._expect_error(make_manifest([]), report, 'waiver_bad_finding')
+
+    def test_finding_unhashable_severity_rejected(self):
+        # MINOR-1 (review round 1): a non-string severity must raise
+        # WaiverError, NOT leak TypeError. Pre-fix, unhashable list/dict
+        # severities leak TypeError from the `severity in _SEVERITIES`
+        # frozenset membership test (set is unhashable too but its lookup
+        # swallows the hash error, so it is a control here). The added
+        # isinstance(severity, str) guard makes the check uniform for every
+        # non-string severity — D-M6-1 promises the dialect raises ONLY
+        # WaiverError for input-contract violations.
+        for bad in ([], {}, set()):
+            with self.subTest(severity=type(bad).__name__):
+                report = make_report([])
+                finding = digest_finding()
+                finding['severity'] = bad
+                report['findings'] = [finding]
+                self._expect_error(make_manifest([]), report,
+                                   'waiver_bad_finding')
 
     def test_finding_empty_code(self):
         report = make_report([])
