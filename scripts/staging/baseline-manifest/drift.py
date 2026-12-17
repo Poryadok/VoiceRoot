@@ -30,6 +30,12 @@ implementation plan", decisions D-M2-1..6):
 - The hub is not a workload (D-M2-4): live records named exactly the hub name
   are exempt from the unexpected-workload check (hub custody is the existing
   engine's job, M8).
+- Roster-vs-containers (D-M3-1, M3): every manifest container whose image is
+  under the engine registry prefix (``archive.REGISTRY_PREFIX``) must name a
+  service in ``image_roster``, else the halt finding
+  ``drift_manifest_image_roster_mismatch`` fires (one per offending
+  container; foreign images exempt; roster superset tolerated; all classes,
+  every phase). It is a FINDING, never a raise.
 - Manifest shape is re-checked defensively (missing fields / bad types /
   empty collections) so ``verify()`` is total even over hand-crafted dicts;
   value-level content (digest formats, names) is loader territory and is NOT
@@ -41,6 +47,7 @@ implementation plan", decisions D-M2-1..6):
 
 import re
 
+import archive
 import loader
 
 DRIFT_VERIFIER_VERSION = '1.0.0'
@@ -218,7 +225,11 @@ def _validate_manifest_shape(manifest):
         if not isinstance(data[key], str):
             _manifest_bad_type(f'manifest.marker.data.{key}')
 
-    for field in ('actor_roster', 'leaf_roster'):
+    # image_roster is included (M3): the roster-vs-containers consistency
+    # check consumes it via set(...), so an unhashable/non-str entry must
+    # raise the manifest type error here instead of leaking a TypeError
+    # (the D-M2-7 fail-closed class).
+    for field in ('actor_roster', 'leaf_roster', 'image_roster'):
         roster = manifest[field]
         if not isinstance(roster, list):
             _manifest_bad_type(f'manifest.{field}')
@@ -485,6 +496,25 @@ def _consistency_findings(manifest):
     if manifest['hub']['name'] in {w['name'] for w in manifest['workloads']}:
         findings.append(_finding(
             'drift_manifest_hub_name_collision', SEVERITY_HALT, None, None))
+    # M3 (D-M3-1): roster-vs-containers. Every manifest container whose
+    # image is under the engine registry prefix must name a service in
+    # image_roster (direction: containers subset of roster — the roster may
+    # hold non-container names like nats-hub-config-renderer). Foreign
+    # images are exempt. Manifest-internal: runs for ALL classes (including
+    # ignored) in every phase, independent of the snapshot. Fail-closed
+    # edges: an image equal to the prefix (empty bare name) and nested-path
+    # images are not roster members, so they fire.
+    roster = set(manifest['image_roster'])
+    prefix = archive.REGISTRY_PREFIX
+    for workload in manifest['workloads']:
+        for container in workload['containers']:
+            image = container['image']
+            if not image.startswith(prefix):
+                continue
+            if image[len(prefix):] not in roster:
+                findings.append(_finding(
+                    'drift_manifest_image_roster_mismatch', SEVERITY_HALT,
+                    workload['name'], 'image_roster', None, image))
     return findings
 
 
