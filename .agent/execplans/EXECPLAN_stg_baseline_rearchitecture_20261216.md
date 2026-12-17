@@ -608,6 +608,32 @@ beyond D-M2-7. Disposition:
   closed); no defensive-layer change needed there.
 Review round 2 (fresh, post-fix) due before merge per the two-review rule.
 
+M2 code review round 2 (fresh adversarial subagent, post-fix; full read +
+~70 in-memory probes + suite run): VERDICT **APPROVE** — no fail-open, no
+non-DriftError escape, no new findings.
+- Round-1 MAJOR-1 fix CONFIRMED: marker.name/uid guards fire for all bad
+  value classes; sibling-hole audit clean — every value reaching a finding's
+  `expected`/`observed` (marker/global, uid/image/digest, replicas,
+  not-ready, pvc, container-sets, consistency) is type-checked on BOTH the
+  manifest and snapshot side.
+- D-M2-7 re-verified COMPLETE: unhashable class → drift_manifest_bad_type
+  (str guard precedes every membership test/set()/dict-key consumer);
+  duplicate snapshot container names → drift_snapshot_duplicate_container;
+  manifest-side duplicates concretely re-proved non-masking (two
+  drift_digest_mismatch findings, ok=False — per-container loop iterates the
+  manifest LIST).
+- The 6 round-1 regression tests confirmed contract-asserting (not
+  implementation quirks), none over-specified.
+- One non-blocking observation: the marker.name guard lacked a dedicated
+  test (only uid covered, exactly as the round-1 disposition specified).
+  Closed with a pinning characterization test
+  `test_manifest_marker_name_non_str_raises_bad_type` (suite 97 → 98);
+  implementation untouched, so the approved state is preserved.
+- Suite at review: 97/97 OK; after the pinning test: 98/98 drift + 162/162
+  (M1+M2) canonical docker `--network none` OK.
+M2 two-review rule satisfied (round 1 REQUEST_CHANGES → all findings
+dispositioned; round 2 APPROVE). M2 engine DONE.
+
 Red-green sequence (focused test → fail for the right reason → minimal impl
 → green; full suite after each batch):
 1. input contract: non-mapping manifest/snapshot, bad phase, missing/extra
@@ -709,11 +735,16 @@ changes cluster behavior.
   skip, phase math ceremony/steady/scaled, image@digest split, hub exemption,
   roster deferral, explicit snapshot replicas, pre-review hardening); census shape
   evidence recorded (rep==0 omits status replica fields).
-- [x] M2 engine: drift verifier GREEN 97/97 (local + canonical docker --network none);
+- [x] M2 engine: drift verifier GREEN (local + canonical docker --network none);
   review round 1 (fresh adversarial subagent, 30 probes): REQUEST_CHANGES — 1 MAJOR
-  (marker.uid type guard, fixed red-first) + doc/coverage minors dispositioned
-  (see "M2 code review round 1" below); review round 2 next.
-- [ ] M2-M10: review round 2, merge (M3 next after M2 approval).
+  (marker.uid type guard, fixed red-first) + doc/coverage minors dispositioned;
+  review round 2 (fresh adversarial subagent, ~70 probes): **APPROVE** — no fail-open,
+  no non-DriftError escape, sibling-hole audit clean, D-M2-7 re-verified, one
+  non-blocking observation (marker.name pinning test) closed test-only (suite 98).
+  Two-review rule satisfied. M2 engine DONE.
+- [ ] M3: expanded archive — write the M3 implementation plan (constants inventory +
+  disposition record + consistency checks), then RED→GREEN, then two reviews.
+- [ ] M2-M10: merge (after M3+ reviews; M4+ follow).
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 
 ## Decisions
