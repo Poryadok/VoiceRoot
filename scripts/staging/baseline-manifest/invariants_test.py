@@ -176,6 +176,27 @@ class TestDerivedCounts(InvariantAssertions):
         self.assertLessEqual(derive_cohort_count(manifest),
                              len(manifest['workloads']))
 
+    def test_roster_count_is_discriminating_against_workload_count(self):
+        # M4 round-2 MINOR-1: the baseline fixture happens to carry one
+        # roster entry per workload, so ``derive_roster_count`` could be
+        # silently redefined as ``len(workloads)`` without any other test
+        # noticing. archive.py documents that the roster may legitimately
+        # hold NON-CONTAINER names (e.g. ``nats-hub-config-renderer``), so
+        # add such an entry here test-only: the roster count must move with
+        # the roster while the workload count stays put. The engine checks
+        # containers subset-of roster, never the reverse direction, so the
+        # report stays clean.
+        manifest = valid_manifest()
+        base_roster = derive_roster_count(manifest)
+        base_workloads = len(manifest['workloads'])
+        manifest['image_roster'].append('nats-hub-config-renderer')
+        self.assertEqual(base_roster + 1, derive_roster_count(manifest))
+        self.assertEqual(base_workloads, len(manifest['workloads']))
+        self.assertNotEqual(
+            derive_roster_count(manifest), len(manifest['workloads']),
+            'roster count must not collapse onto the workload count')
+        self.assert_report_clean(manifest)
+
     def test_derived_counts_are_non_negative_ints(self):
         manifest = valid_manifest()
         helpers = (derive_cohort_count, derive_actor_count,
