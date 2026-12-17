@@ -1563,6 +1563,44 @@ live waiver is cap-counted, ledger-visible, and dies at the next re-baseline.
   preference `:1305`) are not discriminated by synthesized inputs — they
   stay covered by the frozen path's own tests and face real data at M7.
   Two-review rule satisfied. M5 oracle DONE.
+- [x] M6: waiver mechanism — IMPLEMENTED, pending review.
+  RED evidence: `waivers_test.py` written first against the absent module —
+  `Ran 1 test ... FAILED (errors=1)` (ModuleNotFoundError), M4/M5 precedent.
+  GREEN: two new modules `waivers.py` + `waivers_test.py` (D-M6-1: drift.py/
+  loader.py untouched — 221 pre-existing tests stay byte-identical inputs).
+  Pure entry `waivers.evaluate(manifest, report, *, now)` with explicit
+  tz-aware clock; `WaiverError(reason, message)` dialect mirroring M2
+  (11 stable tokens: `waiver_input_manifest_not_object`,
+  `waiver_input_manifest_bad_waivers`, `waiver_input_report_not_object`,
+  `waiver_input_report_missing_field`, `waiver_input_report_bad_findings`,
+  `waiver_bad_finding`, `waiver_bad_waiver_keys`, `waiver_bad_waiver_value`,
+  `waiver_bad_digest`, `waiver_bad_expiry`, `waiver_bad_clock`); all-or-
+  nothing validation before any verdict. Decisions implemented as recorded:
+  cap counts ALL listed waivers (>2 ⇒ blocked, none applied, ledger all
+  rejected/cap_exceeded — D-M6-2); statuses applied/expired/unused/rejected
+  with check order rejection→expiry→match→unused (D-M6-3/6); never-waivable
+  = `drift_manifest_*`/`drift_marker_*` prefixes (fail-closed for future
+  codes) + exact {namespace_mismatch, pvc_mismatch, workload_missing,
+  unexpected_workload, uid_mismatch}; rejection is DYNAMIC (match on
+  subject+field+severity+code, digest-agnostic) and PRECEDES expiry
+  (D-M6-4); matching pins the OBSERVED digest with `sha256:`-prefix
+  normalization, EXPECTED never matches (anti-class-waiver — D-M6-5);
+  verdict composition recomputes ok from remaining findings (report's own
+  ok NOT trusted) — rejected/cap ⇒ 'blocked' (D-M6-9); total visibility
+  ledger with signer carried through, `waived` mirrors suppressed findings
+  in report order (D-M6-10); statelessness + purity pinned by deep-copy
+  idempotence tests (D-M6-7). Mandated negatives both pinned at unit AND
+  end-to-end level against the REAL drift engine: "data constraint is not
+  waivable" (real `drift_pvc_mismatch` + well-formed waiver ⇒ rejected +
+  blocked) and "waiver cannot admit a workload" (unexpected-workload /
+  workload_missing findings carry field=None ⇒ structurally unreachable,
+  waiver 'unused', halt stands). Digest-format split pinned by the fact
+  base: findings carry `sha256:`-prefixed digests (`_split_image`),
+  waiver digests are bare 64-hex (`loader._HASH64_RE`) — normalization
+  bridges them. Suite 221 → 271 (50 new) GREEN local + canonical docker
+  (`--network none`, `PYTHONDONTWRITEBYTECODE=1`). Hygiene: frozen-path diff
+  vs master EMPTY, no `__pycache__` in frozen dirs, zero cluster-count
+  literals in both new modules (comments included).
 - [ ] M2-M10: merge (after M3+ reviews; M4+ follow).
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 
