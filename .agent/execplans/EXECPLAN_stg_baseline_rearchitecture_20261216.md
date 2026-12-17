@@ -1804,6 +1804,122 @@ Stage-B/C commands.
 Next: M8 runner (the live JetStream contract check replaces the provisional
 digest; hub custody verification lands here per D-M2-4).
 
+## M8 implementation plan
+
+Scope decision (recorded before code, per TDD workflow): M8 lands the
+**pure verification module** `scripts/staging/baseline-manifest/runner.py` +
+`runner_test.py`. It is repo code only — no node ops, no Stage-B/C commands,
+no cluster mutation. The frozen `stage-b-runner.py` node mechanics (root
+lock, ACL pin, code-binding check, apply loop) stay frozen until M11 owner
+ceremony; M8 supplies the new-verifier functions and the terminal receipt
+builder the migrated runner will bind to (audit S4: generalize the
+receipt/READY literals; S8: contract change remains a root ceremony).
+
+Honest boundary: the cluster is HALT (hub + cohort replicas=0; JetStream not
+running) and the live `active-contract.json` / evidence files are root-owned,
+so the live contract and evidence feeds are M11 owner ceremony inputs. The
+manifest `consumer_contract.digest` stays PROVISIONAL (MEDIA_ABORT_ACTIVE)
+until then — recorded, not hidden. Hub custody IS live-verifiable now
+(read-only, STAGING claim held): the M7b `capture_doc.json` is the input.
+
+Docs sources: ExecPlan step 10 (line ~232), D-M2-4 (line ~560), M3 archive
+rows 7/8/9 (consumer_contract / hub / evidence_policy deferrals), audit S4/S8,
+`archive.py` ARCHIVE_INVENTORY deferral strings, frozen custody structure
+`nats-known-baseline/stage_runtime.py:26-47` (`selected_store_descriptor`),
+frozen runner receipt `stage-b-runner.py:336-424` (terminal receipt binds
+MEDIA_ABORT_ACTIVE; M8 receipt binds manifest revision instead).
+
+Location: `scripts/staging/baseline-manifest/runner.py` + `runner_test.py`
+(same package; imports `capture`, `drift`, `loader`).
+
+Public API (pure functions; raise NOTHING except `RunnerError`, which is for
+input-contract (shape) violations only — every value mismatch is a FINDING):
+
+- `RUNNER_RECEIPT_SCHEMA = 'voice-staging-baseline-terminal-receipt-v1'`.
+- `RunnerError(reason, message)` — stable snake_case `.reason`; mirrors
+  `drift.DriftError` / `loader.ManifestError` dialect.
+- `verify_hub_custody(manifest, doc) -> verdict` over the RAW capture
+  document (snapshot entries drop volumes/securityContext and carry pvc=None
+  for Deployments — `capture.py:_parse_workload`; custody needs the raw k8s
+  objects). Checks, all halt-severity findings, mirror the M7b checklist +
+  `stage_runtime.py:26-47`:
+  1. hub Deployment (name == `hub.name`) present in `doc['deployments']`
+     else `runner_hub_missing`;
+  2. exactly one `jsdata`-named PVC-backed volume whose `claimName` ==
+     `hub.claim` else `runner_hub_claim_mismatch` (structural single-volume
+     and mount-path checks stay engine carve-outs — runner does NOT
+     duplicate them, ExecPlan:699 / archive.py:130-131);
+  3. PVC named `hub.claim` present in `doc['pvcs']` else
+     `runner_hub_pvc_missing`;
+  4. PVC `status.phase == 'Bound'` else `runner_hub_pvc_not_bound`;
+  5. PVC `spec.volumeName == hub.pv` else `runner_hub_pv_mismatch`;
+  6. the five manifest-carried security values — pod
+     `securityContext.fsGroup`/`fsGroupChangePolicy` + `nats`-container
+     `securityContext.runAsUser`/`runAsGroup`/`runAsNonRoot` — equal
+     `hub.security` field-by-field else `runner_hub_security_mismatch`.
+  Verdict shape mirrors the drift report: `{ok, findings}` with findings
+  `{code, severity, field, expected, observed}` (no `workload` — hub is not
+  a workload, D-M2-4).
+- `verify_consumer_contract(manifest, active_contract) -> verdict`:
+  `canonical(active_contract) == consumer_contract.digest` (canonical form =
+  `operator_retirement.py:42` sort_keys compact-JSON sha256, same algorithm
+  the frozen runner pins). Mismatch → halt finding
+  `runner_contract_digest_mismatch` with expected/observed digests. The
+  active-contract argument is the document the M11 ceremony supplies; the
+  function is digest-only — it does not re-derive streams/subjects.
+- `verify_evidence_policy(manifest, evidence_files) -> verdict`:
+  `evidence_files` maps name → `{sha256, bytes}` (same shape as
+  `evidence_policy.retained_files`). Missing name → `runner_evidence_missing`;
+  sha256 mismatch → `runner_evidence_sha256_mismatch`; bytes mismatch →
+  `runner_evidence_bytes_mismatch` (all halt). Empty `retained_files`
+  (current manifest v1 state) is trivially satisfied — the recorded gap
+  stays visible in the manifest, the runner does not invent entries.
+- `build_receipt(manifest, drift_report, custody_verdict,
+  contract_verdict, evidence_verdict, capture_digest, captured_at) -> receipt`:
+  binds `schema=RUNNER_RECEIPT_SCHEMA`, `manifest_revision`,
+  `verifier_version` (`drift.DRIFT_VERIFIER_VERSION`), the four verdicts'
+  ok-flags, and provenance (`capture_digest`, `captured_at`). Pure dict
+  builder; `ok` = AND of all four verdicts.
+- `run(manifest, doc, phase, active_contract=None, evidence_files=None)
+  -> receipt`: orchestrator — `capture.parse_snapshot(doc)` →
+  `drift.verify(snapshot)` → `verify_hub_custody` → contract/evidence checks
+  when the corresponding argument is provided (None = not supplied by this
+  invocation, recorded as `provided: false` in the verdict slot, NOT a pass
+  and NOT a halt). `ok` = AND of provided verdicts. Raises only
+  `RunnerError`/`DriftError`/`CaptureError` for input bugs (clean split per
+  ExecPlan:467-469: tooling bug vs cluster/manifest drift).
+
+Red-green sequence:
+1. RED: `runner_test.py` — fixtures reuse `capture_test.py`
+   `baseline()`/`capture_document()` shapes. Coverage: hub custody positive
+   (real M7b `capture_doc.json` structure) + each negative token above;
+   contract digest match/mismatch; evidence match/missing/sha256/bytes +
+   empty-trivially-satisfied; receipt binds manifest revision + verifier
+   version + all verdicts + provenance; `run()` orchestration (clean doc →
+   ok receipt; mutated doc → drift findings + custody verdicts propagate);
+   `RunnerError` on bad inputs (non-dict manifest/doc, bad phase, missing
+   hub keys). Full suite stays green except the new red tests.
+2. GREEN: implement `runner.py` behavior-only (no I/O, no cluster, no
+   network); refactor only if duplication appears with drift/waivers.
+3. Verify: full suite local + canonical docker (`Ran N tests ... OK`,
+   N = 381 + new); hygiene gates (frozen-paths diff vs master empty, no
+   `\b(16|45|19|18|22)\b` literals in new code, no `__pycache__`);
+   commit+push.
+4. Live validation (read-only, claim held): run `verify_hub_custody` against
+   the real M7b `capture_doc.json` — mirrors the M7b equivalence re-proof;
+   result recorded in the M8 implementation record.
+5. Two independent review rounds (fresh read-only subagents, English
+   prompts, mutations only on temp copies outside the repo); dispositions;
+   ExecPlan M8 record; TT comment+checkpoint (card
+   OPS-STG-SUCCESSOR-ADMISSION-R1-V1, owner Opencode-Stg-Deploy).
+
+Risks/rollback: pure new module — zero blast radius on existing code paths
+(no existing file imports runner); rollback = revert the commit. The frozen
+paths stay untouched (archived LAST, M11). The provisional contract digest
+is an explicit recorded gap, not a silent pass: `run()` without an
+active-contract argument marks the contract slot `provided: false`, so a
+receipt can never claim a live contract check happened.
+
 ## Waiver design (anti-sprawl — all required)
 
 1. **Consume-on-rebaseline:** a waiver is consumed by exactly one baseline revision;
