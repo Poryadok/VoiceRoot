@@ -183,8 +183,9 @@ proven; STG stays HALT throughout.
 - [ ] **M4** — Invariant tests parameterized from the manifest (16/45/19/18/22 no longer literals).
 - [ ] **M5** — Differential-oracle harness GREEN: new verifier == frozen verdicts on all
   historical inputs. **Named mandatory gate — M6+ cannot merge without it.**
-- [ ] **M6** — Waiver mechanism (strict design below) + tests. Implementation
-  plan + decisions D-M6-1..11 recorded ("M6 implementation plan").
+- [x] **M6** — Waiver mechanism (strict design below) + tests. Implementation
+  plan + decisions D-M6-1..11 recorded ("M6 implementation plan"); two
+  independent APPROVE review rounds done — M6 DONE (see Progress).
 - [ ] **M7** — Re-baseline tooling + candidate manifest v1 + human-reviewed diff artifact
   dispositioning every delta (3 successors carrying GIS evidence, 8 infra, 3 StatefulSets,
   marker/PVC identity).
@@ -1651,6 +1652,38 @@ live waiver is cap-counted, ledger-visible, and dies at the next re-baseline.
   no `__pycache__`, zero cluster-count literals); all three fix-mutants
   KILLED on temp copies (`mutant_m6_r1disp/`: drop the severity guard /
   drop the prune / reverse the rebuilt order each fail the matching test).
+  **Review round 2 (fresh adversarial subagent, workspace
+  `review_m6_r2/`): APPROVE** — all six round-1 disposition fixes verified
+  in code AND by probe, no regression; mutation battery **9/9 KILLED** (the
+  six original + three targeting the fixes: drop severity guard / drop the
+  prune / reverse the rebuilt order); 27/27 fuzz+semantic probes PASS;
+  suite 278/278 local + canonical docker. Author independently re-verified
+  before trusting the review (delegation discipline): re-ran the three
+  fix-mutants (ALL-KILLED, `mutant_m6_r1disp/`), spot-checked mutation (d)
+  EXPECTED-vs-OBSERVED (KILLED by `test_expected_digest_never_matches`,
+  `spotcheck_m6_r2/`); repo left clean (`git status --porcelain` empty).
+  **M6-R2-OBS-1 (non-blocking, recorded, NOT verdict-flipping): loader ↔
+  waiver expiry dialect asymmetry on lowercase `z`.** Verified by direct
+  probe: `loader._check_timestamp` ACCEPTS `z` (regex `[Zz]` +
+  `.replace('z','+00:00')` before `fromisoformat`) and returns the ORIGINAL
+  string (loader.py:224 — no stored normalization), so a loaded manifest
+  keeps the raw `z`; `waivers._parse_expiry` uses raw `fromisoformat` (no
+  Z/z normalization) → rejects `z` with `waiver_bad_expiry`. Net effect: a
+  manifest VALID AT LOAD whose waiver expiry ends in `z` crashes `evaluate`
+  with WaiverError. Fail-closed (raises → caller blocks, never silently
+  passes); pre-existing (the round-1 disposition never touched
+  `_parse_expiry`; not a regression of `ef78fc4`); unrelated to waiver
+  sprawl. Lowercase `t` separator: NO asymmetry (`fromisoformat` on this
+  Python accepts it; loader and waiver both accept). **Decision: DEFER as a
+  documented follow-up** — do NOT mutate `waivers.py` after two APPROVE
+  rounds (review discipline: the approved state is `ef78fc4`; an unreviewed
+  post-approval change, however small, breaks the two-review rule). Fix
+  direction for a future slice (or folded into M7 if M7 touches waiver-expiry
+  generation): mirror the loader's `.replace('Z'/'z','+00:00')` normalization
+  in `_parse_expiry` + add an `isinstance(value, str)` guard (a naive
+  `.replace` on a non-string expiry would leak AttributeError); M7 must emit
+  canonical uppercase `Z` expiries so the trap never fires in generated
+  manifests. Two-review rule satisfied. **M6 waiver mechanism DONE.**
 - [ ] M2-M10: merge (after M3+ reviews; M4+ follow).
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 
