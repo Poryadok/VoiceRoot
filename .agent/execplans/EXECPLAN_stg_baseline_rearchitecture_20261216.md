@@ -193,8 +193,11 @@ proven; STG stays HALT throughout.
   Scope split (recorded in the M8 implementation plan, reviewed twice): M8 lands the
   verification module + terminal-receipt builder; the frozen node runner's mechanics
   migrate with M11 (owner-gated node custody transition).
-- [ ] **M9** — README baseline/admission contract; full regression subset-diff clean;
+- [x] **M9** — README baseline/admission contract; full regression subset-diff clean;
   `ci-gate` green on PR head.
+  Scope split (recorded in the M9 Progress item): M9 lands the README + the local
+  regression subset-diff (proven clean, zero regression); the `ci-gate green on PR
+  head` portion folds into M10 because the PR does not exist until M10 opens it.
 - [ ] **M10** — Two independent review rounds; PR(s) merged (merge commit); main checkout
   `git fetch origin` + `git merge origin/master`; `graphify update . --no-cluster`; TT
   comment + checkpoint.
@@ -2057,8 +2060,11 @@ receipt schema without a reviewed schema revision.
 - [ ] Backward compatibility: the frozen-22-only compile/normalize/verify path behaves
       identically (the `60851a173da8` property preserved by a dedicated test).
 - [ ] Invariant tests green AND parameterized (no literal 16/45/19/18/22 in test bodies).
-- [ ] Full preservation suite: zero regression proven by ERROR/FAIL line-set subset-diff
-      against the recorded master baseline (not counts).
+- [x] Full preservation suite: zero regression proven by ERROR/FAIL line-set subset-diff
+      against the recorded master baseline (not counts). Master baseline recorded live
+      2026-12-17 (read-only, `PYTHONDONTWRITEBYTECODE=1`): nats-rollout-preservation
+      608 tests / 266 ERROR-FAIL lines both sides, branch−master = 0;
+      nats-known-baseline 14 tests / 14 ERROR lines both sides, branch−master = 0.
 - [ ] `ci-gate` PASS on PR head; owned-enrollment/target8 red tolerated only with recorded
       evidence per the #1266 precedent.
 - [ ] Two independent review rounds recorded (reviewer, scope, findings).
@@ -2311,6 +2317,21 @@ receipt schema without a reviewed schema revision.
   recorded, no change). M11 consumer note recorded: receipt does not bind
   phase (plan-fixed schema) — the M11 runner must carry the phase in the
   ceremony evidence. Commits `3ebaf60a7b8f`, `6e4823c2ef5a`.
+- [x] M9: README + full regression — DONE (repo-side portion). New
+  `scripts/staging/baseline-manifest/README.md` (contract split manifest=data /
+  engine=code, re-baseline ceremony, honest boundaries incl. PROVISIONAL
+  contract digest + recorded gaps + GIS coexistence, terminal receipt,
+  verification commands; the frozen README is NOT modified — frozen path,
+  archived LAST). Full preservation regression (unittest discovery,
+  `PYTHONDONTWRITEBYTECODE=1`, branch vs master checkout read-only):
+  nats-rollout-preservation — both sides `Ran 608 tests`, ERROR/FAIL
+  line-sets 266/266, branch−master = 0 (zero regression; the Windows
+  POSIX-dependent errors are pre-existing and identical); nats-known-baseline
+  — both sides `Ran 14 tests`, 14/14 ERROR lines, branch−master = 0, frozen
+  paths byte-identical to master (`git diff` empty). baseline-manifest suite
+  416/416 OK local + canonical docker (M8 record). Outputs kept at
+  `%TEMP%\opencode\m9_{branch,master}_{rop,nkb}.txt`. Scope split:
+  `ci-gate` green on PR head folds into M10 (PR opens there).
 - [ ] M2-M10: merge (after M3+ reviews; M4+ follow).
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 
