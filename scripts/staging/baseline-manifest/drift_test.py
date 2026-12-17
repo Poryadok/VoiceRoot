@@ -748,6 +748,21 @@ class TestManifestShape(DriftAssertions):
                 self.assertEqual('drift_manifest_bad_type',
                                  context.exception.reason)
 
+    def test_manifest_marker_name_non_str_raises_bad_type(self):
+        # Symmetric guard for marker.name (round-2 review observation): the
+        # defensive layer type-checks every marker identity field it accepts,
+        # so a non-str name raises rather than slipping through as an
+        # unchecked value. Drift compares the SNAPSHOT name against the
+        # engine constant, so this guard is totality, not a read path.
+        for bad in ({}, [1, 2], 1.5, True):
+            with self.subTest(bad=type(bad).__name__):
+                manifest = valid_manifest()
+                manifest['marker']['name'] = bad
+                with self.assertRaises(drift.DriftError) as context:
+                    drift.verify(manifest, valid_snapshot(), 'steady')
+                self.assertEqual('drift_manifest_bad_type',
+                                 context.exception.reason)
+
 
 # ---------------------------------------------------------------------------
 # 3. Snapshot shape raises
