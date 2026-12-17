@@ -763,6 +763,26 @@ class TestManifestShape(DriftAssertions):
                 self.assertEqual('drift_manifest_bad_type',
                                  context.exception.reason)
 
+    def test_manifest_image_roster_bad_entry_raises_bad_type(self):
+        # M3 consumes image_roster in the roster-vs-containers check via
+        # set(...): an unhashable/non-str entry must raise the manifest type
+        # error instead of leaking a TypeError out of verify() (the D-M2-7
+        # fail-closed class). image_roster must be a list, not any other
+        # container.
+        for bad in (['nested'], {}, 1.5, True):
+            with self.subTest(bad=type(bad).__name__):
+                manifest = valid_manifest()
+                manifest['image_roster'].append(bad)
+                with self.assertRaises(drift.DriftError) as context:
+                    drift.verify(manifest, valid_snapshot(), 'steady')
+                self.assertEqual('drift_manifest_bad_type',
+                                 context.exception.reason)
+        manifest = valid_manifest()
+        manifest['image_roster'] = {'analytics'}
+        with self.assertRaises(drift.DriftError) as context:
+            drift.verify(manifest, valid_snapshot(), 'steady')
+        self.assertEqual('drift_manifest_bad_type', context.exception.reason)
+
 
 # ---------------------------------------------------------------------------
 # 3. Snapshot shape raises
@@ -1182,6 +1202,12 @@ class TestWorkloadChecks(DriftAssertions):
 
     def test_container_set_mismatch_drop_finds_halt(self):
         manifest = valid_manifest()
+        # M3 (D-M3-1): image_roster is now consumed by the drift verifier, so
+        # the fixture must stay roster-consistent for this test to isolate the
+        # container-set mismatch. Without this, the new admin-sidecar container
+        # (registry-prefixed image) would ALSO trip
+        # drift_manifest_image_roster_mismatch, adding a second finding.
+        manifest['image_roster'].append('admin-sidecar')
         admin = _find_workload(manifest, 'voice-admin')
         admin['containers'].append({
             'name': 'admin-sidecar',
@@ -1881,6 +1907,195 @@ class TestConsistency(DriftAssertions):
             [(finding['code'], finding['workload'])
              for finding in report['findings']],
         )
+
+
+# ---------------------------------------------------------------------------
+# 11.5 Manifest-internal consistency (roster-vs-containers, M3)
+# ---------------------------------------------------------------------------
+
+class TestRosterConsistency(DriftAssertions):
+    """Roster-vs-container consistency (decision D-M3-1, M3 hardening).
+
+    Contract under test: for EVERY manifest workload container (ALL classes,
+    including ``ignored``) whose ``image`` string starts with the registry
+    prefix ``ghcr.io/poryadok/voiceroot/``, the bare suffix after the prefix
+    MUST be a member of ``manifest['image_roster']``. Otherwise exactly one
+    halt finding per offending container:
+
+    - ``code`` = ``drift_manifest_image_roster_mismatch``
+    - ``severity`` = ``halt`` (so ``ok`` is False when it fires)
+    - ``workload`` = the manifest workload name (same semantics as every
+      other workload-scoped finding)
+    - ``field`` = ``image_roster``
+    - ``expected`` = None, ``observed`` = the offending container's full
+      image reference (str)
+
+    Semantics pinned by the tests below:
+
+    - Manifest-internal: the check runs in every phase and never depends on
+      the snapshot (like the section-11 consistency checks).
+    - Direction is containers-subset-of-roster ONLY: a roster that is a
+      strict superset of the container services is tolerated.
+    - Images NOT starting with the prefix (foreign registries, e.g. nginx)
+      are exempt.
+    - Fail-closed edges: an image exactly equal to the prefix (empty bare
+      name) fires; a nested-path image under the prefix (bare name
+      ``sub/img``) fires.
+    - ``ignored``-class workloads are still checked: the roster is the
+      deployable-image inventory, not the live-comparison scope.
+
+    This is a FINDING, never a raise — the 14 KNOWN_RAISE_TOKENS are
+    unchanged. The engine check does not exist yet: the five presence tests
+    below are the RED contract for the M3 implementation; the three absence
+    tests (clean fixture, foreign image, roster superset) are sanity anchors
+    that pass before AND after.
+    """
+
+    def test_clean_fixture_no_roster_finding(self):
+        # Sanity anchor: the pristine fixture is roster-consistent, so the
+        # code must never appear (passes before AND after implementation).
+        report = drift.verify(valid_manifest(), valid_snapshot(), 'steady')
+        codes = {finding['code'] for finding in report['findings']}
+        self.assertNotIn('drift_manifest_image_roster_mismatch', codes)
+
+    def test_container_service_missing_from_roster_halts(self):
+        manifest = valid_manifest()
+        manifest['image_roster'].remove('analytics')
+        report = drift.verify(manifest, valid_snapshot(), 'steady')
+        self.assertFalse(report['ok'])
+        self.assertEqual(1, len(report['findings']))
+        self.assert_finding(
+            report['findings'][0],
+            code='drift_manifest_image_roster_mismatch',
+            severity='halt',
+            workload='voice-analytics',
+            field='image_roster',
+            expected=None,
+            observed='ghcr.io/poryadok/voiceroot/analytics',
+        )
+
+    def test_foreign_image_exempt(self):
+        # The exemption under test: a foreign image is NOT roster-checked,
+        # so removing 'analytics' from the roster must not fire the code.
+        # The snapshot stays pristine (it still matches the PRISTINE
+        # manifest), so other findings (e.g. image mismatch) may coexist;
+        # overall ok is NOT asserted on purpose — only the absence of the
+        # roster code.
+        manifest = valid_manifest()
+        analytics = _find_workload(manifest, 'voice-analytics')
+        analytics['containers'][0]['image'] = 'docker.io/library/nginx'
+        manifest['image_roster'].remove('analytics')
+        report = drift.verify(manifest, valid_snapshot(), 'steady')
+        codes = {finding['code'] for finding in report['findings']}
+        self.assertNotIn('drift_manifest_image_roster_mismatch', codes)
+
+    def test_registry_prefix_empty_bare_name_halts(self):
+        # Fail-closed edge: image exactly equal to the prefix -> bare name
+        # '' is not in the roster -> the finding fires. The snapshot stays
+        # pristine, so other findings (e.g. image mismatch) may coexist;
+        # assert on the roster-findings subset.
+        manifest = valid_manifest()
+        analytics = _find_workload(manifest, 'voice-analytics')
+        analytics['containers'][0]['image'] = 'ghcr.io/poryadok/voiceroot/'
+        report = drift.verify(manifest, valid_snapshot(), 'steady')
+        roster_findings = [
+            finding for finding in report['findings']
+            if finding['code'] == 'drift_manifest_image_roster_mismatch'
+        ]
+        self.assertEqual(1, len(roster_findings))
+        self.assert_finding(
+            roster_findings[0],
+            code='drift_manifest_image_roster_mismatch',
+            severity='halt',
+            workload='voice-analytics',
+            field='image_roster',
+            expected=None,
+            observed='ghcr.io/poryadok/voiceroot/',
+        )
+        self.assertFalse(report['ok'])
+
+    def test_roster_superset_tolerated(self):
+        # Direction is containers-subset-of-roster ONLY: an extra roster
+        # entry with no matching container is tolerated — no finding at
+        # all, clean report.
+        manifest = valid_manifest()
+        manifest['image_roster'].append('nats-hub-config-renderer')
+        report = drift.verify(manifest, valid_snapshot(), 'steady')
+        codes = {finding['code'] for finding in report['findings']}
+        self.assertNotIn('drift_manifest_image_roster_mismatch', codes)
+        self.assertEqual([], report['findings'])
+        self.assertTrue(report['ok'])
+
+    def test_nested_path_under_prefix_not_in_roster_halts(self):
+        # Fail-closed edge: a nested-path image under the prefix has bare
+        # name 'sub/img', which is not a roster member -> the finding
+        # fires. Snapshot stays pristine; assert on the roster subset.
+        manifest = valid_manifest()
+        analytics = _find_workload(manifest, 'voice-analytics')
+        analytics['containers'][0]['image'] = (
+            'ghcr.io/poryadok/voiceroot/sub/img'
+        )
+        report = drift.verify(manifest, valid_snapshot(), 'steady')
+        roster_findings = [
+            finding for finding in report['findings']
+            if finding['code'] == 'drift_manifest_image_roster_mismatch'
+        ]
+        self.assertEqual(1, len(roster_findings))
+        self.assert_finding(
+            roster_findings[0],
+            code='drift_manifest_image_roster_mismatch',
+            severity='halt',
+            workload='voice-analytics',
+            field='image_roster',
+            expected=None,
+            observed='ghcr.io/poryadok/voiceroot/sub/img',
+        )
+        self.assertFalse(report['ok'])
+
+    def test_ignored_class_workload_still_checked(self):
+        # The roster is the deployable-image inventory, not the comparison
+        # scope: an ignored-class workload is skipped for live comparison
+        # but its containers are STILL roster-checked (all classes).
+        manifest = valid_manifest()
+        _find_workload(manifest, 'voice-redis')['class'] = 'ignored'
+        manifest['image_roster'].remove('redis')
+        report = drift.verify(manifest, valid_snapshot(), 'steady')
+        roster_findings = [
+            finding for finding in report['findings']
+            if finding['code'] == 'drift_manifest_image_roster_mismatch'
+        ]
+        self.assertEqual(1, len(roster_findings))
+        self.assert_finding(
+            roster_findings[0],
+            code='drift_manifest_image_roster_mismatch',
+            severity='halt',
+            workload='voice-redis',
+            field='image_roster',
+            expected=None,
+            observed='ghcr.io/poryadok/voiceroot/redis',
+        )
+        self.assertFalse(report['ok'])
+
+    def test_multiple_offending_containers_one_finding_each(self):
+        # One finding per offending container; the pair-set assertion is
+        # order-independent (the report's deterministic sort must not be
+        # relied on for these two).
+        manifest = valid_manifest()
+        manifest['image_roster'].remove('analytics')
+        manifest['image_roster'].remove('admin')
+        report = drift.verify(manifest, valid_snapshot(), 'steady')
+        roster_findings = [
+            finding for finding in report['findings']
+            if finding['code'] == 'drift_manifest_image_roster_mismatch'
+        ]
+        self.assertEqual(2, len(roster_findings))
+        self.assertEqual(
+            {('voice-analytics', 'ghcr.io/poryadok/voiceroot/analytics'),
+             ('voice-admin', 'ghcr.io/poryadok/voiceroot/admin')},
+            {(finding['workload'], finding['observed'])
+             for finding in roster_findings},
+        )
+        self.assertFalse(report['ok'])
 
 
 # ---------------------------------------------------------------------------
