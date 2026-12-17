@@ -1412,6 +1412,208 @@ proven against SYNTHESIZED findings/reports (same honesty posture as M5);
 real-waiver usage begins only after M7 candidate-manifest review, and every
 live waiver is cap-counted, ledger-visible, and dies at the next re-baseline.
 
+## M7 implementation plan (re-baseline tooling — pure capture + candidate manifest + diff)
+
+Scope: NEW modules `capture.py` + `capture_test.py` in
+`scripts/staging/baseline-manifest/`. Additive; touches no existing module.
+Split into (a) tooling code PR and (b) a read-only dry-run evidence step.
+M7 produces the candidate manifest v1 and the human-reviewed diff artifact
+dispositioning every delta between the frozen baseline and the live
+successor cluster.
+
+### Fact base (live read-only shape probe, 2026-12-17)
+
+Probe: read-only `kubectl get -o json` via ssh (pmd), STAGING claim held
+(`4fec503c`, phase=deploy). Verified shapes ground the parser (M1 discipline
+"real data shapes verified"):
+
+- Marker ConfigMap `voice-nats-generation`: uid `cbafb90c-…`, rv `4817027`;
+  `data` carries FIVE keys: `dataPVC`, `generation`, `knownRolloutOperation`,
+  `phase`, `previousGeneration`. The engine contract (manifest + snapshot)
+  requires EXACTLY `{knownRolloutOperation, generation, dataPVC}` — the
+  capture tool must project (drop `phase`, `previousGeneration`); passing the
+  raw five would trip `baseline_manifest_bad_keys` /
+  `drift_snapshot_unknown_field`.
+- 33 Deployments: 22 at `spec.replicas=0` (21 cohort + hub
+  `voice-nats-pvc-candidate`), 3 successors at rep 1 (`voice-admin`
+  `e84f2e89…`, `voice-gameintegration` `df5a0457…`, `voice-p3-principal-jwks`
+  `d71f4f29…`), 8 infra at rep 1 (`nats-exporter`, `postgres-exporter`,
+  `redis-exporter`, `voice-clamav`, `voice-federation`,
+  `voice-gateway-principal-public`, `voice-livekit`, `voice-redis`).
+- rep-0 status keys are exactly `{conditions, observedGeneration}` (no
+  replica ints); rep-1 carry `{availableReplicas, conditions,
+  observedGeneration, readyReplicas, replicas, updatedReplicas}`. Census
+  evidence confirmed.
+- 3 StatefulSets, all `spec.replicas=1`: `voice-postgres` (vct `pgdata`),
+  `voice-clickhouse` (vct `chdata`), `voice-minio` (vct `data`).
+- PVCs carry NO ownerReferences; the StatefulSet PVC is found by the
+  `{vct}-{sts}-0` naming convention — live: `pgdata-voice-postgres-0`,
+  `chdata-voice-clickhouse-0`, `data-voice-minio-0`, all Bound.
+- Image forms (three, all present live): (a) digest-only
+  `ghcr.io/poryadok/voiceroot/<name>@sha256:<hex>`; (b) tag+digest
+  `ghcr.io/poryadok/voiceroot/minio:<tag>@sha256:<hex>` — snapshot
+  `_split_image` REJECTS a tag before `@` (`drift_snapshot_bad_image`), so
+  the tag must be stripped; (c) tag-only `postgres:16-alpine`,
+  `clickhouse/clickhouse-server:24.8-alpine` — no digest in the spec at all;
+  the digest must be resolved by the caller (read-only: pod
+  `containerStatuses[].imageID` or node image store).
+- Sampled workloads have empty `initContainers` (the engine snapshot contract
+  has no initContainers field anyway; recorded observation only).
+
+### Decisions
+
+- **D-M7-1 (pure tooling):** `capture.py` performs NO cluster I/O — no
+  subprocess, kubectl, network, or frozen-path imports. It consumes an
+  in-memory capture document (D-M7-2) and returns snapshot / candidate
+  manifest / diff. Cluster access lives in the dry-run script (separate
+  artifact, read-only, run under the held STAGING claim). Rationale:
+  testability + reviewability; decoupling from frozen paths archived LAST
+  (M11); mirrors the M5/M6 purity discipline.
+- **D-M7-2 (capture document):** exact keys
+  `{namespace, marker, deployments, statefulsets, pvcs, resolved_images}`:
+  `marker` = raw ConfigMap JSON object; `deployments`/`statefulsets`/`pvcs` =
+  raw kubectl List objects (`{items: [...]}`); `resolved_images` = map
+  raw-spec-image-string → `'<ref>@sha256:<64hex>'` covering every tag-only
+  image (D-M7-4c). `namespace` must equal `loader.NAMESPACE` (engine-fixed;
+  mismatch → fail-closed). Any shape violation → `CaptureError`
+  (`capture_input_*` tokens); the tool never guesses or defaults.
+- **D-M7-3 (marker projection):** snapshot.marker and manifest.marker data
+  keep EXACTLY `{knownRolloutOperation, generation, dataPVC}`; live extras
+  (`phase`, `previousGeneration`) are dropped by projection. Any of the three
+  missing/empty/non-string → fail-closed.
+- **D-M7-4 (image normalization):** per container spec image string:
+  (a) `<ref>@sha256:<hex>` → pass through; (b) `<ref>:<tag>@sha256:<hex>` →
+  strip the tag (snapshot and manifest both carry the tag-free ref);
+  (c) tag-only → look up `resolved_images`; unresolved →
+  `capture_unresolved_image` (fail-closed — the tool never fabricates a
+  digest). Snapshot container `image` = `'<ref>@sha256:<hex>'`; manifest
+  container = `{name, image: <ref>, digest: 'sha256:<hex>'}` (loader
+  `_CONTAINER_DIGEST_RE` shape).
+- **D-M7-5 (snapshot entry):** one entry per Deployment/StatefulSet/DaemonSet
+  item: `kind` (must be in `loader.WORKLOAD_KINDS`), `name`/`uid` from
+  metadata, `replicas` = explicit `spec.replicas` int ≥ 0 (NO defaulting —
+  snapshot contract), `generation` = `metadata.generation`,
+  `observedGeneration` + the three status ints = `None` when absent (rep-0
+  shape is legitimate). `containers` = `spec.template.spec.containers` only
+  (initContainers are outside the engine contract; duplicate container names
+  → fail-closed). `pvc`: StatefulSet with `volumeClaimTemplates` → resolve
+  ordinal-0 PVC `'{vct}-{name}-0'` from `pvcs`; absent or phase ≠ Bound →
+  `capture_pvc_missing`; record `{name, uid, claimName}` (name == claimName).
+  Deployment/DaemonSet → `pvc = None`.
+- **D-M7-6 (classification is caller data, fail-closed):** `build_candidate`
+  takes a `baseline` data record with exact keys
+  `{cohort, successor, infra, hub, image_roster, actor_roster, leaf_roster,
+  proof_requirements, migration, consumer_contract, evidence_policy, review,
+  revision, supersedes}` plus OPTIONAL `lifecycle_overrides` (per-workload
+  lifecycle map) and `expected_image_roster_size` (int). `cohort`/
+  `successor`/`infra` are explicit name lists; every captured workload
+  (except hub, D-M7-7) must appear in EXACTLY one list; unclassified or
+  double-listed → `capture_unclassified_workload` (the tool never guesses
+  class; pinning class is the human decision the diff artifact reviews).
+  Class→severity stays engine-owned (`drift._CLASS_SEVERITY`). Lifecycle:
+  class-level defaults cohort `{ceremony_replicas: 0, steady_replicas: 0}`
+  (frozen-retired state pinned as data), successor `{1, 1}`, infra `{1, 1}`,
+  overridable per workload. Live census agrees with the defaults (probe:
+  cohort rep-0, successor/infra rep-1); any future mismatch is a diff row for
+  human review, never a silent pass.
+- **D-M7-7 (hub custody):** the hub Deployment appears in the SNAPSHOT (it is
+  live) but is EXCLUDED from `manifest.workloads` (custody record; drift
+  exempts it via `hub.name`; `_consistency_findings` hub-collision check).
+  The `hub` record (name/claim/pv/security) passes through from baseline.
+  `hub.name` colliding with any class list or a captured workload →
+  fail-closed.
+- **D-M7-8 (rosters):** `image_roster` from baseline. Pre-check mirroring
+  drift D-M3-1: every manifest container under `archive.REGISTRY_PREFIX` must
+  have its bare name in the roster (else `capture_image_not_in_roster`);
+  foreign images (postgres/clickhouse/minio refs) are exempt; roster superset
+  tolerated. Optional `expected_image_roster_size`: when present, equality is
+  enforced — this is where the roster==24 content invariant (archive.py:59-63,
+  "enforced by the M7 live capture") is honored WITHOUT a cluster-evolving
+  constant in code: the count lives in the dry-run data record. `leaf_roster`
+  ⊆ `actor_roster` and proof-key ⊆ actor checks stay loader/drift-owned.
+- **D-M7-9 (generated_from + lineage):** `capture_digest` = sha256 over the
+  canonical JSON of the capture document (`sort_keys=True,
+  separators=(',',':'), allow_nan=False` — rollout_census canonicalization
+  precedent); `captured_at` caller-supplied, canonical UPPERCASE-Z;
+  `source_sha` caller-supplied (git sha40); `verifier_version` =
+  `CAPTURE_VERIFIER_VERSION = '0.1.0'` (the capture tool's own version; the
+  drift report keeps its own `1.0.0`). `revision`/`supersedes` from baseline
+  (loader lineage rules apply).
+- **D-M7-10 (waivers + review):** candidate ALWAYS emits `waivers: []`
+  (M6 consume-on-rebaseline handoff, D-M6-7). `review`
+  `{reviewer, evidence, gis_provenance_ref}` from baseline; the GIS ref
+  points at the owner-written provenance record (operation `d859e8ed8238`),
+  which COEXISTS and is never replaced by the first re-baseline (audit D).
+- **D-M7-11 (loader gate):** the candidate is validated with
+  `loader._validate` (package-internal, same pattern as drift importing
+  loader) before being returned — an invalid candidate raises
+  `capture_manifest_invalid` wrapping the ManifestError reason. The dry run
+  additionally round-trips: YAML dump → `loader.load_manifest` (public path)
+  → deep-compare.
+- **D-M7-12 (diff):** `diff_manifests(reference, candidate)` → deterministic
+  list of `{op: added|removed|changed, path, before, after}` sorted by
+  (op, path); `reference=None` → first-run mode (everything added). Covers
+  workload add/remove, class, lifecycle, uid, containers (name/image/digest),
+  pvc, marker, each roster, generated_from, revision, supersedes, waivers,
+  review. Pure; no clock; no I/O. The dry run runs
+  `diff_manifests(frozen_reference, candidate_v1)` and dispositions EVERY row
+  in the artifact (3 successors carrying GIS evidence, 8 infra, 3
+  StatefulSets, marker/PVC identity) — that artifact is the human review.
+- **D-M7-13 (error dialect):** `CaptureError` with stable tokens:
+  `capture_input_*` (shape), `capture_unclassified_workload`,
+  `capture_unresolved_image`, `capture_pvc_missing`,
+  `capture_image_not_in_roster`, `capture_manifest_invalid`. Deterministic
+  messages; no timestamps in messages (determinism).
+
+### Contract under test (new module `capture_test.py`)
+
+RED-first against the absent `capture.py` (import failure is the RED
+evidence, M4/M5/M6 precedent). Test classes:
+
+1. `TestCaptureDocumentShape` — exact keys; namespace mismatch; marker
+   projection (five live keys → three; missing/empty → fail); List shapes.
+2. `TestImageNormalization` — three live forms (digest-only, tag+digest,
+   tag-only via resolved_images); unresolved tag-only → fail; tag stripped
+   in both snapshot and manifest; digest regex shape.
+3. `TestSnapshotAssembly` — rep-0 (no status ints → None) vs rep-1 (all
+   five); explicit replicas (missing spec.replicas → fail, no default);
+   duplicate container name → fail; STS PVC resolution by convention
+   (missing/unbound → fail); Deployment pvc=None; kind guard.
+4. `TestClassification` — cohort/successor/infra partition; unclassified →
+   fail; double-listed → fail; hub exclusion + collision → fail; lifecycle
+   defaults + overrides.
+5. `TestCandidateManifest` — loader-valid end-to-end (fixture mirrors the
+   live census: 21 cohort + 3 successor + 8 infra + 3 StatefulSets + hub);
+   waivers == []; review passthrough; roster pre-check (foreign exempt;
+   missing bare name → fail); expected_image_roster_size enforcement;
+   generated_from shapes (digest determinism, sha40, uppercase-Z).
+6. `TestDiff` — added/removed/changed rows; sorting; first-run mode; purity
+   (identical inputs → identical outputs; inputs unmutated).
+7. `TestRealInputEquivalence` (synthesized census document grounded on the
+   probe shapes) — `drift.verify(candidate, snapshot, 'steady')` → ok=True,
+   no findings; mutated snapshot → halt (discriminating); candidate
+   round-trips through YAML → `loader.load_manifest`.
+
+### TDD + review
+
+RED first, GREEN, suite grows past 278, hygiene gates (zero cluster-count
+literals 16/45/19/18/22 in the new modules — INCLUDING comments, so test
+prose says "frozen cohort" not the count token; frozen-path diff empty; no
+`__pycache__`; canonical docker with PYTHONDONTWRITEBYTECODE=1), two fresh
+adversarial review rounds with mutation probes on temp copies, disposition
+commits, TT checkpoint. Then the dry run (read-only, claim held): assemble
+the capture document on the node, run the tool, emit candidate v1 + frozen
+reference + diff artifact, attach to the TT card as evidence.
+
+Risks/rollback: additive (two new modules); rollback = delete
+`capture.py` + `capture_test.py`. No node mutation; no Stage-B/C commands;
+the dry run is read-only `kubectl get` under the held claim. Residual
+(recorded): the candidate's non-capture fields (consumer_contract digest,
+evidence_policy, migration jobs, hub claim/pv/security, rosters) come from
+the dry-run baseline record assembled from live read-only capture + frozen
+references — the dry-run artifact must cite their sources row by row; the
+tool validates shapes, not their provenance.
+
 ## Waiver design (anti-sprawl — all required)
 
 1. **Consume-on-rebaseline:** a waiver is consumed by exactly one baseline revision;
