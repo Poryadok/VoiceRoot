@@ -1325,7 +1325,36 @@ before any cutover.
   roster-count test. No cluster-count literal in the module (grep-verified);
   frozen path byte-identical to master. Suite 205/205 local + canonical docker.
   Commits `14f5aec`, `aa1b5d1`, `34b459f`, `8175b40` (MINOR-2 fix).
-- [ ] M5: differential oracle (mandatory gate) — next.
+- [x] M5: differential oracle (mandatory gate) — IMPLEMENTED, pending review.
+  New test-only module `oracle_test.py` (D-M5-1: frozen path byte-identical to
+  master, verified by `git diff`). Imports frozen pure modules
+  (`operator_retirement`, `preserve`, `operator_reset_test`, `bot_migration`,
+  `nonnats_plan`/`source_plan`(+`_test`), `migrations`, `controller`); Windows
+  import-time POSIX shims only (probe-verified blockers: `os.O_NOFOLLOW`
+  `controller.py:19`, `fcntl` `root_main.py:12`, `grp` `root_cli.py:2`; the
+  grp stub raises if ever called; no-ops on Linux). Historical inputs
+  SYNTHESIZED from imported constants (D-M5-4): frozen membership set =
+  `operator_retirement.CORE | {voice-web, voice-developer-portal}`; manifest =
+  21 workloads + hub as snapshot custody record (hub never a manifest workload,
+  `drift.py` D-M2-4); successor extras = real cluster names only (3 successors
+  + 3 StatefulSets; audit's further infra unnamed in-repo, M7 pins the full
+  roster). Verdict dialects normalized per case through `FROZEN_VERDICT_MAP`
+  (10 entries: 5 equivalence + 5 boundary; D-M5-3), closure pinned by
+  `TestMappingTable` (map keys ⇄ `@oracle_case`-tagged tests bijection +
+  reference resolution). Incidents (D-M5-5): revision-annotation = true pair
+  (Deployment semantic-exempt, Service bump stays drift, snapshot-contract
+  boundary pinned); Gateway-epoch, index.db retention, Bot004 = no drift
+  counterpart BY DESIGN with retention locations named. Hub-missing direction
+  pinned as documented boundary (frozen blocks, engine passes; D-M2-4 assigns
+  hub custody to M8). Membership equivalences: exact cohort pass, successor-
+  cluster halt (`drift_unexpected_workload`), missing-member halt
+  (`drift_workload_missing`). Fail-closed negatives in the new dialect:
+  duplicate snapshot workload, malformed image, unknown phase. Zero
+  cluster-count literals (grep-verified, "frozen cohort" phrasing). Suite
+  220/220 GREEN local + canonical docker (`--network none`,
+  `PYTHONDONTWRITEBYTECODE=1`; first docker pass without the env var had
+  created `__pycache__` in frozen dirs — removed, re-run clean). Frozen-path
+  diff vs master EMPTY; no `__pycache__` in frozen dirs.
 - [ ] M2-M10: merge (after M3+ reviews; M4+ follow).
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 
