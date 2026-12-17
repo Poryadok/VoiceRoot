@@ -2366,6 +2366,23 @@ Progress commit hashes spot-checked against `git log master..HEAD`.
   reworded to the current authoritative-contract description (docstring-only;
   suite 416/416 OK after).
 
+### M10 review round 2 (fresh read-only subagent, post-disposition): APPROVE
+
+Commit `078fce0f5ea2` verified docstring-only (+ ExecPlan record; drift/
+archive logic untouched). Independent full re-review of `master...HEAD`:
+loader↔consumer contract consistency (TOP_LEVEL_KEYS emitted in full by
+`capture.build_candidate`; drift's defensive shape check covers exactly what
+`verify()` reads), `canonical()` byte-identical to `operator_retirement.py:42`,
+waiver digest bridging (`sha256:`-prefixed findings ↔ bare 64-hex loader,
+D-M6-5), receipt provenance (`captured_at` required run() parameter),
+fail-closed completeness (14 drift raise tokens ≡ KNOWN_RAISE_TOKENS; no
+silent pass; no bare except), Validation-section negatives all present,
+oracle genuinely executes the frozen modules, README honest (provisional
+digest, recorded gaps, GIS coexistence, phase-not-bound), hygiene literal
+hits all in recorded-disposition categories, no node writes/subprocesses.
+Suite from a temp mirror: **416/416 OK**. No new findings. Two-review rule
+satisfied for the PR.
+
 ## Decisions
 
 - **Manifest = data, engine = code.** The manifest owns inventory, pins, rosters, counts,
