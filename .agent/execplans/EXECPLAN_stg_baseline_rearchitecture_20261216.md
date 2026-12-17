@@ -753,6 +753,40 @@ is the auditable "expanded archive" record required by audit gap #1; M4
 parameterizes the frozen invariant-test literals, M5 oracle proves verdict
 equivalence.
 
+### M3 implementation record (RED→GREEN, 2026-12-17)
+
+Test-author delegation (exhaustive English brief): wrote `drift_test.py`
+section 11.5 `TestRosterConsistency` (8 tests) + `archive_test.py` (9 tests);
+confirmed RED — 5 presence-test failures for the right reason (missing finding
+code, `1 != 0`), 3 absence anchors pass, `archive_test` ModuleNotFoundError,
+loader 64 OK. Implemented locally afterwards.
+
+Decisions recorded at implementation (refine the plan above):
+
+- **D-M3-1 (field values, pinned by the red suite):** the new finding is
+  `drift_manifest_image_roster_mismatch`, severity halt, `workload` = the
+  manifest workload NAME (same semantic as every workload-scoped finding),
+  `field` = `image_roster`, `expected` = None, `observed` = the offending
+  container's full image reference (str). One finding per offending container.
+  A FINDING, never a raise — the 14 KNOWN_RAISE_TOKENS are unchanged. The
+  registry prefix is consumed from `archive.REGISTRY_PREFIX` (single source).
+- **D-M3-2 (fail-closed guard, D-M2-7 class):** `image_roster` is added to the
+  defensive roster type-check loop in `_validate_manifest_shape`, because the
+  new check consumes it via `set(...)`. An unhashable/non-str roster entry must
+  raise `drift_manifest_bad_type`, never leak a TypeError out of verify().
+  Pinned by `test_manifest_image_roster_bad_entry_raises_bad_type`. The image
+  values reaching the finding are already str-checked (container shape check).
+- **Fixture adjustment:** `test_container_set_mismatch_drop_finds_halt` adds an
+  `admin-sidecar` container with a registry-prefixed image; since M3 now
+  consumes image_roster, the fixture appends `admin-sidecar` to the roster so
+  the test keeps isolating the container-set mismatch (otherwise the new check
+  would add a second finding). Not a weakening — the M3 check is still pinned
+  by the dedicated TestRosterConsistency tests.
+
+Suite: 180/180 GREEN (64 loader + 107 drift + 9 archive) locally AND canonical
+docker `--network none`. Commits: `9945f02` (red suite), `fec97a6` (green impl).
+Two-review rule: round 1 (fresh adversarial) next.
+
 ## Waiver design (anti-sprawl — all required)
 
 1. **Consume-on-rebaseline:** a waiver is consumed by exactly one baseline revision;
@@ -824,8 +858,11 @@ equivalence.
   no non-DriftError escape, sibling-hole audit clean, D-M2-7 re-verified, one
   non-blocking observation (marker.name pinning test) closed test-only (suite 98).
   Two-review rule satisfied. M2 engine DONE.
-- [ ] M3: expanded archive — write the M3 implementation plan (constants inventory +
-  disposition record + consistency checks), then RED→GREEN, then two reviews.
+- [x] M3: expanded archive — implementation plan written (constants inventory +
+  disposition record + consistency checks); RED→GREEN done (180/180 local +
+  canonical docker; roster-vs-containers check D-M3-1, image_roster guard
+  D-M3-2, archive.py disposition record). Commits `9945f02` (red), `fec97a6`
+  (green). Two reviews next.
 - [ ] M2-M10: merge (after M3+ reviews; M4+ follow).
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 
