@@ -1355,6 +1355,27 @@ before any cutover.
   `PYTHONDONTWRITEBYTECODE=1`; first docker pass without the env var had
   created `__pycache__` in frozen dirs — removed, re-run clean). Frozen-path
   diff vs master EMPTY; no `__pycache__` in frozen dirs.
+  Review round 1 (fresh adversarial subagent, 12 probes incl. 5 mutation
+  probes on a temp mirror): **APPROVE** — no fail-open; mutation probes
+  (a)-(d) kill the suite (unexpected-workload skip, frozen size-check
+  removal, roster hole, hub exemption removal). MINOR-1 PROVED and fixed
+  test-only: the frozen `HUB not in result` disjunct was not isolated (a
+  21-name hub-removed input trips the size-check half first; deleting the
+  disjunct kept the suite green — verified by direct mutant probe, both
+  directions). Fix: the boundary test now drives a second input keeping the
+  frozen membership count intact with the hub slot occupied by a real
+  successor name, isolating the disjunct; mutant re-verified (fails on the
+  mutated copy, `Ran 2 tests ... FAILED (failures=1)`). OBSERVATION-2 fixed
+  test-only: new closure guard test — every test method outside
+  TestMappingTable must carry an `@oracle_case` tag. OBSERVATION-3 fixed
+  test-only: map text attribution tightened for `hub-present-exempt` (frozen
+  half attributed to the cohort-pass pin) and `revision-annotation`
+  (injected-field negative normalizes to error/drift_snapshot_unknown_field,
+  a contract violation, not silent drift). OBSERVATION-4 (forced
+  restatements) accepted as disclosed: `{'voice-web','voice-developer-portal'}`
+  has no importable constant at the frozen site; direction is fail-closed.
+  Suite 221/221 local + canonical docker (`--network none`,
+  `PYTHONDONTWRITEBYTECODE=1`).
 - [ ] M2-M10: merge (after M3+ reviews; M4+ follow).
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 

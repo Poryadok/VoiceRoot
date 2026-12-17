@@ -326,7 +326,11 @@ FROZEN_VERDICT_MAP = {
     'membership.hub-present-exempt': {
         'frozen_gate': 'operator_retirement.media_abort_templates '
                        '(HUB retained in the membership snapshot)',
-        'frozen_verdict': 'pass: HUB among the templates',
+        'frozen_verdict': 'pass: HUB among the templates — the frozen half '
+                          'is pinned by membership.frozen-cohort-pass '
+                          '(assertIn(HUB, templates)); this entry pins the '
+                          'drift-side exemption and the shape that makes it '
+                          'hold (hub in snapshot, not in manifest workloads)',
         'kind': 'equivalence',
         'drift_verdict': 'pass: the hub custody record is exempt from the '
                          'unexpected-workload check via hub.name (D-M2-4)',
@@ -337,7 +341,8 @@ FROZEN_VERDICT_MAP = {
     },
     'membership.hub-missing-boundary': {
         'frozen_gate': 'operator_retirement.media_abort_templates '
-                       '(HUB removed)',
+                       '(HUB removed; and the hub slot replaced by a '
+                       'successor, isolating the HUB-in-result disjunct)',
         'frozen_verdict': 'blocked: operator_retirement_binding_invalid',
         'kind': 'boundary',
         'drift_verdict': 'pass: no finding (documented boundary)',
@@ -358,9 +363,12 @@ FROZEN_VERDICT_MAP = {
         'frozen_verdict': 'pass: semantic equal (the exemption); a Service '
                           'annotation bump remains drift (kind scope)',
         'kind': 'equivalence',
-        'drift_verdict': 'pass: annotations are outside the snapshot '
-                         'contract, so a revision bump can never produce a '
-                         'drift finding',
+        'drift_verdict': 'pass: a revision bump is inexpressible in the '
+                         'snapshot contract, so it can never produce a '
+                         'drift finding; the exercised negative injects an '
+                         'annotation field and normalizes to '
+                         'error/drift_snapshot_unknown_field — a contract '
+                         'violation, not silent drift',
         'drift_codes': [],
         'tests': [
             'TestIncidentRevisionAnnotation.'
@@ -525,6 +533,22 @@ class TestHubCustodyBoundary(unittest.TestCase):
         verdict, reason = frozen_gate(
             operator_retirement.media_abort_templates,
             frozen_snapshot(names))
+        self.assertEqual('blocked', verdict)
+        self.assertEqual('operator_retirement_binding_invalid', reason)
+        # Review round 1 MINOR-1: isolate the frozen `HUB not in result`
+        # disjunct (operator_retirement.py:1312). The input above trips the
+        # membership-size half of the gate first, so deleting the HUB
+        # disjunct would go unnoticed. This input keeps the frozen membership
+        # COUNT intact and occupies the hub slot with a real successor name:
+        # only the HUB-in-result check can block it (verified both ways
+        # 2026-12-17: blocks on the frozen path, passes on a
+        # disjunct-removed copy).
+        replaced = ((frozen_cohort_names() - {operator_retirement.HUB})
+                    | {'voice-gameintegration'})
+        self.assertEqual(len(frozen_cohort_names()), len(replaced))
+        verdict, reason = frozen_gate(
+            operator_retirement.media_abort_templates,
+            frozen_snapshot(replaced))
         self.assertEqual('blocked', verdict)
         self.assertEqual('operator_retirement_binding_invalid', reason)
         manifest = frozen_manifest()
@@ -797,3 +821,23 @@ class TestMappingTable(unittest.TestCase):
                     test_class = getattr(sys.modules[__name__], class_name)
                     self.assertTrue(
                         callable(getattr(test_class, method_name, None)))
+
+    def test_every_verdict_test_outside_the_meta_class_is_tagged(self):
+        # Review round 1 OBSERVATION-2: the bijection above pins the
+        # map<->tag correspondence, but a NEW untagged verdict test would
+        # leave the map silently claiming totality. Guard: every test
+        # method outside TestMappingTable (the map-inspection meta class,
+        # whose methods produce no engine verdict) must carry an
+        # @oracle_case tag naming a map key.
+        for class_name, value in vars(sys.modules[__name__]).items():
+            if (isinstance(value, type)
+                    and issubclass(value, unittest.TestCase)
+                    and value is not TestMappingTable):
+                for method_name, member in vars(value).items():
+                    if method_name.startswith('test'):
+                        with self.subTest(test=f'{class_name}.{method_name}'):
+                            self.assertTrue(
+                                hasattr(member, '_oracle_case'),
+                                'verdict test without an @oracle_case tag; '
+                                'add it to FROZEN_VERDICT_MAP or move it '
+                                'into TestMappingTable')
