@@ -969,6 +969,59 @@ commands. Residual (recorded, not hidden): the frozen literal-count tests stay
 until M11 — accepted residual patch surface, bounded by the M5 oracle and the M11
 archive; the M4 suite is the go-forward literal-free invariant surface.
 
+### M4 implementation record (RED→GREEN, 2026-12-17)
+
+Module `scripts/staging/baseline-manifest/invariants_test.py` (commit `14f5aec`,
+19 tests). TDD status, honestly: this is a test-only milestone (D-M4-5), so the
+RED state is "module did not exist" (suite could not collect it); after
+creation all 19 tests PASS IMMEDIATELY because they characterize the engine
+behavior M2/M3 already established. No production code changed. No gaps were
+found: the suite asserts exactly the relationships `drift._consistency_findings`
+enforces (proof role ⊆ actor, leaf ⊆ actor, job database ⊆ databases, hub-name
+collision, registry container ⊆ image_roster) plus the count derivations —
+`actor == leaf + gateway` is recorded as a frozen-baseline assumption
+(`operator_retirement.py:1437`), NOT asserted as an engine invariant.
+
+Design notes (implementation decisions within the plan):
+
+- Fixture reuse: imports `valid_manifest`, `_census_snapshot`, `_find_workload`
+  from `drift_test` (same-package reuse; the plan's "import the helpers if
+  importable" branch). Snapshots for mutated manifests are rebuilt with
+  `_census_snapshot(manifest)` so the live side mirrors the manifest.
+- Hub-collision pitfall (called out in the plan): `_census_snapshot` appends a
+  hub record with a FIXED name, so renaming a workload ONTO the hub name would
+  produce two `(Deployment, <hub>)` entries and trip
+  `drift_snapshot_duplicate_workload` (a shape raise, not a finding). The test
+  instead mutates `hub.name` ONTO an existing workload name — every live
+  `(kind, name)` pair stays distinct, the collision finding fires, and the
+  stale hub record surfaces only as an (ignored, filtered) unexpected-workload
+  finding.
+- No-literal guarantee (D-M4-2): verified by `grep -E '\b(16|45|19|18|22)\b'`
+  over the module — zero matches, including docstrings and comments. Archive
+  count constants are selected by FIELD/disposition (never by the literal-
+  bearing constant NAME), so the numbers appear nowhere in the module.
+- Closure linkage (D-M4-4): `TestArchiveClosure` asserts (a) the iff rule over
+  all 14 inventory entries, (b) every count-bearing field
+  (`migration`/`consumer_contract`/`leaf_roster`/`image_roster`) is
+  dispositioned `manifest`, (c) each field has callable derivation helpers,
+  (d) the single `derived` entry (the workload count) carries no field and
+  maps to `derive_cohort_count`, (e) each count field maps to a NAMED
+  reparameterization axis test that exists on `TestReparameterization` —
+  "covered by a parameterized invariant" is a checkable link, not prose.
+- Known limitation (recorded, not hidden): the baseline fixture has one
+  durable per subject, so `TestDerivedCounts`'s recount cannot distinguish
+  "durables" from "subjects" on the baseline alone; the durable semantics are
+  pinned by `TestReparameterization.test_consumers_axis_tracks_manifest` (the
+  grown stream adds two durables under one subject, so a subject-counting
+  redefinition fails that test).
+
+Suite: 185 → 204 (64 loader + 112 drift + 9 archive + 19 invariants) GREEN
+locally AND canonical docker `--network none`. Frozen path verified
+byte-identical to master (`git diff master -- scripts/staging/
+nats-rollout-preservation scripts/staging/nats-known-baseline
+scripts/staging/stage-b-ceremony` empty). Two independent adversarial review
+rounds next (round 2 must verify the frozen-path diff and the no-literal grep).
+
 ## Waiver design (anti-sprawl — all required)
 
 1. **Consume-on-rebaseline:** a waiver is consumed by exactly one baseline revision;
@@ -1046,7 +1099,12 @@ archive; the M4 suite is the go-forward literal-free invariant surface.
   disposition, observations closed test-only). Suite 185/185 local +
   canonical docker. Commits `9945f02`, `fec97a6`, `f83324b`, `117e1b6`,
   `381927b`, + round-2 disposition.
-- [ ] M4: parameterized invariant tests (next).
+- [x] M4: parameterized invariant tests — implementation DONE (test-only). New
+  module `invariants_test.py` (19 tests): derived counts, enforced-relationship
+  invariants through `drift.verify`, reparameterization acceptance criterion
+  (grow/shrink per axis), archive closure. No cluster-count literal in the
+  module (grep-verified); frozen path byte-identical to master. Suite 204/204
+  local + canonical docker. Commit `14f5aec`. Two reviews next.
 - [ ] M2-M10: merge (after M3+ reviews; M4+ follow).
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 
