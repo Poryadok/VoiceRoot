@@ -1097,6 +1097,150 @@ boundary), JSON-safety of multi-finding reports, suite 204/204.
 **M4 DONE** (implementation + two APPROVE review rounds; MINOR-1 and MINOR-2
 both fixed). Suite 205/205. Next: M5 differential oracle (mandatory gate).
 
+## M5 implementation plan (differential oracle — mandatory gate)
+
+Audit fix #3 (`.agent/execplans/AUDIT_stg_rearchitecture_plan_20261216.md:273-281`)
+and Scope item 5: the new verifier must reproduce the frozen verdicts on
+historical inputs — **HALT on the current successor cluster; identical
+template/render results on frozen-22 inputs; identical fail-closed negatives** —
+encoding the four incident-derived fail-closed paths (revision-annotation
+incident README:125-131, Gateway epoch README:154-164, `index.db` retention
+README:180-183, Bot004 duplicate-token README:250-258; all four resolve to
+`scripts/staging/nats-rollout-preservation/README.md`). **M6+ cannot merge
+without M5 GREEN.**
+
+### Mapping survey (verified by direct reads, 2026-12-17)
+
+- The frozen side has NO aggregated report: every gate raises
+  (`Blocked`/`SourceError`/`PlanError`/`CensusError`/`PrerequisiteError`).
+  The oracle is therefore an **exception→verdict normalizer**: equivalence is
+  asserted per mapped pair (blocked⇔halt, pass⇔pass) through an authored
+  mapping table — the oracle's core semantic artifact.
+- Offline-driveable frozen entry points (pure functions, no kubectl/node/root;
+  verified by reading the code):
+  - `operator_retirement.media_abort_templates(snapshot)` — `:1301-1313`:
+    takes a snapshot dict; literal-22 check `:1312` (`len(result)!=22 or HUB
+    not in result → fail()` → `Blocked`). THE frozen membership verdict gate.
+  - `nonnats_plan.semantic(obj)` — `:83-100`: pure; revision-annotation
+    exemption kind-scoped to Deployment (`:96-97`).
+  - `preserve.native_message_files(manifest)` — `:35-46`: pure;
+    `Blocked('rollout_native_store_changed')` on duplicate message paths.
+  - `bot_migration.verify(row)` / `required(plan)` — `:23-34`: pure;
+    `PrerequisiteError('bot_forward_constraint_prerequisite_failed')`;
+    `capture(kube)` takes an injected kube (Mock in `bot_migration_test.py`).
+  - `rollout_census.validate_snapshot(row)` / `semantic(row)` —
+    `rollout_census.py:89-172`: pure/CensusError.
+  - Gateway-epoch negative: driven as `source_plan_test.py:368-399` does
+    (rendered-config validation → `PlanError('canonical_gateway_delegated_config_invalid')`);
+    exact entry re-verified at RED.
+- New side: `drift.verify(manifest, snapshot, phase)` →
+  `{ok, phase, manifest_revision, verifier_version, findings}`; halt ⇔
+  `ok=False`. Census-shaped snapshots are already accepted input
+  (`drift_test._census_snapshot`, `TestCensusIntegration`).
+- HARD GAP (verified: zero StatefulSet matches in every repo fixture): NO
+  fixture anywhere represents the current live cluster (22 frozen + 3
+  successors + 8 infra + 3 StatefulSets). The successor-cluster snapshot and
+  the frozen-22 manifest MUST be synthesized — from the frozen CONSTANTS
+  (imported, never restated) with structurally valid placeholder identities
+  (uid/generation/digest values carry no verdict weight; real identities come
+  from the M7 live capture). The equivalence claim is about VERDICTS, not
+  identities.
+
+### Decisions
+
+- **D-M5-1 (scope): test-only.** New module `scripts/staging/baseline-manifest/
+  oracle_test.py`; no production code, no frozen-path edit (frozen path stays
+  byte-identical to master — the oracle IMPORTS frozen pure modules, never
+  modifies them). Precedent: D-M4-5.
+- **D-M5-2 (frozen drive): only the verified pure entry points above.** No
+  kubectl, no node, no root-ownership patches in GREEN state. The
+  `media_*` terminal chains needing `private_bytes`/`guard.ROOT` are EXCLUDED
+  from the equivalence claim and recorded as such (their knowledge is retained
+  by their own frozen tests until M11 + archive disposition).
+- **D-M5-3 (verdict normalizer): per-case pairs, not global equality.** Each
+  case defines `{frozen_call, frozen_expected}` and
+  `{manifest, snapshot, phase, expected_codes}`; the mapping table
+  `FROZEN_VERDICT_MAP` (frozen reason string ↔ drift code, or
+  `no_counterpart` + retention location) is total over every verdict the
+  module exercises and pinned by a closure test.
+- **D-M5-4 (synthesis: import, never restate).** The frozen-22 manifest is
+  built from imported constants (`operator_retirement.CORE`,
+  `source_authority.IMAGE_NAMES`, `nats-known-baseline.stage_runtime`
+  LEAVES/HUB/NAMESPACE/MARKER, `migrations.DATABASES`); snapshots are built
+  from the same rosters mirroring `drift_test._live_entry`/`_census_snapshot`
+  semantics. No cluster-count literal is written anywhere (hygiene inherited
+  from M4; counts come from `len(...)` of imported rosters).
+- **D-M5-5 (incident honesty).** Cases (a) revision-annotation and the
+  membership verdicts are true equivalence pairs. Cases (b) Gateway-epoch,
+  (c) index.db retention, (d) Bot004 have NO drift counterpart BY DESIGN
+  (drift = live workload state; those are render-validation / byte-custody /
+  SQL-prerequisite gates). For each: the oracle still drives the frozen gate
+  to its fail-closed verdict on a historical negative (proving the knowledge
+  is executable), AND the mapping table records `no_counterpart` + where the
+  knowledge is retained (frozen tests until M11, archive disposition). No
+  false equivalence claims.
+- **D-M5-6 (divergence = finding).** If any case's expected verdict disagrees
+  with actual behavior, that is a REAL finding to disposition (fix the engine
+  with a red-first patch, or record the divergence + rationale) — never a
+  silently adjusted expectation. The oracle's value is precisely that it can
+  expose drift/engine divergence before M11.
+
+### Case inventory (target structure)
+
+1. `TestMembershipVerdict` (the load-bearing equivalence):
+   - frozen-22 input → frozen `media_abort_templates` passes (22 templates,
+     HUB present) ⇔ `drift.verify` on the frozen-22 manifest + census-mirror
+     snapshot → `ok=True`, no findings.
+   - current-successor-cluster snapshot (22 + 3 successors + 8 infra +
+     3 StatefulSets, synthesized) → frozen `media_abort_templates` Blocked ⇔
+     `drift.verify` halt via `drift_unexpected_workload` (unexpected entries
+     halt regardless of class; hub record exempt via `hub.name`).
+   - hub custody preserved on both sides (frozen `HUB not in result → fail()`;
+     new side hub exemption matches only `hub.name`).
+2. `TestIncidentRevisionAnnotation`: frozen `semantic()` exempts
+   `deployment.kubernetes.io/revision` on Deployment (and NOT on
+   Service/ConfigMap/StatefulSet — kind-scoped); new engine: annotations are
+   absent from the snapshot contract entirely (exempt by construction) → no
+   finding for a revision-bump logical state. Mapping recorded.
+3. `TestIncidentGatewayEpoch`: frozen negative (strict=false / missing signer
+   → `PlanError('canonical_gateway_delegated_config_invalid')`) driven on a
+   historical negative input; `no_counterpart` recorded.
+4. `TestIncidentIndexDbRetention`: `preserve.native_message_files` fail-closed
+   on duplicate message paths + the sha-flip retention negative at the
+   caller level (operator_reset_test pattern, re-verified at RED);
+   `no_counterpart` recorded (byte custody ≠ workload drift; drift covers PVC
+   binding).
+5. `TestIncidentBot004`: `bot_migration.verify` rejects
+   duplicate-token-groups/dirty/out-of-range; `required(plan)` filename
+   gating; fully offline pure drive. `no_counterpart` recorded.
+6. `TestMappingTable`: `FROZEN_VERDICT_MAP` is total over every verdict the
+   module exercises; every entry carries either a drift code or
+   `no_counterpart` + retention location; no orphans.
+7. `TestFailClosedNegatives`: historical-shape negatives through the new
+   engine (duplicate snapshot workload → `DriftError`
+   `drift_snapshot_duplicate_workload`; malformed image →
+   `drift_snapshot_bad_image`; unknown phase → `DriftError`), mirroring the
+   frozen exception dialect through the normalizer.
+
+### Execution notes
+
+- Cross-package import: `oracle_test.py` adds the frozen package dir to
+  `sys.path` RELATIVE to `__file__` (works local + canonical docker `/work`
+  mount). RED-phase probe: import each frozen pure module and check for
+  import-time side effects; isolate any that have them.
+- TDD status expectation (honest, per M4 precedent): test-only milestone —
+  RED = module did not exist; any case that fails after wiring is a D-M5-6
+  finding, not a test bug, until dispositioned.
+- Suite: 205 → 205+N (N = oracle tests) GREEN locally AND canonical docker
+  `--network none`.
+
+Risks/rollback: additive (one new test module); rollback = delete
+`oracle_test.py`. No cluster access, no node mutation, no Stage-B/C commands.
+Residual (recorded, not hidden): the oracle proves verdict equivalence on
+SYNTHESIZED historical inputs (no live-cluster fixture exists); real-input
+equivalence is re-proven by the M7 read-only dry run against the live census
+before any cutover.
+
 ## Waiver design (anti-sprawl — all required)
 
 1. **Consume-on-rebaseline:** a waiver is consumed by exactly one baseline revision;
