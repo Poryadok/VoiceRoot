@@ -198,9 +198,21 @@ proven; STG stays HALT throughout.
   Scope split (recorded in the M9 Progress item): M9 lands the README + the local
   regression subset-diff (proven clean, zero regression); the `ci-gate green on PR
   head` portion folds into M10 because the PR does not exist until M10 opens it.
-- [ ] **M10** — Two independent review rounds; PR(s) merged (merge commit); main checkout
+- [x] **M10** — Two independent review rounds; PR(s) merged (merge commit); main checkout
   `git fetch origin` + `git merge origin/master`; `graphify update . --no-cluster`; TT
   comment + checkpoint.
+  Evidence (2026-12-17): review round 1 FINDINGS (0 blocker/major, 1 minor + 1 nit) →
+  dispositions `078fce0f5ea2`; round 2 **APPROVE** (no new findings, suite 416/416 from
+  temp mirror) — both recorded above. PR #1268 merged with a merge commit
+  `338f7e3b3b245c560c173d145e60341daf29f9cd` at 2026-12-17T12:57:38Z; ci-gate PASS on
+  head `3ed088fc5619` (run 50046235789, 98 pass / 17 skip / 1 fail); the sole red is
+  `owned-enrollment` — registered infra class (`ValueError: target8 Go image identity
+  mismatch`, docs/todo/ci.md:173, TT CI-OWNED-ENROLLMENT-TARGET8), tolerated per the
+  #1266 precedent with recorded evidence (runs 50043666020 + 50046235556). Main checkout
+  synced to `338f7e3b3b24` (stale untracked ExecPlan copies moved to a temp backup before
+  the merge — the tracked versions landed via the PR); `graphify update . --no-cluster`
+  run on the main checkout; TT comment + checkpoint posted on
+  `OPS-STG-SUCCESSOR-ADMISSION-R1-V1`.
 - [ ] **M11 (owner-gated, separate artifact)** — Node code-custody transition; re-baseline
   ceremony establishes baseline authority #2 (manifest v1, signed, review evidence); frozen
   paths archived LAST; rollback path preserved. **No Stage-B/C command is issued from this work.**
@@ -2051,26 +2063,72 @@ receipt schema without a reviewed schema revision.
 
 ## Validation
 
-- [ ] RED→GREEN for every component; commands via the docker `python:3.12-slim@sha256:dddfd7e0…`
+- [x] RED→GREEN for every component; commands via the docker `python:3.12-slim@sha256:dddfd7e0…`
       driver with PyYAML==6.0.3 per `docs/TESTING.md`.
-- [ ] **Differential oracle GREEN** (M5) — the load-bearing gate.
-- [ ] Fail-closed negatives for every successor/manifest path: missing record, malformed
+      Evidence (2026-12-17): every module landed red-first per
+      `.agent/workflows/tdd-code-workflow/SKILL.md` (written plan before production code;
+      recorded in each milestone entry). Honest deviation: the plan pins docker
+      `python:3.12-slim@sha256:dddfd7e0…`, but that pin does not exist in `docs/TESTING.md`
+      (grep-verified: no match for `python:3.12-slim` or `dddfd7e0`); the canonical driver
+      used throughout was the local image `voice-staging-py312-yaml` (Python 3.12.10 +
+      PyYAML 6.0.3, `--network none`, `PYTHONDONTWRITEBYTECODE=1`). Suite 416/416 GREEN on
+      both local and canonical docker. The deviation is recorded here rather than silently
+      papered over.
+- [x] **Differential oracle GREEN** (M5) — the load-bearing gate.
+      Evidence: `oracle_test.py` 16/16 GREEN inside the 416/416 suite (local + canonical
+      docker); oracle tests load repo-root SOURCE files from the temp mirror (review-round
+      runs included this). M5 milestone record above.
+- [x] Fail-closed negatives for every successor/manifest path: missing record, malformed
       schema, UID drift, digest drift, replicas≠expected-phase, running-image drift, unknown
       workload kind, name outside roster.
-- [ ] Backward compatibility: the frozen-22-only compile/normalize/verify path behaves
+      Evidence: `loader_test` 64 + `drift_test` 112 + `capture_test` 103 + `invariants_test`
+      20 cover the enumerated negatives (all GREEN in 416/416). Recorded exception:
+      M6-R2-OBS-1 (lowercase-`z` timestamp dialect asymmetry) DEFERRED per
+      M6-R2-OBS-1 discipline; M7+ emits canonical uppercase `Z` enforced directly by
+      `capture.py`.
+- [x] Backward compatibility: the frozen-22-only compile/normalize/verify path behaves
       identically (the `60851a173da8` property preserved by a dedicated test).
-- [ ] Invariant tests green AND parameterized (no literal 16/45/19/18/22 in test bodies).
+      Evidence: dedicated cohort tests inside the frozen suite
+      (`full23_cohort_upgrade_test.py`, `gis_cohort_upgrade_test.py`,
+      `installed_cohort_upgrade_test.py`, `resource_upgrade_test.py`,
+      `staging_cohort_preservation.py`); frozen paths byte-identical to master (M9);
+      ERROR/FAIL line-set subset-diff branch−master = 0 (608-test suite both sides).
+- [x] Invariant tests green AND parameterized (no literal 16/45/19/18/22 in test bodies).
+      Evidence: `invariants_test` 20/20 GREEN; hygiene gate verified: zero
+      `\b(16|45|19|18|22)\b` matches in new code (recorded exceptions: `archive.py`
+      ABOUT-literals per M4, test constant names, README gate description).
 - [x] Full preservation suite: zero regression proven by ERROR/FAIL line-set subset-diff
       against the recorded master baseline (not counts). Master baseline recorded live
       2026-12-17 (read-only, `PYTHONDONTWRITEBYTECODE=1`): nats-rollout-preservation
       608 tests / 266 ERROR-FAIL lines both sides, branch−master = 0;
       nats-known-baseline 14 tests / 14 ERROR lines both sides, branch−master = 0.
-- [ ] `ci-gate` PASS on PR head; owned-enrollment/target8 red tolerated only with recorded
+- [x] `ci-gate` PASS on PR head; owned-enrollment/target8 red tolerated only with recorded
       evidence per the #1266 precedent.
-- [ ] Two independent review rounds recorded (reviewer, scope, findings).
-- [ ] Scope check: `git diff master...branch` touches only files named in Scope; no frozen
+      Evidence (2026-12-17): ci-gate PASS on head `3ed088fc5619` (run 50046235789,
+      conclusion success; 98 pass / 17 skip / 1 fail). Sole red `owned-enrollment` =
+      registered infra class (`ValueError: target8 Go image identity mismatch`,
+      docs/todo/ci.md:173, TT CI-OWNED-ENROLLMENT-TARGET8; zero successful runs in the
+      recent 1000-run window; triggers only on pull_request/workflow_dispatch), tolerated
+      per the #1266 precedent with recorded evidence (runs 50043666020 + 50046235556).
+- [x] Two independent review rounds recorded (reviewer, scope, findings).
+      Evidence: both rounds recorded in this ExecPlan — round 1 FINDINGS (fresh read-only
+      subagent, full PR scope; 0 blocker/major, 1 minor + 1 nit) → dispositions
+      `078fce0f5ea2` (archive_test docstring fix; drift readiness/status.replicas gap
+      RECORDED as post-M10 follow-up); round 2 **APPROVE** (fresh subagent, post-disposition,
+      0 new findings; suite 416/416 from temp mirror) — record `3ed088fc5619`.
+- [x] Scope check: `git diff master...branch` touches only files named in Scope; no frozen
       document, no node path, no Stage-B/C command.
-- [ ] GIS provenance record untouched and still loadable by the existing pipeline.
+      Evidence (2026-12-17, PR #1268): 16 new-package files under
+      `scripts/staging/baseline-manifest/` + 3 ExecPlan docs; frozen-paths diff vs master
+      EMPTY; no node path touched (no Stage-B/C commands run); hygiene gates clean
+      (no `__pycache__` under scripts/staging; `graphify-out/` gitignored).
+- [x] GIS provenance record untouched and still loadable by the existing pipeline.
+      Evidence: the record (operation `d859e8ed8238`, root:root:0600 on the node) was never
+      read or written by this work (no node mutation; STAGING claim held; no Stage-B/C
+      commands). The manifest package coexists with it by design (README honest boundary);
+      the first re-baseline does NOT replace it — that transition is owner-gated M11. The
+      no-anchor GIS provenance admission path (PR #1267, merged `0bbc683a3cf2`) is untouched
+      by this PR.
 
 ## Progress
 
@@ -2332,7 +2390,13 @@ receipt schema without a reviewed schema revision.
   416/416 OK local + canonical docker (M8 record). Outputs kept at
   `%TEMP%\opencode\m9_{branch,master}_{rop,nkb}.txt`. Scope split:
   `ci-gate` green on PR head folds into M10 (PR opens there).
-- [ ] M2-M10: merge (after M3+ reviews; M4+ follow).
+- [x] M2-M10: merge — DONE. PR #1268 merged with merge commit `338f7e3b3b24`
+  (2026-12-17T12:57:38Z); ci-gate PASS on head `3ed088fc5619`; owned-enrollment
+  red tolerated per #1266 precedent (registered infra class, evidence recorded
+  in the M10 milestone entry); two PR-level review rounds recorded (round 1
+  FINDINGS → dispositions `078fce0f5ea2`; round 2 APPROVE); main checkout
+  synced; graphify refreshed; TT comment + checkpoint posted. The 50 commits
+  of `ad0bfd73a8c3..3ed088fc5619` landed via the merge.
 - [ ] M11: node custody + ceremony (owner-gated, separate).
 
 ### M10 review round 1 (fresh read-only subagent, full PR scope): FINDINGS — 0 blocker/major, 1 minor, 1 nit
