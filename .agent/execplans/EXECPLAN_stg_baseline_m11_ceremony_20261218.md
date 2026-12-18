@@ -1,7 +1,8 @@
 # M11 Re-baseline Ceremony — Runbook DRAFT (owner-gated)
 
 Status: **DRAFT — awaiting owner approval. NOT executable yet.** Prerequisites
-P2–P3 below are NOT met (P1 DONE — see section 2). This artifact is the
+P2–P3 below are NOT met (P1–P2 DONE — see section 2; P3 owner gate remains).
+This artifact is the
 owner-gate document required by
 `EXECPLAN_stg_baseline_rearchitecture_20261216.md` (Scope item 11, M11
 milestone) before any Stage-B/C command or node mutation.
@@ -72,16 +73,41 @@ cluster state.
   space-native-installer-integration"). Diff = Python staging scripts +
   docs only, zero overlap with the red classes. Merged `--merge --admin`
   per the debt-red precedent chain (#1165–#1173 → #1174 → #1266 → #1268).
-- **P2 — NOT DONE (code): runner mechanics migration.** Recorded scope split
-  (ExecPlan M8 entry): "the frozen node runner's mechanics migrate with M11
-  (owner-gated node custody transition)." The terminal verification/Receipt
-  path must bind `manifest_revision` + `DRIFT_VERIFIER_VERSION` + the four
-  verdict slots, and **carry the verification phase in the ceremony evidence**
-  (receipt schema `voice-staging-baseline-terminal-receipt-v1` does not bind
-  phase; README line ~88; M8 review r1 recorded this as an M11 consumer note).
-  Delivered as a NEW artifact installed via the sha-pinned bundle route
-  (section 3); the frozen repo copy `scripts/staging/stage-b-ceremony/stage-b-runner.py`
-  is NOT modified (archive LAST).
+- **P2 — DONE (code): runner mechanics migration.** Landed via PR #1270
+  (merge commit `93b4bd2f6be4`, 2026-12-18T20:32:54Z): new modules
+  `scripts/staging/baseline-manifest/ceremony_runner.py` (frozen-parity
+  fail-closed mechanics wrapping the P1 CLI: root gate → separator/phase/
+  out-dir arg checks → manifest-driven code-pin sha256+custody verification →
+  flock → out-dir emptiness → in-process `ceremony_cli.main` → exclusive
+  `runner_mechanics.json` receipt `voice-staging-baseline-runner-mechanics-v1`
+  carrying the phase at the mechanics layer; 16-token refusal dialect, never a
+  verdict on refusal) + `ceremony_bundle.py` (sha-pinned bundle builder) +
+  69 new tests (suite 535/535 local + canonical docker; regression pin digest
+  `4522aedd…` unchanged). Module renamed `runner` → `baseline_runner`
+  (frozen collision via `oracle_test.py:84-87`); P2 modules prefixed
+  `ceremony_*`. TDD chain on branch `stg-baseline-m11-p2-runner`:
+  plan `bc75d1136190` → RED `6ee76f83a4c8` → GREEN `09deb9be40c4` →
+  r1 dispositions `861c0a7e3219` → r2 APPROVE record `ea9db0f056fb`
+  (0 new findings; all 8 r1 dispositions verified incl. mutation testing).
+  ci-gate on head `ea9db0f056fb` (run 50369037959, attempt 2): 116 checks,
+  3 fail — all registered classes, zero new: `owned-enrollment` (exact
+  `ValueError: target8 Go image identity mismatch`, ci.md:173, TT
+  CI-OWNED-ENROLLMENT-TARGET8), `space-native-installer-integration` (step
+  `Run Space over100 legacy cohort and native Ban proof` — byte-identical
+  signature to merged #1269 run 50334365088: "Go integration matrix evidence
+  rejected" + DB `ERROR: source type qualification failed` +
+  `NATIVE_INSTALLER_TEST_FAILURE_HELPER`; recorded class B native50 chain,
+  ci.md:287, TT CI-NATIVE50-INSTALLER-TRANSITION-CHAIN, foreign custody not
+  poached), `ci-gate` (leaf propagator, ci.md:288). Attempt-1 legacy24 red
+  resolved by the recorded rerun-on-flake policy (ci.md:301-304): attempt-2
+  legacy24 receipt exit_code 0, 7 cases passed. Diff = 6 files (baseline-
+  manifest Python + plan), zero overlap with Go/space red classes. Merged
+  `--merge --admin` per the debt-red precedent chain (#1165–#1173 → #1174 →
+  #1266 → #1268 → #1269). Delivered as a NEW artifact for the sha-pinned
+  bundle route (section 3); the frozen repo copy
+  `scripts/staging/stage-b-ceremony/stage-b-runner.py` is NOT modified
+  (archive LAST). The `--upgrade-idle-baseline-manifest-v1` route handler +
+  receipt + marker remain P3 owner-gated node custody transition.
 - **P3 — NOT DONE (owner): owner-approved runbook + owner euid-0 session.**
   This document, once reviewed and approved by the owner, unlocks the ceremony.
 
