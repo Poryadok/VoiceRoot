@@ -1,7 +1,8 @@
 # M11 Re-baseline Ceremony — Runbook DRAFT (owner-gated)
 
 Status: **DRAFT — awaiting owner approval. NOT executable yet.** Prerequisites
-P1–P3 below are NOT met. This artifact is the owner-gate document required by
+P2–P3 below are NOT met (P1 DONE — see section 2). This artifact is the
+owner-gate document required by
 `EXECPLAN_stg_baseline_rearchitecture_20261216.md` (Scope item 11, M11
 milestone) before any Stage-B/C command or node mutation.
 
@@ -45,15 +46,32 @@ cluster state.
   Suite 416/416. Candidate manifest v1 + five dry-run artifacts in TT
   (comment `c3`, attachments `a6903fe5…`/`29358f7b…`/`7b152fed…`/`8bfe1152…`/`79ac8f08…`;
   `capture_digest 4522aedd364e…`, `source_sha 4842501b2136…`).
-- **P1 — NOT DONE (code): node-facing ceremony entry.** The merged
-  `scripts/staging/baseline-manifest/` package is pure modules only
-  (`capture.py`, `drift.py`, `baseline_runner.py`, `loader.py`, `waivers.py`,
-  `archive.py` — no `__main__`/CLI entry points; verified 2026-12-18). M11
-  needs a node-facing runner/wrapper artifact that orchestrates:
-  capture document → candidate manifest → `drift.verify` →
-  `baseline_runner.build_receipt`. Must land via TDD (red-first per
-  `.agent/workflows/tdd-code-workflow/SKILL.md`) + two independent review
-  rounds, like M1–M10.
+- **P1 — DONE (code): node-facing ceremony entry.** Landed via PR #1269
+  (merge commit `4199e36cfb8c`, 2026-12-18T16:53:46Z): new module
+  `scripts/staging/baseline-manifest/ceremony_cli.py` (orchestrates capture
+  document → candidate manifest → `drift.verify` → `baseline_runner.run`
+  receipt → ceremony evidence with the phase carried) +
+  `ceremony_cli_test.py` (50 tests; suite 466/466 local + canonical docker;
+  regression pin digest `4522aedd…` unchanged) + reviewed
+  `frozen-records.json`. TDD chain on branch `stg-baseline-m11-ceremony`:
+  plan `49730aab1ac4` → RED `350c19d1e1da` → GREEN `6f0fdb900569` →
+  frozen-records `1b1a84e7dd39` → r1 dispositions `b234b7f7898e` → r2
+  dispositions `abb613f64b3c` → r3 record `09e0911dab0a`. Review rounds:
+  A APPROVE (r1), C APPROVE (r2), E APPROVE (r3, delta of `abb613f64b3c`;
+  E-N1 doc nit closed in the round-3 record). Exit codes 0=OK / 1=HALT /
+  2=tooling, never conflated; the CLI does NOT sign or freeze (owner
+  Phase 5). ci-gate on head `09e0911dab0a` (run 50334365088): 96 pass /
+  3 fail / 1 skip — all three reds registered classes, zero new:
+  `owned-enrollment` (infra class, TT CI-OWNED-ENROLLMENT-TARGET8,
+  tolerated per #1266/#1268), `space-native-installer-integration`
+  (native50 chain; signature `NATIVE_INSTALLER_TEST_FAILURE_HELPER` +
+  `source type qualification failed` at step `Run Space over100 legacy
+  cohort and native Ban proof` = the 2026-12-01 ci.md record; custody
+  `CI-NATIVE50-INSTALLER-TRANSITION-CHAIN` not poached), `ci-gate` (leaf
+  propagator: "affected checks did not succeed:
+  space-native-installer-integration"). Diff = Python staging scripts +
+  docs only, zero overlap with the red classes. Merged `--merge --admin`
+  per the debt-red precedent chain (#1165–#1173 → #1174 → #1266 → #1268).
 - **P2 — NOT DONE (code): runner mechanics migration.** Recorded scope split
   (ExecPlan M8 entry): "the frozen node runner's mechanics migrate with M11
   (owner-gated node custody transition)." The terminal verification/Receipt
