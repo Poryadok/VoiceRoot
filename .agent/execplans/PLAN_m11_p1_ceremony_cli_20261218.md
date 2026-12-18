@@ -338,3 +338,52 @@ PASS unchanged (`capture_digest 4522aedd...` + M7b candidate identical,
 loader round-trip); D-1/D-2/D-4 probes re-run clean (both platforms for
 D-1); hygiene gates clean (frozen-paths diff EMPTY, no cluster-count
 literals, no `__pycache__`).
+
+## Review round 3 — delta-verification result (2026-12-18)
+
+Fresh independent reviewer E delta-verified the round-2 dispositions
+commit `abb613f64b3c` from a clean mirror (no `.git` gitfile anywhere —
+the round-2 mirror-hygiene issue is fixed; docker suite run used a `:ro`
+mount; mirror blobs SHA256-identical to the commit):
+
+- **Verdict: APPROVE** — 0 blocker, 0 major, 0 minor, 0 code nits.
+- **D-1 verified**: handler chain order proven (SystemExit `:560`
+  precedes BaseException `:578`; verdict paths are `return`s inside the
+  try); in-process KeyboardInterrupt / custom BaseException → exit 2,
+  honest stderr, no artifacts; HALT still exit 1; `--help` still 0;
+  subprocess exit **2 on Windows native AND docker POSIX** for both
+  exception kinds; pre-fix re-measurement matches the record exactly
+  (Windows `0xC000013A`; POSIX 130 for KeyboardInterrupt / 1 for other
+  subclasses); unittest runner-kill reproduced.
+- **D-2 verified**: all 4 bogus shapes → exit 2 in BOTH modes with
+  CLI-level `--captured-at` messages, no receipt/evidence/summary
+  artifact written (validation precedes `os.makedirs`); over-rejection
+  check: canonical TS, leap day `2024-02-29`, `23:59:59` boundaries,
+  leap-year boundary → exit 0 in both modes.
+- **D-4 verified**: all six path flags reject explicitly supplied
+  empties (exit 2, trap dir stays empty — zero CWD pollution);
+  legitimate invocations with supplied contract/evidence slots
+  unaffected (`provided:true, ok:true`); error-wins ordering documented
+  (`--verify-only` + `--frozen-records ''` → empty check wins, both
+  paths exit 2, no conflation).
+- **Recorded-without-change honesty confirmed**: D-3 (`--help` → 0),
+  R2C-1 (no guard-message assertion added), R2C-2 (dead `source_sha`
+  check still present), plan coverage cross-checked against BOTH round-2
+  reports; RED-first record reproduced exactly (12 subTest failures:
+  4+3+5 + runner kill); POSIX-130 correction empirically confirmed.
+- **Suite + pin**: 466/466 OK from the mirror natively AND on canonical
+  docker; regression pin exact (`capture_digest 4522aedd…` + manifest
+  dict-identical via loader round-trip); mirror hygiene clean (no
+  `.git`, no `__pycache__`).
+- **E-N1 (nit, documentation completeness, CLOSED here)**: D's round-2
+  observation O-3 (PowerShell suite exit-1 unittest stderr artifact;
+  judged by the `OK` line) was not re-listed in the round-2
+  dispositions section above. It is an environmental review-method note
+  already recorded in round-1 reviewer B's report and round-2 reviewer
+  C's §8, re-confirmed by round 3 (both suite runs exited 1 with
+  `OK`). Nothing is materially dropped; noted here so the completeness
+  audit is exact. No code action.
+
+No code changes in round 3: the only commit after `abb613f64b3c` on
+this branch is this documentation record (verified docs-only diff
+before commit). Merge gate satisfied: round-3 APPROVE recorded.
