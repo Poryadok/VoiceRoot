@@ -482,6 +482,24 @@ class TestCodePin(_RunnerTestCase):
                 self._assert_refusal(self._run(self._argv()),
                                      'pin_manifest_invalid')
 
+    def test_manifest_empty_refused(self):
+        # An empty manifest verifies ZERO files: the pin cannot be
+        # established from nothing (frozen code_binding required a
+        # non-empty inventory, root_cli.py:77-84). Fail closed.
+        self._repoint_pin(self._manifest_bytes({}))
+        self._assert_refusal(self._run(self._argv()),
+                             'pin_manifest_invalid')
+
+    def test_manifest_duplicate_keys_refused(self):
+        # Duplicate JSON keys are a malformed/adversarial manifest:
+        # Python's json last-wins silently; the frozen code_binding
+        # rejected duplicates (object_pairs hook, root_cli.py:77-84).
+        sha = _sha256_hex(b'# reviewed runtime file drift.py')
+        raw = ('{"drift.py":"%s","drift.py":"%s"}' % (sha, sha)).encode()
+        self._repoint_pin(raw)
+        self._assert_refusal(self._run(self._argv()),
+                             'pin_manifest_invalid')
+
     @unittest.skipUnless(_can_symlink(), 'symlinks unavailable on platform')
     def test_manifest_symlink_refused(self):
         # capture-manifest.json itself symlinked -> O_NOFOLLOW read
@@ -724,6 +742,23 @@ class TestHappyPath(_RunnerTestCase):
         self.assertIn(REFUSAL_PREFIX + 'internal_error', err)
         self.assertFalse(
             (self.out_dir / MECHANICS_RECEIPT_NAME).exists())
+
+    def test_p1_bool_exit_code_internal_error(self):
+        # Python bools compare/hash equal to ints (True == 1, False
+        # == 0): the out-of-contract guard must reject them BY TYPE,
+        # never forward a bool as a verdict (True would map to HALT,
+        # False to OK).
+        for value in (True, False):
+            with self.subTest(value=value):
+                self._reset_out_dir()
+                self.p1.result = value
+                self.p1_calls.clear()
+                result = self._run(self._argv())
+                self.assertEqual(result[0], 2, result)
+                self.assertIn(REFUSAL_PREFIX + 'internal_error', result[2])
+                self.assertFalse(
+                    (self.out_dir / MECHANICS_RECEIPT_NAME).exists(),
+                    'a refused run writes no receipt')
 
 
 class TestRefusalDialect(_RunnerTestCase):

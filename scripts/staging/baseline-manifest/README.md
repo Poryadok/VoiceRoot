@@ -129,7 +129,8 @@ python ceremony_runner.py --code DIR --pin SHA256 --phase PHASE \
   returned verbatim.
 - Refusal dialect: exit 2 + one stderr line
   `ceremony_runner: mechanics refusal: <token>` — never a verdict, no
-  artifacts. A P1 exception or an out-of-contract exit code becomes the
+  artifacts (the `internal_error` refusal may add a second detail line).
+  A P1 exception or an out-of-contract exit code becomes the
   `internal_error` refusal carrying the exception CLASS NAME ONLY.
 - Mechanics receipt `<out-dir>/runner_mechanics.json`, schema
   `voice-staging-baseline-runner-mechanics-v1`: `schema`, `phase`,

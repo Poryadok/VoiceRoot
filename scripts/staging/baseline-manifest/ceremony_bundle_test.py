@@ -124,7 +124,9 @@ class TestBuild(_BundleTestCase):
         # detect the format on read (TarFile.format stays DEFAULT_FORMAT
         # for any archive opened with mode='r'), so the on-disk magic is
         # the honest check. POSIX_MAGIC b'ustar\x0000' distinguishes
-        # USTAR from GNU b'ustar  \x00' and from PAX extension headers.
+        # USTAR from GNU b'ustar  \x00'; PAX-ness is pinned by the
+        # pax_headers assertion below (PAX writes the same magic for
+        # clean members, so magic alone cannot exclude it).
         self.assertEqual(tar_path.read_bytes()[257:265],
                          tarfile.POSIX_MAGIC)
         with tarfile.open(tar_path) as archive:
@@ -160,6 +162,8 @@ class TestBuildRefusals(_BundleTestCase):
         with self.assertRaises(ceremony_bundle.BundleError) as ctx:
             self._build(source)
         self.assertEqual(ctx.exception.reason, 'bundle_source_missing')
+        self.assertFalse((self.root / 'out').exists(),
+                         'a refused build writes no output')
 
     @unittest.skipUnless(_can_symlink(), 'symlinks unavailable on platform')
     def test_symlink_source_refused(self):
@@ -171,3 +175,5 @@ class TestBuildRefusals(_BundleTestCase):
         with self.assertRaises(ceremony_bundle.BundleError) as ctx:
             self._build(source)
         self.assertEqual(ctx.exception.reason, 'bundle_source_symlink')
+        self.assertFalse((self.root / 'out').exists(),
+                         'a refused build writes no output')

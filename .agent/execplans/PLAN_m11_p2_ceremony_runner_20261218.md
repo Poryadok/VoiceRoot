@@ -373,6 +373,78 @@ before trusting):
 Dispositions committed; each round's APPROVE recorded in this plan (P1
 precedent: "Review round N — dispositions" sections).
 
+## Review round 1 — dispositions
+
+Reviewer: fresh independent read-only subagent (session
+`ses_d75947d01ffevZozAsP9Vt0bta`), full diff of GREEN `09deb9be40c4`,
+adversarial probes on temp copies outside the repo. Verdict:
+**APPROVE-WITH-DISPOSITIONS** — 0 BLOCKER, 0 MAJOR, 3 MINOR, 5 NIT.
+Reviewer independently confirmed: suite honest (466 pre-P2 + 66 new = 532,
+then 535 after round-1 fixes), module-order independence (oracle_test's
+`fcntl` stub changes nothing), RED genuineness, frozen paths byte-identical,
+16-token vocabulary exact, mechanics parity with the frozen precedents, and
+all three GREEN test fixes necessary (the original `archive.format`
+assertion was vacuous-broken — CPython tarfile never detects format on
+read). Claims below were verified empirically (new tests RED-first) before
+trusting.
+
+- **MINOR 1 — manifest sanity below frozen `code_binding` parity** (empty
+  manifest accepted; duplicate JSON keys silently last-wins). FIXED:
+  `_manifest_object_pairs` hook rejects duplicate keys (ValueError →
+  `pin_manifest_invalid`); empty manifest refused (`pin_manifest_invalid` —
+  a manifest verifying zero files cannot establish the pin; frozen parity
+  `root_cli.py:77-84` non-empty inventory). No upper-bound added: the
+  frozen 89 cap was roster-specific; our RUNTIME_FILES is 9 and the pin
+  anchors the bytes (owner-reviewed). New tests:
+  `test_manifest_empty_refused`, `test_manifest_duplicate_keys_refused`
+  (RED confirmed on pre-fix code: both exited 0).
+- **MINOR 2 — bool P1 exit codes forwarded as verdicts** (`True` hashes to
+  HALT). FIXED: strict `type(exit_code) is not int` guard →
+  `internal_error`. New test: `test_p1_bool_exit_code_internal_error`
+  (RED confirmed: `True`/`False` were forwarded). Unreachable through the
+  frozen P1 (int literals only); defense-in-depth.
+- **MINOR 3 — Q2 disposition (fingerprint-stability double-stat + size
+  bound)**: DEFERRED for v1, recorded here. Rationale: the pin anchors the
+  manifest bytes; files are custody-checked (root-owned, no 0o022, nlink 1)
+  before hashing; content is hashed from the O_NOFOLLOW-opened fd (no
+  re-read); the TOCTOU window is parity, not new (the frozen runner also
+  verifies binding before taking the lock, `stage-b-runner.py:339` vs
+  `:345`); a mid-read in-place modification would require root (the
+  operator) — out of scope. A size bound guards availability (unbounded
+  read time), not integrity. Revisit if node-side experience shows slow
+  reads or a frozen-parity requirement surfaces in P3.
+- **NIT 4 — "one stderr line" wording**: FIXED (module docstring + README:
+  `internal_error` may add a second detail line carrying the exception
+  CLASS NAME ONLY).
+- **NIT 5 — PAX-detection overclaim in test comment**: FIXED (magic
+  distinguishes USTAR from GNU; PAX-ness is pinned by the `pax_headers`
+  assertion — PAX writes the same magic for clean members).
+- **NIT 6 — bundle refusal tests did not pin "no output written"**: FIXED
+  (both refusal tests now assert the output dir was never created; the
+  property itself was already honored — all source reads complete before
+  `output.mkdir`).
+- **NIT 7 — hygiene-gate literal collisions**: RECORDED, no code change.
+  `len(self.TOKENS) == 16` is a refusal-vocabulary pin (not cluster
+  cardinality — exempt from the 16/45/19/18/22 cluster-count gate);
+  `root_main.py:45-46` line-reference comments follow the `archive.py`
+  precedent (frozen line citations contain such numbers).
+- **NIT 8 — KeyboardInterrupt during mechanics escapes as a raw
+  traceback**: RECORDED, no code change — frozen parity (`stage-b-runner.py:442`
+  also catches `Exception` only). Ctrl-C during mechanics aborts the
+  process (operator interrupt, standard Python behavior; exit is never a
+  verdict); the long P1 call IS guarded (inner `except BaseException` →
+  `internal_error`).
+- **Verification limitation (accepted)**: real-flock contention and the
+  POSIX custody/uid defaults cannot be exercised on the Windows machine
+  (flock test skipped; `st_uid == 0` for all files). The canonical docker
+  run (Linux) exercises them — see the suite-integration evidence below.
+
+Round-1 evidence (this checkout, post-fix): local suite
+`Ran 535 tests ... OK (skipped=1)`; canonical docker (Linux)
+`Ran 532 tests ... OK` pre-fix + `535 ... OK` post-fix; regression pin
+`capture_digest 4522aedd…` unchanged; frozen-paths diff EMPTY; no
+`__pycache__` under `scripts/staging`.
+
 ## Suite integration
 
 - Local: `python -m unittest ceremony_bundle_test ceremony_runner_test`
@@ -390,7 +462,10 @@ precedent: "Review round N — dispositions" sections).
 - Q1: RUNTIME_FILES membership — `waivers.py` included (decision above),
   `ceremony_bundle.py` excluded. Confirm.
 - Q2: fingerprint-stability double-stat (frozen `public_code_sha`) in v1 pin
-  verification — include or defer?
+  verification — include or defer? **RESOLVED (review round 1): DEFERRED** —
+  see "Review round 1 — dispositions" MINOR 3 (pin anchors bytes; custody
+  before hashing; O_NOFOLLOW fd read; TOCTOU window is frozen parity; size
+  bound guards availability, not integrity).
 - Q3: extra files in the code directory beyond the manifest — refuse or
   ignore? (Frozen precedent: ignore; decision: ignore, flagged.)
 - Q4: lock token names — runner-namespaced (decision) vs frozen

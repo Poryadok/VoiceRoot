@@ -25,7 +25,8 @@ The forwarded remainder must contain a non-empty ``--out-dir`` (either
 
 Mechanics order (fail-closed; every refusal = exit 2 + one stderr token
 ``ceremony_runner: mechanics refusal: <token>``, never a verdict, and NO
-artifacts):
+artifacts; the ``internal_error`` refusal may add a second detail line
+carrying the exception CLASS NAME ONLY — never the message):
 
 1. Root/platform gate (frozen parity ``stage-b-runner.py:338``: euid 0
    AND linux — FIRST, before every other check).
@@ -270,6 +271,19 @@ def _extract_out_dir(remainder):
 # Mechanics steps
 # ---------------------------------------------------------------------------
 
+def _manifest_object_pairs(pairs):
+    # Duplicate JSON keys are rejected, not silently last-wins
+    # (frozen code_binding parity: root_cli.py:77-84 guarded
+    # duplicates via object_pairs). The ValueError maps to
+    # pin_manifest_invalid in the caller's except-clause.
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError('duplicate manifest key: ' + repr(key))
+        result[key] = value
+    return result
+
+
 def _verify_code_pin(code_dir, pin):
     # Manifest-driven (frozen code_binding precedent: no extras-scan —
     # extra files in the code dir are not refused). The manifest itself
@@ -294,10 +308,17 @@ def _verify_code_pin(code_dir, pin):
     if _sha256_hex(raw) != pin:
         raise _Refusal('pin_mismatch')
     try:
-        manifest = json.loads(raw)
+        manifest = json.loads(raw,
+                              object_pairs_hook=_manifest_object_pairs)
     except (json.JSONDecodeError, UnicodeDecodeError, ValueError):
+        # Duplicate keys raise ValueError inside the hook -> same class.
         raise _Refusal('pin_manifest_invalid') from None
     if not isinstance(manifest, dict):
+        raise _Refusal('pin_manifest_invalid')
+    if not manifest:
+        # A manifest that verifies ZERO files cannot establish the pin
+        # (frozen code_binding required a non-empty inventory,
+        # root_cli.py:77-84). Fail closed.
         raise _Refusal('pin_manifest_invalid')
     for relative, wanted in manifest.items():
         if (not isinstance(relative, str) or not isinstance(wanted, str)
@@ -459,8 +480,11 @@ def main(argv=None):
                 # message (frozen parity root_main.py:45-46).
                 raise _Refusal('internal_error',
                                detail=type(exc).__name__) from None
-            if exit_code not in VERDICTS:
+            if type(exit_code) is not int or exit_code not in VERDICTS:
                 # An out-of-contract exit code is never a verdict.
+                # ``type()`` is strict on purpose: bools compare and
+                # hash equal to ints (True == 1 would map to HALT,
+                # False to OK) and must never be forwarded.
                 raise _Refusal('internal_error')
             # 7. Exclusive mechanics receipt.
             _write_receipt(out_dir, args.phase, args.pin, lock_path,
