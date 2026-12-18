@@ -322,6 +322,97 @@ class TestToolingErrors(_CliTestCase):
                 self.assertNotIn('Traceback', err)
                 self.assertIn('tooling error', err)
 
+    def test_keyboard_interrupt_exit_two(self):
+        # Reviewer-D round-2 D-1: KeyboardInterrupt is a BaseException,
+        # NOT caught by `except Exception`; an escape from main() would
+        # surface an out-of-contract exit code (POSIX: 130 for
+        # KeyboardInterrupt, 1 for other BaseException subclasses — the
+        # latter conflates with the HALT verdict) plus a raw traceback.
+        # Every such escape must be a clean exit 2 (tooling error),
+        # never a verdict.
+        class CustomCrash(BaseException):
+            pass
+
+        cases = (('KeyboardInterrupt', KeyboardInterrupt),
+                 ('CustomCrash', lambda: CustomCrash('boom')))
+        for label, factory in cases:
+            original = ceremony_cli.assemble_baseline
+
+            def boom(*args, _factory=factory, **kwargs):
+                raise _factory()
+
+            ceremony_cli.assemble_baseline = boom
+            try:
+                code, _, err = self._run(self._argv())
+            finally:
+                ceremony_cli.assemble_baseline = original
+            with self.subTest(exc=label):
+                self.assertEqual(code, 2)
+                self.assertNotIn('Traceback', err)
+                self.assertIn('tooling error', err)
+
+    def test_impossible_captured_at_exit_two(self):
+        # Reviewer-D round-2 D-2: the canonical-shape regex is not
+        # calendar validation, and its unicode-aware \d let non-ASCII
+        # digits through (capture.py's frozen policy rejects unicode
+        # digits at the shape gate with explicit [0-9] classes). Both
+        # classes of bad input must be rejected by the CLI itself, in
+        # ceremony mode too (previously only the downstream loader
+        # gate caught them, with a different message).
+        bogus = ('2026-02-30T00:00:00Z',  # day out of range
+                 '2026-13-01T00:00:00Z',  # month out of range
+                 '2026-12-17T25:00:00Z',  # hour out of range
+                 '\u0662\u0660\u0662\u0666-12-17T00:00:00Z')
+        for value in bogus:
+            with self.subTest(captured_at=ascii(value)):
+                argv = self._argv()
+                argv[argv.index('--captured-at') + 1] = value
+                code, _, err = self._run(argv)
+                self.assertEqual(code, 2)
+                self.assertNotIn('Traceback', err)
+                self.assertIn('tooling error', err)
+                self.assertIn('--captured-at', err)
+
+    def test_verify_only_impossible_captured_at_exit_two(self):
+        # Reviewer-D round-2 D-2 (the actual gap): verify-only mode has
+        # no downstream loader gate on the CLI-supplied --captured-at —
+        # impossible timestamps used to land in receipt provenance with
+        # exit 0 (the OK-verdict code).
+        self._run(self._argv())  # produce a real candidate manifest
+        candidate = self.out_dir / 'candidate_manifest_v1.yaml'
+        bogus = ('2026-02-30T00:00:00Z',
+                 '2026-13-01T00:00:00Z',
+                 '\u0662\u0660\u0662\u0666-12-17T00:00:00Z')
+        for value in bogus:
+            with self.subTest(captured_at=ascii(value)):
+                argv = ['--capture-doc', str(self.doc_path),
+                        '--captured-at', value,
+                        '--phase', 'steady',
+                        '--out-dir', str(self.root / 'out-bogus-ts'),
+                        '--manifest', str(candidate), '--verify-only']
+                code, _, err = self._run(argv)
+                self.assertEqual(code, 2)
+                self.assertNotIn('Traceback', err)
+                self.assertIn('tooling error', err)
+                self.assertIn('--captured-at', err)
+
+    def test_empty_path_flags_exit_two(self):
+        # Reviewer-D round-2 D-4: an explicitly supplied empty path is
+        # a tooling error, never a silent "not supplied" — an unset
+        # shell variable must not silently degrade the owner's
+        # invocation (--evidence-files '' used to exit 0 with
+        # provided:false; the required path flags used to fail with a
+        # raw OS-specific message instead of CLI validation).
+        for flag in ('--evidence-files', '--active-contract',
+                     '--capture-doc', '--frozen-records', '--out-dir'):
+            with self.subTest(flag=flag):
+                argv = self._argv(extra=[flag, ''])
+                code, _, err = self._run(argv)
+                self.assertEqual(code, 2)
+                self.assertNotIn('Traceback', err)
+                self.assertIn('tooling error', err)
+                self.assertIn('empty value not allowed', err)
+
     def test_exit_codes_never_conflated(self):
         # 0 = OK verdict, 1 = HALT verdict, 2 = tooling error.
         ok_code, _, _ = self._run(self._argv())

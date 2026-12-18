@@ -249,3 +249,92 @@ Post-fix validation: suite 462/462 local + canonical docker
 (`capture_digest 4522aedd...` + manifest identical to the M7b candidate,
 loader round-trip); hygiene gates clean (frozen-paths diff EMPTY, no
 cluster-count literals in the new `.py`, no `__pycache__`).
+
+## Review round 2 — dispositions (2026-12-18)
+
+Two fresh independent reviewers on the clean mirror at `b234b7f7898e`
+(including `.agent/`; reports `m11_p1_review_r2_c.md` / `_d.md`):
+
+- **Reviewer C** (fix verification + mutation battery): **APPROVE** — all
+  14 round-1 findings verified genuinely fixed; M-1 empirically
+  re-verified (3 probe cases + handler-chain order); mutations (a) drop
+  `renderer`, (b) hardcoded phase, (c) wall-clock timestamp all CAUGHT;
+  suite 462/462 + pin reproduced. New non-blocking: R2C-1, R2C-2,
+  Obs-1..3.
+- **Reviewer D** (boundary/contract re-audit): **FINDINGS** — 2 minor
+  (D-1, D-2), 2 nit (D-3, D-4), no blocker/major. All hard boundaries
+  pass (no sign/freeze capability; verdict paths emit only 0/1;
+  unsupplied slots stay `provided:false`; no cluster I/O; evidence
+  phase-tagged); 14 frozen files SHA256-identical to the merged package;
+  `migrations.py:12-13` citation + 16 database names verified; suite
+  462/462.
+
+Every claim was independently re-verified by the assistant with probes
+before action. Dispositions:
+
+- **D-1 (minor, FIXED)** — `KeyboardInterrupt`/`BaseException` escapes
+  `main()`: `except Exception` does not catch `BaseException`.
+  Empirically: in-process escape; Windows subprocess rc `0xC000013A`;
+  POSIX subprocess rc **130** (correction to D's report:
+  `KeyboardInterrupt` itself exits 130 on POSIX, not 1 — other
+  `BaseException` subclasses exit 1 = HALT-verdict conflation). Also
+  unittest re-raises `KeyboardInterrupt`, so pre-fix it KILLS the test
+  runner. Fix: final `except BaseException` handler → clean exit 2
+  (`interrupted` message for KeyboardInterrupt, generic internal
+  message otherwise); the earlier `SystemExit` handler still serves
+  argparse (`--help`/usage unchanged). Post-fix: Windows + POSIX
+  subprocess exit 2, in-process exit 2, no traceback.
+- **D-2 (minor, FIXED)** — timestamp gating asymmetry: the canonical-shape
+  regex is not calendar validation, and its unicode-aware `\d` let
+  non-ASCII digits through. Empirically (pre-fix): verify-only accepted
+  `2026-02-30` / `2026-13-01` / `T25:00:00` / Arabic-Indic digits with
+  exit 0, recording them in receipt provenance; ceremony mode rejected
+  calendar-impossible values only downstream (loader gate). Fix:
+  explicit `[0-9]` digit classes (mirroring capture.py's frozen policy
+  "unicode-digit forms are rejected HERE") + calendar parse via
+  `datetime.datetime.fromisoformat` (mirroring `loader._check_timestamp`)
+  in `_validate_common` — both modes gated at the CLI layer with one
+  honest message. Post-fix: all 4 bogus shapes → exit 2 in both modes;
+  canonical TS unaffected; no receipt written on rejection.
+- **D-4 (nit, FIXED)** — explicitly supplied empty paths were silently
+  treated as unsupplied: `--evidence-files ''` / `--active-contract ''`
+  → exit 0 with `provided:false` (an unset shell variable would silently
+  degrade the owner's invocation); required path flags failed with raw
+  OS-specific messages. Fix: `_validate_common` rejects explicitly
+  supplied empty values for all six path flags (`empty value not
+  allowed`). Post-fix: all tested flags → exit 2 with the CLI message;
+  CWD untouched.
+- **D-3 (nit, RECORDED, no change)** — `--help` exits 0 (`SystemExit(0)`
+  via the argparse handler); standard CLI behavior, no verdict artifacts
+  produced. Changing it would be non-standard; kept.
+- **R2C-1 (nit, RECORDED, no change)** — the two M-1 layers (isinstance
+  guard + catch-all) are each individually unpinned; the composite
+  mutant (guard+catch-all removed) is CAUGHT; shipped code is correct
+  (self-verified: guard reverted alone → 46/46 OK, exit-2 contract held
+  by the catch-all). Optional hardening (assert the guard's specific
+  message in `test_malformed_pvcs_exit_two`) deferred to a future
+  reviewed PR — no post-round-2 changes without re-review.
+- **R2C-2 (nit, RECORDED, no change)** — unreachable `if not
+  args.source_sha` check in `_run_ceremony`: `_validate_common`'s SHA40
+  check runs first (verified: SHA40 gate precedes the mode dispatch).
+  Harmless dead defense, same family as the removed A-N3; cleanup
+  candidate for a future PR.
+- **Obs-1..3 (C) recorded** — verify-only has no supplied
+  contract/evidence test (code path probe-verified); B's F-section notes
+  carry no disposition entries (they are reviewer notes, not findings);
+  argparse-usage tests assert no-traceback only (cosmetic).
+- **Mirror hygiene (D observation, CONFIRMED)** — the round-2 review
+  mirror contained a live `.git` gitfile (robocopy `/XD` excludes
+  directories, but a worktree's `.git` is a file): reviewers C/D had
+  potential git access to the live repo; both operated read-only and the
+  repo state was verified clean afterwards. The round-3 mirror excludes
+  the `.git` file.
+
+RED-first: 4 new tests fail pre-fix (12 subTest failures across the
+three CLI-level tests + the `KeyboardInterrupt` test killing the runner,
+both recorded). Post-fix validation: suite **466/466** local + canonical
+docker (`voice-staging-py312-yaml`, `--network none`); regression pin
+PASS unchanged (`capture_digest 4522aedd...` + M7b candidate identical,
+loader round-trip); D-1/D-2/D-4 probes re-run clean (both platforms for
+D-1); hygiene gates clean (frozen-paths diff EMPTY, no cluster-count
+literals, no `__pycache__`).

@@ -42,6 +42,7 @@ Usage (owner, euid-0; the assistant never runs this on the node):
 
 import argparse
 import copy
+import datetime
 import json
 import os
 import re
@@ -57,7 +58,12 @@ import loader
 CAPTURE_DOC_FLAG = '--capture-doc'
 
 _SHA40_RE = re.compile(r'^[0-9a-f]{40}$')
-_CANONICAL_TS_RE = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')
+# Digits are an explicit [0-9] class, mirroring capture.py's frozen
+# policy ("unicode-digit forms are rejected HERE, not deferred to the
+# loader gate"): reviewer-D round-2 D-2. Shape alone is not calendar
+# validity — _validate_common additionally parses the timestamp.
+_CANONICAL_TS_RE = re.compile(
+    r'^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$')
 
 #: Keys the frozen-records file must carry (P1 plan; the committed real
 #: record is reviewed separately). ``supersedes`` is optional (defaults
@@ -506,6 +512,18 @@ def _validate_common(args):
                              '(no regeneration)')
     elif args.manifest:
         raise _ToolError('--manifest requires --verify-only')
+    # Reviewer-D round-2 D-4: an explicitly supplied empty path is a
+    # tooling error, never a silent "not supplied" — an unset shell
+    # variable must not silently degrade the owner's invocation.
+    for flag, value in (
+            ('--capture-doc', args.capture_doc),
+            ('--frozen-records', args.frozen_records),
+            ('--manifest', args.manifest),
+            ('--active-contract', args.active_contract),
+            ('--evidence-files', args.evidence_files),
+            ('--out-dir', args.out_dir)):
+        if value is not None and not value:
+            raise _ToolError(f'{flag}: empty value not allowed')
     if args.phase not in drift.PHASES:
         raise _ToolError(
             f'--phase: {args.phase!r} not in '
@@ -513,6 +531,18 @@ def _validate_common(args):
     if not _CANONICAL_TS_RE.match(args.captured_at):
         raise _ToolError('--captured-at: expected canonical UTC '
                          'YYYY-MM-DDTHH:MM:SSZ (uppercase Z)')
+    # Reviewer-D round-2 D-2: shape is not calendar validity. Without
+    # this check, verify-only recorded impossible timestamps
+    # (2026-02-30, month 13, hour 25) into receipt provenance with
+    # exit 0 — ceremony mode was gated only downstream, by the
+    # loader. Mirrors the loader's own calendar validation
+    # (loader._check_timestamp).
+    try:
+        datetime.datetime.fromisoformat(
+            args.captured_at.replace('Z', '+00:00'))
+    except ValueError as exc:
+        raise _ToolError(f'--captured-at: not a real UTC timestamp '
+                         f'({exc})')
     if not args.verify_only:
         if not _SHA40_RE.match(args.source_sha or ''):
             raise _ToolError('--source-sha: expected 40 lowercase hex '
@@ -544,6 +574,21 @@ def main(argv=None):
         # traceback; every non-verdict failure is exit 2.
         print(f'ceremony_cli: tooling error: internal '
               f'{type(exc).__name__}: {exc}', file=sys.stderr)
+        return 2
+    except BaseException as exc:  # reviewer-D round-2 D-1:
+        # KeyboardInterrupt (and any other BaseException subclass)
+        # escapes `except Exception`; uncaught, it surfaces an
+        # out-of-contract exit code (POSIX: 130 for KeyboardInterrupt,
+        # 1 for other subclasses — conflated with the HALT verdict)
+        # plus a raw traceback, and kills test runners (unittest
+        # re-raises KeyboardInterrupt). SystemExit is handled above.
+        if isinstance(exc, KeyboardInterrupt):
+            print('ceremony_cli: tooling error: interrupted '
+                  '(KeyboardInterrupt; no verdict was produced)',
+                  file=sys.stderr)
+        else:
+            print(f'ceremony_cli: tooling error: internal '
+                  f'{type(exc).__name__}: {exc}', file=sys.stderr)
         return 2
 
 
