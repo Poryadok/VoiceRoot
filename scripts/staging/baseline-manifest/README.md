@@ -21,6 +21,7 @@ from this work and the frozen paths are archived LAST.
   every migrated constant), `waivers.py` (strict anti-sprawl waiver
   mechanism), `capture.py` (pure re-baseline tooling), `baseline_runner.py`
   (custody/contract/evidence verification + terminal receipt),
+  `ceremony_cli.py` (node-facing ceremony entry — see below),
   `oracle_test.py` (differential oracle — the mandatory gate: the new
   verifier must reproduce the frozen verdicts on historical inputs),
   `invariants_test.py` (manifest-derived counts and relationships; no
@@ -44,6 +45,47 @@ dispositions every delta → freeze as the next baseline authority (monotonic
 `capture_digest`, `source_sha`, `verifier_version`). Candidate manifests are
 gated through the loader before emission; `waivers` always emits `[]`
 (consume-on-rebaseline); timestamps are canonical uppercase `Z`.
+
+## Ceremony CLI (P1)
+
+`ceremony_cli.py` is the node-facing ceremony entry (M11 prerequisite P1):
+it productizes the proven M7b/M8 flow as a reviewed, sha-pinnable CLI. The
+owner runs it euid-0 during the ceremony; the assistant never runs it on the
+node.
+
+```
+python ceremony_cli.py --capture-doc PATH --frozen-records PATH \
+    --captured-at TS --source-sha SHA40 --phase PHASE --out-dir PATH \
+    [--active-contract PATH] [--evidence-files PATH]
+
+python ceremony_cli.py --capture-doc PATH --captured-at TS \
+    --phase PHASE --out-dir PATH --manifest PATH --verify-only
+```
+
+- Ceremony mode: `assemble_baseline(doc, frozen)` (pure port of the M7b
+  assembly derivation) → `capture.capture` → candidate manifest v1 →
+  `baseline_runner.run` → terminal receipt. Writes
+  `candidate_manifest_v1.yaml`, `baseline_record.json`, `diff.json`
+  (mechanical delta rows for the human-reviewed Phase 3 dispositions — the
+  CLI never authors dispositions itself), `terminal_receipt.json`,
+  `ceremony_evidence.json` and `summary.txt`.
+- `--frozen-records` is a single reviewed JSON carrying the frozen
+  constants (roster names, hub binding + security, proof types, migration
+  inventory, consumer-contract data, review block, revision lineage),
+  sha-pinned with the bundle; the CLI never reads frozen sources directly.
+- `--verify-only` verifies an existing (frozen) manifest against the
+  capture document without regenerating a candidate (post-ceremony
+  steady-state entry).
+- Exit codes are honest and distinct: `0` terminal verdict OK, `1` HALT
+  verdict (a real result, recorded as HALT), `2` tooling/argument error.
+- `ceremony_evidence.json` carries the verification phase — the receipt
+  schema does not bind it (see "Terminal receipt" above).
+- Pure and deterministic: no cluster I/O; sorted-key JSON/YAML; same inputs
+  → byte-identical artifacts; inputs never mutated. Unsupsplied
+  contract/evidence slots stay `provided: false`.
+- The CLI does NOT sign or freeze the baseline — freezing baseline
+  authority #2 (runbook Phase 5) is the owner's step; the CLI produces the
+  candidate + receipt + evidence for that decision.
 
 ## Honest boundaries
 
@@ -99,7 +141,8 @@ Canonical local suite (docker `voice-staging-py312-yaml`, `--network none`,
 
 ```
 python -m unittest loader_test drift_test archive_test invariants_test \
-    oracle_test waivers_test capture_test baseline_runner_test
+    oracle_test waivers_test capture_test baseline_runner_test \
+    ceremony_cli_test
 ```
 
 Hygiene gates per commit: frozen-paths diff vs master EMPTY; zero standalone
