@@ -69,11 +69,48 @@ import ceremony_cli
 import ceremony_runner
 import drift
 
+def _real_flock_available():
+    """True only where flock ACTUALLY blocks (behavior probe).
+
+    ``oracle_test``'s import-time shim may replace a missing ``fcntl``
+    with a no-op stub in ``sys.modules`` (it does, on Windows), so a
+    bare ``import fcntl`` is not evidence of real locking. The probe
+    opens the same file twice and requires the second non-blocking
+    exclusive lock to raise — the exact capability the lock step
+    depends on.
+    """
+    try:
+        import fcntl
+    except ImportError:
+        return False
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, 'probe.lock')
+            first = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+            second = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+            try:
+                fcntl.flock(first, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                try:
+                    fcntl.flock(second, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except OSError:
+                    return True  # the second lock really contended
+                return False     # no-op stub (or non-blocking flock)
+            finally:
+                os.close(first)
+                os.close(second)
+    except (OSError, AttributeError):
+        return False
+
+
+HAVE_FCNTL = _real_flock_available()
+
 try:
-    import fcntl
-    HAVE_FCNTL = True
+    # Test-body access; only exercised when HAVE_FCNTL is True (the
+    # probe above guarantees the resolved module really locks — a
+    # no-op ``oracle_test`` shim cannot fake the probe).
+    import fcntl  # noqa: F401
 except ImportError:
-    HAVE_FCNTL = False
+    fcntl = None
 
 
 REFUSAL_PREFIX = 'ceremony_runner: mechanics refusal: '
@@ -190,18 +227,25 @@ class _RunnerTestCase(unittest.TestCase):
             code = ceremony_runner.main(argv)
         return code, out.getvalue(), err.getvalue()
 
-    def _assert_refusal(self, result, token, p1_called=False):
+    def _assert_refusal(self, result, token, p1_called=False,
+                        preexisting=()):
         code, _out, err = result
         self.assertEqual(code, 2, result)
         self.assertTrue(
             err.startswith(REFUSAL_PREFIX + token + '\n'), repr(err))
         if not p1_called:
             self.assertEqual(self.p1_calls, [], 'P1 must not be invoked')
-            self._assert_out_dir_untouched()
+            self._assert_out_dir_untouched(preexisting)
 
-    def _assert_out_dir_untouched(self):
+    def _assert_out_dir_untouched(self, preexisting=()):
+        # A refusal writes NO artifacts: the out-dir holds exactly what
+        # was there before the run (``preexisting``) — never a receipt.
         if self.out_dir.exists():
-            self.assertEqual([p.name for p in self.out_dir.iterdir()], [])
+            names = sorted(p.name for p in self.out_dir.iterdir())
+            self.assertNotIn(MECHANICS_RECEIPT_NAME, names,
+                             'a refused run writes no receipt')
+            self.assertEqual(names, sorted(preexisting),
+                             'refusal leaves the out-dir untouched')
 
     def _read_receipt(self):
         raw = (self.out_dir / MECHANICS_RECEIPT_NAME).read_bytes()
@@ -599,7 +643,8 @@ class TestOutDirEmptiness(_RunnerTestCase):
         self.out_dir.mkdir()
         (self.out_dir / 'keep.txt').write_text('x')
         result = self._run(self._argv())
-        self._assert_refusal(result, 'out_dir_not_empty')
+        self._assert_refusal(result, 'out_dir_not_empty',
+                             preexisting=('keep.txt',))
         self.assertTrue((self.out_dir / 'keep.txt').is_file(),
                         'existing artifact must stay untouched')
         self.assertFalse(
@@ -733,7 +778,12 @@ class TestMainEntry(_RunnerTestCase):
         # callable and returns an int even for empty argv (which refuses
         # with separator_missing -> 2, no side effects).
         self.assertTrue(callable(ceremony_runner.main))
-        self.assertIsInstance(ceremony_runner.main([]), int)
+        err = io.StringIO()
+        with redirect_stderr(err):
+            code = ceremony_runner.main([])
+        self.assertIsInstance(code, int)
+        self.assertTrue(
+            err.getvalue().startswith(REFUSAL_PREFIX), err.getvalue())
 
 
 class TestMechanicsOrdering(_RunnerTestCase):
@@ -754,7 +804,8 @@ class TestMechanicsOrdering(_RunnerTestCase):
         with patch.object(ceremony_runner, '_lock_flock',
                           side_effect=BlockingIOError):
             result = self._run(self._argv())
-        self._assert_refusal(result, 'already_running')
+        self._assert_refusal(result, 'already_running',
+                             preexisting=('keep.txt',))
 
 
 if __name__ == '__main__':

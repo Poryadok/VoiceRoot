@@ -22,6 +22,8 @@ from this work and the frozen paths are archived LAST.
   mechanism), `capture.py` (pure re-baseline tooling), `baseline_runner.py`
   (custody/contract/evidence verification + terminal receipt),
   `ceremony_cli.py` (node-facing ceremony entry — see below),
+  `ceremony_runner.py` (node-facing mechanics around the CLI — see
+  "Ceremony runner & bundle (P2)"),
   `oracle_test.py` (differential oracle — the mandatory gate: the new
   verifier must reproduce the frozen verdicts on historical inputs),
   `invariants_test.py` (manifest-derived counts and relationships; no
@@ -87,6 +89,56 @@ python ceremony_cli.py --capture-doc PATH --captured-at TS \
   authority #2 (runbook Phase 5) is the owner's step; the CLI produces the
   candidate + receipt + evidence for that decision.
 
+## Ceremony runner & bundle (P2)
+
+`ceremony_bundle.py` (repo-side build tool) and `ceremony_runner.py`
+(node-facing mechanics) migrate the frozen node runner's mechanics
+(`stage-b-ceremony/stage-b-runner.py`, `nats-known-baseline/root_main.py`,
+`nats-rollout-preservation/root_cli.py` — read, never modified) onto the
+re-architected package, wrapping the P1 CLI. The frozen `stage-b-runner.py`
+itself is NOT modified; the route handler + receipt + marker
+`code-baseline-manifest-preserved` (runbook route
+`--upgrade-idle-baseline-manifest-v1`) are the P3 owner-gated custody
+transition in the frozen `installer.py`.
+
+```
+# repo-side (owner builds and records the two printed shas):
+python ceremony_bundle.py OUTPUT_DIR
+#   -> ceremony-bundle.tar (deterministic USTAR, mode 0o400, sorted
+#      members) + capture-manifest.json (sorted compact JSON)
+#   -> prints CEREMONY_BUNDLE_SHA256= and CEREMONY_CAPTURE_MANIFEST_SHA256=
+
+# node-side (owner applies the bundle per the approved runbook):
+python ceremony_runner.py --code DIR --pin SHA256 --phase PHASE \
+    --lock-dir DIR -- [P1 flags...]
+```
+
+- `--pin` is the sha256 of the bundle's `capture-manifest.json` bytes
+  (builder output); verification is manifest-driven per-file sha256 +
+  custody (regular file, root-owned, no group/other-writable, nlink 1;
+  parents walked with lstat — symlinks never followed), NO extras-scan
+  (frozen `code_binding` precedent).
+- The FIRST `--` splits runner flags from the forwarded P1 remainder; the
+  remainder must carry a non-empty `--out-dir` (last wins). `--phase` is
+  runner-owned: validated against `drift.PHASES` and injected into the
+  forwarded argv (a `--phase` in the remainder is refused — no double
+  specification).
+- Mechanics order (fail-closed): root/platform gate → argument checks →
+  code pin verification → operation lock → out-dir emptiness → in-process
+  `ceremony_cli.main` → exclusive mechanics receipt → the P1 exit code is
+  returned verbatim.
+- Refusal dialect: exit 2 + one stderr line
+  `ceremony_runner: mechanics refusal: <token>` — never a verdict, no
+  artifacts. A P1 exception or an out-of-contract exit code becomes the
+  `internal_error` refusal carrying the exception CLASS NAME ONLY.
+- Mechanics receipt `<out-dir>/runner_mechanics.json`, schema
+  `voice-staging-baseline-runner-mechanics-v1`: `schema`, `phase`,
+  `code_pin_sha256`, `lock` (`{path, acquired}`), `exit_code`, `verdict`
+  (0→OK / 1→HALT / 2→TOOLING). Written exclusively (O_CREAT|O_EXCL,
+  0o600) only after mechanics pass and P1 returns.
+- The runner does no cluster I/O (file-only + flock) and does NOT sign or
+  freeze the baseline (owner Phase 5 boundary inherited from P1).
+
 ## Honest boundaries
 
 - **Instance evolution** (new service, digest/replica change, removal) =
@@ -142,7 +194,7 @@ Canonical local suite (docker `voice-staging-py312-yaml`, `--network none`,
 ```
 python -m unittest loader_test drift_test archive_test invariants_test \
     oracle_test waivers_test capture_test baseline_runner_test \
-    ceremony_cli_test
+    ceremony_cli_test ceremony_runner_test ceremony_bundle_test
 ```
 
 Hygiene gates per commit: frozen-paths diff vs master EMPTY; zero standalone

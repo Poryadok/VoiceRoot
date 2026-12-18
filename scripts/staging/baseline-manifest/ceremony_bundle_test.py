@@ -119,13 +119,22 @@ class TestBuild(_BundleTestCase):
     def test_tar_hygiene(self):
         source = self._make_source()
         _, output, _ = self._build(source)
-        with tarfile.open(output / 'ceremony-bundle.tar') as archive:
-            self.assertEqual(archive.format, tarfile.USTAR_FORMAT)
+        tar_path = output / 'ceremony-bundle.tar'
+        # USTAR pinned via the header magic: CPython's tarfile does NOT
+        # detect the format on read (TarFile.format stays DEFAULT_FORMAT
+        # for any archive opened with mode='r'), so the on-disk magic is
+        # the honest check. POSIX_MAGIC b'ustar\x0000' distinguishes
+        # USTAR from GNU b'ustar  \x00' and from PAX extension headers.
+        self.assertEqual(tar_path.read_bytes()[257:265],
+                         tarfile.POSIX_MAGIC)
+        with tarfile.open(tar_path) as archive:
             members = archive.getmembers()
             self.assertEqual([m.name for m in members],
                              sorted(m.name for m in members))
             for member in members:
                 self.assertEqual(member.mode, 0o400)
+                self.assertEqual(member.pax_headers, {},
+                                 'no PAX extension headers')
 
     def test_printed_and_returned_shas(self):
         source = self._make_source()
