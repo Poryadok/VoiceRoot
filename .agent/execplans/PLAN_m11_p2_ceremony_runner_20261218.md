@@ -445,6 +445,45 @@ Round-1 evidence (this checkout, post-fix): local suite
 `capture_digest 4522aedd…` unchanged; frozen-paths diff EMPTY; no
 `__pycache__` under `scripts/staging`.
 
+## Review round 2 — APPROVE
+
+Reviewer: fresh independent read-only subagent (session
+`ses_d757b2043ffeBsLtO59cB3EtEY`), delta `09deb9be40c4..861c0a7e3219`
+(the round-1 dispositions), adversarial probes + mutation testing on temp
+copies outside the repo. Verdict: **APPROVE** — 0 BLOCKER, 0 MAJOR,
+0 MINOR, 0 NIT (new findings).
+
+All eight round-1 dispositions VERIFIED as applied faithfully:
+
+- MINOR 1: fix read + probes (empty manifest with matching pin → refused
+  before the lock; duplicate keys same/different values → refused; valid
+  manifest → exit 0, no over-refusal; nested values parse cleanly or
+  refuse cleanly). Mutation proof: reverting the fix on a temp copy makes
+  both new tests FAIL (tests genuine).
+- MINOR 2: strict `type()` guard probed (`True/False/None/'0'/7` →
+  `internal_error`, no receipt; `0/1/2` forwarded verbatim). Mutation
+  proof: reverting the guard makes the new test FAIL.
+- MINOR 3: deferral rationale checked line-by-line against the frozen
+  precedents (`stage-b-runner.py:339` vs `:345`, `root_cli.py:75-84`,
+  `guard.py:35-40`); honest and complete.
+- NIT 4-6: wording/comment/test-assertion fixes match actual behavior
+  (empirically: 2-line internal_error shape, class-name-only; PAX-magic
+  nuance confirmed — magic distinguishes USTAR from GNU, `pax_headers`
+  assertion pins PAX-ness; refusal tests pin "no output written").
+- NIT 7-8: recorded exemptions honest (`stage-b-runner.py:442` verified to
+  catch `Exception` only; delta introduces zero new gated literals).
+
+Suite re-verified: full 11 modules `Ran 535 ... OK`; standalone
+`ceremony_runner_test` 60 OK + `ceremony_bundle_test` 9 OK = 69 (466
+pre-P2 + 69 = 535 — order-independent). Refusal dialect (11-token sample
+incl. the real default root gate) and mechanics order re-probed intact;
+bundle determinism re-confirmed; repo left untouched (`git status` empty
+before/after; no `__pycache__`).
+
+**P2 review complete: two independent rounds, final APPROVE. Cleared for
+PR (base master).** The owner's canonical docker run on the PR head remains
+the node-side evidence gate before the P3 custody transition.
+
 ## Suite integration
 
 - Local: `python -m unittest ceremony_bundle_test ceremony_runner_test`
