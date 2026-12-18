@@ -115,7 +115,11 @@ def _workload_index(doc, list_key):
 
 
 def _hub_pv(doc, claim):
-    for item in doc.get('pvcs', {}).get('items', []):
+    value = doc.get('pvcs')
+    if not isinstance(value, dict) or not isinstance(value.get('items'),
+                                                     list):
+        raise AssemblyError('capture doc: expected pvcs.items list')
+    for item in value['items']:
         if not isinstance(item, dict):
             continue
         metadata = item.get('metadata')
@@ -173,7 +177,9 @@ def assemble_baseline(doc, frozen):
     constants supply the names/pins/contract data, the live capture
     document supplies the derived values (hub PV binding, live image
     roster). Raises :class:`AssemblyError` on frozen-contract or doc
-    structure violations; inputs are never mutated.
+    structure violations; inputs are never mutated. The optional
+    ``lifecycle_overrides`` frozen key is passed through verbatim
+    (defensive copy); capture owns its shape validation.
     """
     if not isinstance(doc, dict) or not isinstance(frozen, dict):
         raise AssemblyError('expected a capture document mapping and a '
@@ -239,7 +245,7 @@ def assemble_baseline(doc, frozen):
             or revision < 1:
         raise AssemblyError('frozen.revision: expected a positive integer')
 
-    return {
+    baseline = {
         'cohort': cohort,
         'successor': successor,
         'infra': sorted(infra_deployments + statefulsets),
@@ -271,6 +277,13 @@ def assemble_baseline(doc, frozen):
         'revision': revision,
         'supersedes': frozen.get('supersedes', None),
     }
+    # Optional frozen key passthrough (reviewer-B round-1 M-4): capture
+    # owns the shape validation (classified workload name + exact
+    # lifecycle keys); the CLI never interprets the values.
+    if 'lifecycle_overrides' in frozen:
+        baseline['lifecycle_overrides'] = copy.deepcopy(
+            frozen['lifecycle_overrides'])
+    return baseline
 
 
 # ---------------------------------------------------------------------------
@@ -426,10 +439,9 @@ def _run_ceremony(args):
             'revision': manifest['revision'],
             'supersedes': manifest.get('supersedes', None),
         })
-    diff = result['diff']
     _write_json_artifact(
         os.path.join(args.out_dir, 'diff.json'),
-        {'deltas': diff if isinstance(diff, list) else list(diff)})
+        {'deltas': result['diff']})
     _write_json_artifact(
         os.path.join(args.out_dir, 'terminal_receipt.json'), receipt)
     _write_evidence(
@@ -450,7 +462,7 @@ def _run_verify_only(args):
     try:
         manifest = loader.load_manifest(args.manifest)
     except loader.ManifestError as exc:
-        raise _ToolError(f'manifest: {exc}')
+        raise _ToolError(str(exc))  # loader message is self-describing
 
     active_contract = None
     if args.active_contract:
@@ -483,6 +495,17 @@ def _run_verify_only(args):
 # ---------------------------------------------------------------------------
 
 def _validate_common(args):
+    # Flag pairing (reviewer-B round-1 N-2): unpaired flags are tooling
+    # errors, never silently ignored.
+    if args.verify_only:
+        if args.frozen_records:
+            raise _ToolError('--verify-only: --frozen-records is not '
+                             'used (no regeneration)')
+        if args.source_sha:
+            raise _ToolError('--verify-only: --source-sha is not used '
+                             '(no regeneration)')
+    elif args.manifest:
+        raise _ToolError('--manifest requires --verify-only')
     if args.phase not in drift.PHASES:
         raise _ToolError(
             f'--phase: {args.phase!r} not in '
@@ -515,6 +538,12 @@ def main(argv=None):
         return 2
     except (OSError, ValueError, yaml.YAMLError) as exc:
         print(f'ceremony_cli: tooling error: {exc}', file=sys.stderr)
+        return 2
+    except Exception as exc:  # reviewer-B round-1 M-1: an unexpected
+        # tooling bug must never surface as a verdict (exit 1) or a raw
+        # traceback; every non-verdict failure is exit 2.
+        print(f'ceremony_cli: tooling error: internal '
+              f'{type(exc).__name__}: {exc}', file=sys.stderr)
         return 2
 
 

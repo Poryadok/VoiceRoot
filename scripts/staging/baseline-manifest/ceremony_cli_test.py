@@ -36,6 +36,7 @@ import copy
 import io
 import json
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
@@ -59,6 +60,17 @@ COHORT = capture_test.COHORT
 SUCCESSORS = capture_test.SUCCESSORS
 INFRA_DEPLOYS = capture_test.INFRA_DEPLOYS
 STS_ROWS = capture_test.STS_ROWS
+
+#: The reviewed frozen-records key contract (P1 plan). Pinned exactly so
+#: that shrinking ceremony_cli.FROZEN_REQUIRED_KEYS cannot silently drop
+#: enforcement of any key (reviewer-B round-1 M-2).
+REVIEWED_FROZEN_KEYS = frozenset({
+    'registry', 'renderer', 'cohort', 'successor', 'infra_deployments',
+    'statefulsets', 'hub_name', 'hub_claim', 'hub_security', 'leaves',
+    'proof_types', 'databases', 'migration_jobs',
+    'media_abort_active_digest', 'additive_rule', 'contract_streams',
+    'contract_consumer_pairs', 'review', 'revision',
+})
 
 
 def frozen_record():
@@ -229,6 +241,8 @@ class TestToolingErrors(_CliTestCase):
         code, _, err = self._run(argv)
         self.assertEqual(code, 2)
         self.assertNotIn('Traceback', err)
+        self.assertIn('tooling error', err)
+        self.assertIn('cannot read', err)
 
     def test_malformed_capture_doc_exit_two(self):
         doc = baseline_runner_test.capture_doc()
@@ -237,23 +251,42 @@ class TestToolingErrors(_CliTestCase):
         code, _, err = self._run(self._argv())
         self.assertEqual(code, 2)
         self.assertNotIn('Traceback', err)
+        self.assertIn('tooling error', err)
+
+    def test_malformed_pvcs_exit_two(self):
+        # Reviewer-B M-1/M-5: a non-mapping pvcs (or non-list items)
+        # must surface as exit 2 (tooling error) — never an uncaught
+        # traceback conflated with the HALT verdict code.
+        for shape in ([], {'items': 'not-a-list'}):
+            with self.subTest(pvcs=shape):
+                doc = baseline_runner_test.capture_doc()
+                doc['pvcs'] = shape
+                self._write_json(self.doc_path, {'doc': doc})
+                code, _, err = self._run(self._argv())
+                self.assertEqual(code, 2)
+                self.assertNotIn('Traceback', err)
+                self.assertIn('tooling error', err)
 
     def test_invalid_phase_exit_two(self):
         code, _, err = self._run(self._argv(phase='bogus'))
         self.assertEqual(code, 2)
         self.assertNotIn('Traceback', err)
+        self.assertIn('tooling error', err)
+        self.assertIn('--phase', err)
 
     def test_bad_source_sha_exit_two(self):
         argv = self._argv()
         argv[argv.index('--source-sha') + 1] = 'not-a-sha'
-        code, _, _ = self._run(argv)
+        code, _, err = self._run(argv)
         self.assertEqual(code, 2)
+        self.assertIn('tooling error', err)
 
     def test_noncanonical_captured_at_exit_two(self):
         argv = self._argv()
         argv[argv.index('--captured-at') + 1] = '2026-12-17T00:00:00z'
-        code, _, _ = self._run(argv)
+        code, _, err = self._run(argv)
         self.assertEqual(code, 2)
+        self.assertIn('tooling error', err)
 
     def test_frozen_record_missing_key_exit_two(self):
         frozen = frozen_record()
@@ -262,6 +295,32 @@ class TestToolingErrors(_CliTestCase):
         code, _, err = self._run(self._argv())
         self.assertEqual(code, 2)
         self.assertNotIn('Traceback', err)
+        self.assertIn('tooling error', err)
+        self.assertIn('missing required keys', err)
+
+    def test_manifest_flag_requires_verify_only(self):
+        # Reviewer-B N-2: unpaired flags must not be silently ignored.
+        code, _, err = self._run(
+            self._argv(extra=['--manifest', str(self.root / 'x.yaml')]))
+        self.assertEqual(code, 2)
+        self.assertNotIn('Traceback', err)
+        self.assertIn('tooling error', err)
+
+    def test_verify_only_rejects_regeneration_flags(self):
+        self._run(self._argv())  # produce a real candidate manifest
+        candidate = self.out_dir / 'candidate_manifest_v1.yaml'
+        base = ['--capture-doc', str(self.doc_path),
+                '--captured-at', CAPTURED_AT,
+                '--phase', 'steady',
+                '--out-dir', str(self.root / 'out-pair'),
+                '--manifest', str(candidate), '--verify-only']
+        for extra in (['--frozen-records', str(self.frozen_path)],
+                      ['--source-sha', SOURCE_SHA]):
+            with self.subTest(flag=extra[0]):
+                code, _, err = self._run(base + extra)
+                self.assertEqual(code, 2)
+                self.assertNotIn('Traceback', err)
+                self.assertIn('tooling error', err)
 
     def test_exit_codes_never_conflated(self):
         # 0 = OK verdict, 1 = HALT verdict, 2 = tooling error.
@@ -348,6 +407,70 @@ class TestPhaseAndEvidence(_CliTestCase):
         self.assertFalse(receipt['verdicts']['contract']['ok'])
         self.assertFalse(receipt['ok'])
 
+    def test_supplied_empty_evidence_files_slot_ok(self):
+        # Reviewer-B M-6: the evidence-files provided path. An empty
+        # mapping trivially satisfies the recorded retained_files gap
+        # ({}) -> provided:true, ok:true, exit 0.
+        evidence_path = self.root / 'evidence-files.json'
+        self._write_json(evidence_path, {})
+        code, _, err = self._run(
+            self._argv(extra=['--evidence-files', str(evidence_path)]))
+        self.assertEqual(code, 0, err)
+        receipt = json.loads(
+            (self.out_dir / 'terminal_receipt.json').read_text(
+                encoding='utf-8'))
+        self.assertTrue(receipt['verdicts']['evidence']['provided'])
+        self.assertTrue(receipt['verdicts']['evidence']['ok'])
+        self.assertTrue(receipt['ok'])
+
+    def test_nonmapping_evidence_files_exit_two(self):
+        # Reviewer-B M-6: a non-mapping evidence-files document is a
+        # tooling error (RunnerError), exit 2 - not a verdict.
+        evidence_path = self.root / 'evidence-files.json'
+        evidence_path.write_text('[1, 2]', encoding='utf-8')
+        code, _, err = self._run(
+            self._argv(extra=['--evidence-files', str(evidence_path)]))
+        self.assertEqual(code, 2)
+        self.assertNotIn('Traceback', err)
+        self.assertIn('tooling error', err)
+
+    def test_lifecycle_override_makes_phase_decisive(self):
+        # Reviewer-B M-4: the SAME document must yield opposite verdicts
+        # across phases when the frozen record overrides one workload's
+        # lifecycle (kills a hardcoded-phase mutant). voice-gateway is
+        # cohort (default 0/0); the override sets ceremony=1/steady=0
+        # and the doc carries gateway at replicas=1 with consistent
+        # status -> ceremony OK (exit 0), steady HALT (exit 1).
+        self.frozen['lifecycle_overrides'] = {
+            'voice-gateway': {'ceremony_replicas': 1,
+                              'steady_replicas': 0}}
+        self._write_json(self.frozen_path, self.frozen)
+        doc = baseline_runner_test.capture_doc()
+        for item in doc['deployments']['items']:
+            if item['metadata']['name'] == 'voice-gateway':
+                item['spec']['replicas'] = 1
+                item['status'].update({'replicas': 1,
+                                       'updatedReplicas': 1,
+                                       'readyReplicas': 1,
+                                       'availableReplicas': 1})
+                break
+        self._write_json(self.doc_path, {'doc': doc})
+
+        code_ceremony, _, err_c = self._run(self._argv(phase='ceremony'))
+        self.assertEqual(code_ceremony, 0, err_c)
+        receipt = json.loads(
+            (self.out_dir / 'terminal_receipt.json').read_text(
+                encoding='utf-8'))
+        self.assertTrue(receipt['ok'])
+
+        code_steady, _, err_s = self._run(self._argv(phase='steady'))
+        self.assertEqual(code_steady, 1, err_s)
+        receipt = json.loads(
+            (self.out_dir / 'terminal_receipt.json').read_text(
+                encoding='utf-8'))
+        self.assertFalse(receipt['ok'])
+        self.assertFalse(receipt['verdicts']['drift']['ok'])
+
 
 class TestAssembleBaseline(unittest.TestCase):
 
@@ -412,16 +535,37 @@ class TestAssembleBaseline(unittest.TestCase):
             ceremony_cli.assemble_baseline(doc, frozen_record())
 
     def test_frozen_required_keys_enforced(self):
-        for key in ('registry', 'cohort', 'successor', 'leaves',
-                    'hub_security', 'proof_types', 'databases',
-                    'media_abort_active_digest', 'additive_rule',
-                    'contract_streams', 'contract_consumer_pairs',
-                    'review', 'revision'):
+        # Pin the reviewed contract exactly, then enforce EVERY key: a
+        # missing required key must raise AssemblyError (exit 2), never
+        # an uncaught KeyError conflated with a verdict (reviewer-B M-2).
+        self.assertEqual(ceremony_cli.FROZEN_REQUIRED_KEYS,
+                         REVIEWED_FROZEN_KEYS)
+        for key in sorted(REVIEWED_FROZEN_KEYS):
             frozen = frozen_record()
             del frozen[key]
             with self.assertRaises(ceremony_cli.AssemblyError):
                 ceremony_cli.assemble_baseline(
                     baseline_runner_test.capture_doc(), frozen)
+
+    def test_lifecycle_overrides_passthrough(self):
+        # Optional frozen key passthrough (reviewer-B M-4 support):
+        # present -> carried as a defensive copy; absent -> the key is
+        # never invented. Shape validation is capture's job.
+        doc = baseline_runner_test.capture_doc()
+        frozen = frozen_record()
+        self.assertNotIn('lifecycle_overrides',
+                         ceremony_cli.assemble_baseline(doc, frozen))
+        frozen['lifecycle_overrides'] = {
+            'voice-gateway': {'ceremony_replicas': 1,
+                              'steady_replicas': 0}}
+        assembled = ceremony_cli.assemble_baseline(doc, frozen)
+        self.assertEqual(assembled['lifecycle_overrides'],
+                         frozen['lifecycle_overrides'])
+        assembled['lifecycle_overrides']['voice-gateway'][
+            'ceremony_replicas'] = 9
+        self.assertEqual(
+            frozen['lifecycle_overrides']['voice-gateway'][
+                'ceremony_replicas'], 1)
 
     def test_assembled_baseline_passes_full_capture(self):
         doc = baseline_runner_test.capture_doc()
@@ -439,6 +583,10 @@ class TestDeterminismAndRoundTrip(_CliTestCase):
         out_a = self.root / 'out-a'
         out_b = self.root / 'out-b'
         self._run(self._argv(out=out_a))
+        # Reviewer-B M-3: a real second must elapse between the runs so
+        # a wall-clock (second-granularity) timestamp mutant cannot make
+        # two consecutive same-process runs compare equal.
+        time.sleep(1.05)
         self._run(self._argv(out=out_b))
         for name in ('candidate_manifest_v1.yaml', 'baseline_record.json',
                      'diff.json', 'terminal_receipt.json',

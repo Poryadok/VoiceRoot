@@ -183,3 +183,69 @@ add `ceremony_cli_test` to the module list; record the new count.
 4. Two review rounds; dispositions; PR on `stg-baseline-m11-ceremony`.
 5. Then P2 (runner mechanics migration, M8 scope split). Owner runbook
    approval (P3) + ceremony execution remain owner-gated.
+
+## Review round 1 — dispositions (2026-12-18)
+
+Reviewer A: APPROVE (0 blocker / 0 major / 0 minor; 3 nits; 2 observations).
+Reviewer B: FINDINGS (1 major, 5 minor, 3 nits; no blocker). All findings
+accepted without pushback; fixes + tests landed in the dispositions commit.
+Reports: `m11_p1_review_r1_a.md` / `m11_p1_review_r1_b.md` (review temp dir).
+
+- **M-1 (major, B)** — `_hub_pv` used an unguarded `doc.get('pvcs', {})`
+  chain: a non-mapping `pvcs` raised an uncaught AttributeError that
+  escaped `main()` (process exit 1 + traceback — tooling error conflated
+  with the HALT verdict). Empirically verified before the fix (probe:
+  `AttributeError: 'list' object has no attribute 'get'`). Fix: isinstance
+  guard mirroring `_workload_index` + a final `except Exception -> 2`
+  catch-all in `main()` so no unexpected tooling bug can ever surface as a
+  verdict. New test `test_malformed_pvcs_exit_two` (also covers M-5).
+- **M-2 (minor, B)** — the required-keys test covered only a subset of the
+  keys; dropping `renderer` from `FROZEN_REQUIRED_KEYS` survived the suite.
+  Fix: the test pins `REVIEWED_FROZEN_KEYS` (exact set equality) and
+  enforces every key by deletion.
+- **M-3 (minor, B)** — the determinism test compared two consecutive
+  same-process runs; a second-granularity wall-clock mutant survived.
+  Fix: `time.sleep(1.05)` between the runs.
+- **M-4 (minor, B)** — no test made the verdict phase-sensitive (a
+  hardcoded `'ceremony'` phase survived). Fix: `assemble_baseline` passes
+  the optional `lifecycle_overrides` frozen key through verbatim (defensive
+  copy; capture owns shape validation); new
+  `test_lifecycle_override_makes_phase_decisive` (same doc: ceremony exit
+  0, steady exit 1) + `test_lifecycle_overrides_passthrough` (copy, not
+  alias; absent key never invented).
+- **M-5 (minor, B)** — malformed `pvcs` shapes now tested (exit 2, no
+  traceback); with M-1 fixed they fail closed at assembly.
+- **M-6 (minor, B)** — the `--evidence-files` provided path is now tested:
+  `{}` trivially satisfies the recorded `retained_files` gap
+  (`provided:true, ok:true`, exit 0); a non-mapping document is a
+  RunnerError (exit 2).
+- **N-1 (nit, A)** — frozen-records provenance citation disambiguated:
+  `migrations.py:12-13` -> `nats-rollout-preservation/migrations.py:12-13`
+  (`scripts/dev/migrations.py` is a different file). Data unchanged.
+- **N-2 (nit, A)** — verify-only bad-manifest stderr no longer doubles the
+  `manifest:` prefix; the loader's self-describing message passes through.
+- **N-3 (nit, A)** — dead `isinstance(diff, list)` branch removed
+  (`diff_manifests` always returns a list).
+- **N-1 (nit, B)** — honest artifact-name note: this plan originally named
+  the diff artifact `diff_dispositions.json`; the CLI ships `diff.json`
+  (mechanical delta rows only). Dispositions are owner-authored in Phase 3
+  (runbook); the CLI never authors them. README + tests match the code.
+- **N-2 (nit, B)** — flag pairing enforced: `--manifest` without
+  `--verify-only` -> exit 2; `--verify-only` with `--frozen-records` or
+  `--source-sha` -> exit 2 (no silent ignores). Tests added.
+- **N-3 (nit, B)** — tooling-error tests now assert the honest stderr
+  message (`tooling error` + a specific fragment), not just the exit code.
+- **O-1 (obs, A)** — no code change: ExecPlan line citations in the
+  frozen-records provenance block are inherited verbatim from the proven
+  M7b record; some ranges shifted in the living ExecPlan. Reviewer A
+  independently verified every DATA value against its cited source.
+- **O-2 (obs, A)** — no code change: cohort comes from the frozen records
+  instead of a live derivation (M7b derived it live); this matches the
+  plan's frozen-records design, and rep-0 semantics are guarded downstream
+  by the drift verifier.
+
+Post-fix validation: suite 462/462 local + canonical docker
+(`voice-staging-py312-yaml`, `--network none`); regression pin PASS
+(`capture_digest 4522aedd...` + manifest identical to the M7b candidate,
+loader round-trip); hygiene gates clean (frozen-paths diff EMPTY, no
+cluster-count literals in the new `.py`, no `__pycache__`).

@@ -283,7 +283,7 @@
       "cohort": "ExecPlan:692 (gateway+web+portal+leaves, sorted)",
       "contract_consumer_pairs": "nats-known-baseline/deployed-contract.json consumer_pairs",
       "contract_streams": "nats-known-baseline/deployed-contract.json streams",
-      "databases": "migrations.py:12-13",
+      "databases": "nats-rollout-preservation/migrations.py:12-13",
       "hub_claim": "HALT pack; ExecPlan:109-110",
       "hub_name": "stage_runtime.py:21",
       "hub_security": "stage_runtime.py:33-38 (live-verified 2026-12-17)",
