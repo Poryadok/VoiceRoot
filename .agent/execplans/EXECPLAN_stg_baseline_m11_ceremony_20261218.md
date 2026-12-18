@@ -1,0 +1,169 @@
+# M11 Re-baseline Ceremony — Runbook DRAFT (owner-gated)
+
+Status: **DRAFT — awaiting owner approval. NOT executable yet.** Prerequisites
+P1–P3 below are NOT met. This artifact is the owner-gate document required by
+`EXECPLAN_stg_baseline_rearchitecture_20261216.md` (Scope item 11, M11
+milestone) before any Stage-B/C command or node mutation.
+
+Source plan: `.agent/execplans/EXECPLAN_stg_baseline_rearchitecture_20261216.md`
+(M0–M10 merged: PR #1268, merge commit `338f7e3b3b245c560c173d145e60341daf29f9cd`;
+master record `d1b6e5d226ba`). Audit: `AUDIT_stg_rearchitecture_plan_20261216.md`.
+Tracker: TT `OPS-STG-SUCCESSOR-ADMISSION-R1-V1` (claim `4fec503c-adba-4fdf-9462-960bf172e54c`,
+STAGING held; last checkpoint `e18`).
+
+## 0. Purpose and scope
+
+Establish **baseline authority #2** on the STG node: the re-baseline ceremony
+(capture live → candidate manifest → human-reviewed diff → freeze as signed
+baseline with review evidence), then archive frozen paths LAST, with the
+rollback path preserved. Data-preserving only. The cluster is currently HALT
+(frozen-22 verifier verdict 2026-12-13, deploy base T
+`c8e0c8c89e8ebbdcece01bbba787077c92793e5e`); this ceremony does not roll
+anything out — it re-establishes baseline authority on the live successor
+cluster state.
+
+## 1. Hard boundaries (invariant for the whole ceremony)
+
+- The assistant issues **no Stage-B/C commands**, performs **no node mutation**,
+  and **never runs sudo**. All node-side execution is owner-driven (euid-0).
+- Node `stage-b-runner.py` stays `root:root:0600`; the assistant never reads or
+  writes it directly. Patches/artifacts go via repo copies, applied by the owner.
+- STAGING claim stays held until the ceremony completes and is recorded.
+- **Data preservation is never waivable.** Waivers cannot admit workloads.
+- GIS provenance record (operation `d859e8ed8238`, `root:root:0600`) **coexists**:
+  it is NOT replaced by the first re-baseline; the manifest references it as
+  evidence (README "Honest boundaries"; audit D).
+- Frozen paths are archived **LAST** — only after the new system produced one
+  correct terminal verdict. Frozen gates + archived code + frozen documents
+  still exist afterwards (rollback).
+
+## 2. Prerequisites (status as of 2026-12-18)
+
+- **P0 — DONE.** Re-architecture merged on master (`338f7e3b3b24`; record
+  `d1b6e5d226ba`). ci-gate PASS on head `3ed088fc5619` (run 50046235789;
+  owned-enrollment red tolerated per #1266 precedent, evidence recorded).
+  Suite 416/416. Candidate manifest v1 + five dry-run artifacts in TT
+  (comment `c3`, attachments `a6903fe5…`/`29358f7b…`/`7b152fed…`/`8bfe1152…`/`79ac8f08…`;
+  `capture_digest 4522aedd364e…`, `source_sha 4842501b2136…`).
+- **P1 — NOT DONE (code): node-facing ceremony entry.** The merged
+  `scripts/staging/baseline-manifest/` package is pure modules only
+  (`capture.py`, `drift.py`, `baseline_runner.py`, `loader.py`, `waivers.py`,
+  `archive.py` — no `__main__`/CLI entry points; verified 2026-12-18). M11
+  needs a node-facing runner/wrapper artifact that orchestrates:
+  capture document → candidate manifest → `drift.verify` →
+  `baseline_runner.build_receipt`. Must land via TDD (red-first per
+  `.agent/workflows/tdd-code-workflow/SKILL.md`) + two independent review
+  rounds, like M1–M10.
+- **P2 — NOT DONE (code): runner mechanics migration.** Recorded scope split
+  (ExecPlan M8 entry): "the frozen node runner's mechanics migrate with M11
+  (owner-gated node custody transition)." The terminal verification/Receipt
+  path must bind `manifest_revision` + `DRIFT_VERIFIER_VERSION` + the four
+  verdict slots, and **carry the verification phase in the ceremony evidence**
+  (receipt schema `voice-staging-baseline-terminal-receipt-v1` does not bind
+  phase; README line ~88; M8 review r1 recorded this as an M11 consumer note).
+  Delivered as a NEW artifact installed via the sha-pinned bundle route
+  (section 3); the frozen repo copy `scripts/staging/stage-b-ceremony/stage-b-runner.py`
+  is NOT modified (archive LAST).
+- **P3 — NOT DONE (owner): owner-approved runbook + owner euid-0 session.**
+  This document, once reviewed and approved by the owner, unlocks the ceremony.
+
+The ceremony MUST NOT start until P1–P3 are met.
+
+## 3. Node code-custody transition (follows the `--upgrade-idle-*` precedent)
+
+Precedent: `scripts/staging/nats-rollout-preservation/README.md` lines
+443–488 — each code transition is a named route with its own receipt and a
+"preserved" marker (e.g. `--upgrade-idle-ceccb-v1` →
+`upgrade-idle-ceccb-v1.json` receipt + `code-ceccb-preserved`;
+`--upgrade-idle-source-capture-v1`; `--upgrade-idle-search-bootstrap-v1`).
+Bundle build precedent: README lines 333–358 (`python bundle.py KERNEL OUTPUT
+LINUX_BOOTSTRAP_RENEWER [LINUX_STORY_PROBE]`).
+
+Proposed M11 route (subject to owner approval):
+
+- Route: `--upgrade-idle-baseline-manifest-v1`.
+- Bundle: sha-pinned bundle of `scripts/staging/baseline-manifest/` (merged
+  package) + the P1/P2 ceremony runner artifact(s).
+- Receipt: `upgrade-idle-baseline-manifest-v1.json` + marker
+  `code-baseline-manifest-preserved`.
+- The owner applies the bundle from the repo copy on the node; sha256 pins are
+  verified before install; node `stage-b-runner.py` permissions/ownership are
+  unchanged.
+
+## 4. Ceremony phases (owner-executed, euid-0)
+
+Recorded live-state anchors (M7b/M8, read-only; re-verify at Phase 0, do not
+assume): marker ConfigMap uid `cbafb90c-6974-4642-86d6-09b2eef1c843` (rv
+4817027, data 5 keys → projection 3); dataPVC
+`voice-nats-jsdata-d20261014a83c5bdb`; generation `r20260930a4`;
+knownRolloutOperation `0e2be62a3326`; hub PV `pvc-cca61497-0d14-4651-8333-7affbb01d3cd`;
+live hub security 10000/OnRootMismatch/10000/10000/True.
+
+- **Phase 0 — read-only node verification.** HALT state preserved; dataPVC
+  Bound; marker present; hub Deployment present; no unexpected drift since
+  2026-12-17 (read-only kubectl census).
+- **Phase 1 — capture.** Owner collects raw read-only kubectl JSON into a
+  capture document. Resolve tag-only images via pod `containerStatuses.imageID`
+  (M7b probe: resolved=9, unresolved=0 — never fabricate a digest).
+- **Phase 2 — candidate.** Run the capture tooling → candidate manifest v1
+  (revision 1; 35 workloads = 21 cohort + 3 successor + 11 infra; hub custody
+  separate; image_roster 26, actor 19, leaf 18; proof 19×4; migration 16 dbs /
+  jobs `[]`; consumer 15 streams / 42 pairs; evidence `{}`; waivers `[]`;
+  canonical uppercase-`Z` `captured_at`).
+- **Phase 3 — human review.** Owner reviews the diff artifact and dispositions
+  EVERY delta (M7b precedent: 3 successors carrying GIS evidence, 8 unnamed
+  infra deployments, 3 StatefulSets, marker/PVC identity;
+  `diff_dispositions_v1.json`). No silent deltas.
+- **Phase 4 — equivalence.** `drift.verify(candidate, snapshot, steady)`
+  ok=True (verifier 1.0.0, rev 1); mutation probes halt with expected codes
+  (M7b: 5/5). This re-proves real-input equivalence on the ceremony-day state.
+- **Phase 5 — freeze baseline authority #2.** Sign/freeze manifest rev 1;
+  build the terminal receipt binding `manifest_revision` + `DRIFT_VERIFIER_VERSION`
+  + four verdict slots + provenance; **phase carried in ceremony evidence**
+  (P2 requirement).
+- **Phase 6 — live re-verification (replaces PROVISIONAL values).**
+  - consumer_contract digest (`MEDIA_ABORT_ACTIVE` `e9d46f0a…` PROVISIONAL) →
+    native JetStream byte-integrity re-verification (cluster feeds; root-owned
+    feeds → existing root ceremony per audit S8);
+  - `evidence_policy.retained_files` (`{}` recorded gap; root-owned node files);
+  - `migration.jobs` (`[]` recorded gap; frozen literal-16 historical pin).
+- **Phase 7 — archive frozen paths LAST.** Only after one correct terminal
+  verdict. Rollback preserved: frozen gates + archived code + frozen documents
+  still exist; the cluster returns to the safe halted state if needed.
+
+## 5. Evidence requirements (honest evidence only)
+
+- TT attachments: capture document digest, candidate manifest, baseline record,
+  terminal receipt, diff dispositions, ceremony checklist.
+- Receipt schema `voice-staging-baseline-terminal-receipt-v1`; unsupplied
+  contract/evidence slots stay `provided:false` — never a silent pass.
+- Every phase records its outcome; a HALT verdict is recorded as HALT (no
+  waiver may convert a halt into a pass; data-preservation set is
+  never-waivable).
+
+## 6. Waivers at re-baseline
+
+- consume-on-rebaseline: the candidate emits `waivers: []` (M7 constraint).
+- cap ≤2 (counting ALL listed waivers), expiry, narrow scope
+  (severity + workload + field_path + digest); rejection precedes expiry;
+  EXPECTED never matches; full visibility ledger.
+
+## 7. Recorded gaps / follow-ups (not ceremony blockers unless noted)
+
+- `migration.jobs = []` and `evidence_policy.retained_files = {}` — recorded
+  gaps, revisited in Phase 6.
+- consumer_contract digest PROVISIONAL — Phase 6 live re-verification.
+- readiness/`status.replicas` gap (M10 review r1 #13): the snapshot contract
+  does not carry the field; extension = its own reviewed PR. NOT a ceremony
+  blocker (narrow fail-open vs frozen `ready()`; recorded per M6-R2-OBS-1
+  discipline).
+- GIS provenance record coexists (section 1); the manifest references it as
+  evidence and the first re-baseline does not replace it.
+
+## 8. Sign-off (owner gate)
+
+Owner approval of this runbook (and completion of P1/P2 code artifacts) is
+what unlocks the ceremony. Until then: no Stage-B/C commands, no node
+mutation, STAGING claim held. Assistant's role during the ceremony: prepare
+repo-side artifacts, answer questions, record evidence — never execute on the
+node.

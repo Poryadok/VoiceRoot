@@ -216,6 +216,11 @@ proven; STG stays HALT throughout.
 - [ ] **M11 (owner-gated, separate artifact)** — Node code-custody transition; re-baseline
   ceremony establishes baseline authority #2 (manifest v1, signed, review evidence); frozen
   paths archived LAST; rollback path preserved. **No Stage-B/C command is issued from this work.**
+  Runbook DRAFT (2026-12-18): `.agent/execplans/EXECPLAN_stg_baseline_m11_ceremony_20261218.md`
+  — awaiting owner approval. Code prerequisites P1 (node-facing ceremony entry; the
+  merged package has pure modules only, no CLI entry) and P2 (runner mechanics
+  migration, per the M8 scope split above) are NOT done; the ceremony must not
+  start until P1–P3 are met.
 
 ## Detailed Steps
 
