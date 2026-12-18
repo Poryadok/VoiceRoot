@@ -482,6 +482,82 @@ class TestDeterminismAndRoundTrip(_CliTestCase):
                          record_b['capture_digest'])
 
 
+class TestCommittedFrozenRecords(unittest.TestCase):
+    """Shape validation of the committed reviewed frozen-records file.
+
+    Structural checks only — counts are manifest/invariant territory
+    (invariants_test.py), not literals in this test body. The real
+    assembly regression pin (M7b capture document) is a manual
+    verification recorded in the PR (P1 plan Q2).
+    """
+
+    def _record(self):
+        path = Path(__file__).resolve().parent / 'frozen-records.json'
+        self.assertTrue(path.is_file(),
+                        'frozen-records.json must be committed')
+        return json.loads(path.read_text(encoding='utf-8'))
+
+    def test_required_keys_present(self):
+        record = self._record()
+        for key in sorted(ceremony_cli.FROZEN_REQUIRED_KEYS):
+            self.assertIn(key, record)
+
+    def test_name_lists_are_string_lists(self):
+        record = self._record()
+        for key in ('cohort', 'successor', 'infra_deployments',
+                    'statefulsets', 'leaves', 'proof_types', 'databases',
+                    'contract_streams'):
+            value = record[key]
+            self.assertIsInstance(value, list, key)
+            self.assertTrue(value, key)
+            self.assertTrue(all(isinstance(x, str) and x for x in value),
+                            key)
+
+    def test_migration_jobs_is_a_list(self):
+        record = self._record()
+        self.assertIsInstance(record['migration_jobs'], list)
+
+    def test_scalar_pins(self):
+        record = self._record()
+        for key in ('registry', 'renderer', 'hub_name', 'hub_claim',
+                    'additive_rule'):
+            self.assertIsInstance(record[key], str, key)
+            self.assertTrue(record[key], key)
+        digest = record['media_abort_active_digest']
+        self.assertRegex(digest, r'^[0-9a-f]{64}$')
+        revision = record['revision']
+        self.assertIsInstance(revision, int)
+        self.assertNotIsInstance(revision, bool)
+        self.assertGreaterEqual(revision, 1)
+        self.assertIn(record['supersedes'], (None, int))
+
+    def test_hub_security_fields(self):
+        security = self._record()['hub_security']
+        self.assertIsInstance(security, dict)
+        for field in ('fsGroup', 'fsGroupChangePolicy', 'runAsUser',
+                      'runAsGroup', 'runAsNonRoot'):
+            self.assertIn(field, security)
+
+    def test_review_block(self):
+        review = self._record()['review']
+        self.assertIsInstance(review, dict)
+        for key in ('reviewer', 'evidence', 'gis_provenance_ref'):
+            self.assertIn(key, review)
+            self.assertTrue(review[key], key)
+
+    def test_consumer_pairs_consistent_with_streams(self):
+        record = self._record()
+        streams = set(record['contract_streams'])
+        pairs = record['contract_consumer_pairs']
+        self.assertIsInstance(pairs, list)
+        self.assertTrue(pairs)
+        for pair in pairs:
+            self.assertIsInstance(pair, list)
+            self.assertEqual(len(pair), 2)
+            self.assertTrue(all(isinstance(x, str) and x for x in pair))
+            self.assertIn(pair[0], streams)
+
+
 class TestVerifyOnly(_CliTestCase):
 
     def test_verify_only_skips_regeneration_and_verifies(self):
