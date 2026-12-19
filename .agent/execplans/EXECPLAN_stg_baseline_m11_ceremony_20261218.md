@@ -1,8 +1,8 @@
-# M11 Re-baseline Ceremony — Runbook DRAFT (owner-gated)
+# M11 Re-baseline Ceremony — Runbook APPROVED (owner-gated)
 
-Status: **DRAFT — awaiting owner approval. NOT executable yet.** Prerequisites
-P2–P3 below are NOT met (P1–P2 DONE — see section 2; P3 owner gate remains).
-This artifact is the
+Status: **APPROVED by owner 2026-12-19 — EXECUTABLE.** P1–P2 DONE (section
+2); P3 gate #1 (owner runbook approval) MET 2026-12-19; P3 gate #2 (owner
+euid-0 ceremony session) is the remaining owner action. This artifact is the
 owner-gate document required by
 `EXECPLAN_stg_baseline_rearchitecture_20261216.md` (Scope item 11, M11
 milestone) before any Stage-B/C command or node mutation.
@@ -108,8 +108,13 @@ cluster state.
   `scripts/staging/stage-b-ceremony/stage-b-runner.py` is NOT modified
   (archive LAST). The `--upgrade-idle-baseline-manifest-v1` route handler +
   receipt + marker remain P3 owner-gated node custody transition.
-- **P3 — NOT DONE (owner): owner-approved runbook + owner euid-0 session.**
-  This document, once reviewed and approved by the owner, unlocks the ceremony.
+- **P3 — IN PROGRESS (owner): owner-approved runbook + owner euid-0 session.**
+  Gate #1 (runbook approval) MET 2026-12-19: the owner approved this
+  document in chat and directed rollout. Gate #2 (owner euid-0 ceremony
+  session) remains: node-side phases (custody bundle apply, Phase 6
+  root-owned-feed re-verification, Phase 7 archive) are owner-executed; the
+  assistant prepares repo-side artifacts, runs read-only verification, and
+  records evidence — never sudo, never node mutation.
 
 The ceremony MUST NOT start until P1–P3 are met.
 
@@ -211,3 +216,14 @@ what unlocks the ceremony. Until then: no Stage-B/C commands, no node
 mutation, STAGING claim held. Assistant's role during the ceremony: prepare
 repo-side artifacts, answer questions, record evidence — never execute on the
 node.
+
+**SIGN-OFF RECORD (2026-12-19):** Owner approved this runbook in chat
+("апрув, раскатывай давай") and directed rollout. P3 gate #1 (runbook
+approval) is therefore MET; P1/P2 code artifacts are complete (section 2).
+The ceremony is unlocked. Division of labour per sections 3–4 is unchanged
+and remains a hard boundary: the owner executes the euid-0 / node-side
+phases (custody bundle apply, Phase 1 live capture collection, Phase 6
+root-owned-feed re-verification, Phase 7 archive); the assistant prepares
+repo-side artifacts, runs read-only verification, and records evidence —
+never sudo, never node mutation, never direct read/write of the node
+`stage-b-runner.py` (root:root:0600). STAGING claim stays held.
