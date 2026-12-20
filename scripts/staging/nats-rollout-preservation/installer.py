@@ -47,6 +47,110 @@ FULL23_NEW_MEMBERS=frozenset(('nats-rollout-preservation/realtime_bootstrap.py',
                              'nats-rollout-preservation/staging_p3_prerequisites_crypto.py',
                              'nats-rollout-preservation/staging_gis_material.py',
                              'nats-rollout-preservation/staging_release_policy_prepare.py'))
+# M11 baseline-manifest successor: the COMPLETE current-repo runtime tree that
+# replaces installed/code wholesale (installer.py:240-247). It is the 92-module
+# static import closure of the runtime entry points + the two runtime data
+# files + the three node binaries + the baseline-manifest ceremony runtime +
+# the two root helpers. The executing installer is bound separately by the
+# installer-drift check, so the target projection excludes it. Generated from
+# the final repo bytes and pinned in baseline_manifest_successor_fixture.json;
+# the 108-member size-gate name-hash pin lives in root_cli.code_binding and
+# staging-deploy.yml (duplicated gate).
+BASELINE_MANIFEST_MEMBERS=frozenset('''
+baseline-manifest/archive.py baseline-manifest/baseline_runner.py
+baseline-manifest/capture.py baseline-manifest/ceremony_cli.py
+baseline-manifest/ceremony_runner.py baseline-manifest/drift.py
+baseline-manifest/frozen-records.json baseline-manifest/loader.py
+baseline-manifest/waivers.py configure-kubectl-ci.sh mail-only-patch.py
+nats-known-baseline/commands.py nats-known-baseline/controller.py
+nats-known-baseline/deployed-contract.json
+nats-known-baseline/docker_runtime.py nats-known-baseline/kernel
+nats-known-baseline/root_main.py nats-known-baseline/scenario.py
+nats-known-baseline/stage_runtime.py nats-rollout-preservation/actor_auth.py
+nats-rollout-preservation/actor_permissions.py
+nats-rollout-preservation/actor_root.py
+nats-rollout-preservation/actor_verification.py
+nats-rollout-preservation/apply.py nats-rollout-preservation/bootstrap-renewer
+nats-rollout-preservation/bootstrap_auth.py
+nats-rollout-preservation/bootstrap_enrollment.py
+nats-rollout-preservation/bootstrap_renewal.py
+nats-rollout-preservation/bootstrap_root.py
+nats-rollout-preservation/bootstrap_selection.py
+nats-rollout-preservation/bot_migration.py nats-rollout-preservation/bridge.py
+nats-rollout-preservation/bridge_client.py
+nats-rollout-preservation/bridge_root.py
+nats-rollout-preservation/closed-seal-source-policies.json
+nats-rollout-preservation/closed_archive.py
+nats-rollout-preservation/closed_durable.py
+nats-rollout-preservation/compiler.py
+nats-rollout-preservation/deployment_report.py
+nats-rollout-preservation/encrypted_cut.py nats-rollout-preservation/errors.py
+nats-rollout-preservation/expired_admission.py
+nats-rollout-preservation/expired_finish.py
+nats-rollout-preservation/expired_proof.py
+nats-rollout-preservation/expired_recovery.py
+nats-rollout-preservation/expired_transport.py
+nats-rollout-preservation/gis_existing_update.py
+nats-rollout-preservation/gis_first_install.py
+nats-rollout-preservation/gis_prerequisite.py
+nats-rollout-preservation/github_custody.py nats-rollout-preservation/guard.py
+nats-rollout-preservation/hub_bridge_identity.py
+nats-rollout-preservation/hub_bridge_unit.py
+nats-rollout-preservation/installer.py nats-rollout-preservation/migrations.py
+nats-rollout-preservation/native_store.py
+nats-rollout-preservation/nats_active_contract.py
+nats-rollout-preservation/nats_contract_actor.py
+nats-rollout-preservation/nats_contract_custody.py
+nats-rollout-preservation/nats_contract_plan.py
+nats-rollout-preservation/nats_deliver_all.py
+nats-rollout-preservation/nats_migration.py
+nats-rollout-preservation/nats_root_plan.py
+nats-rollout-preservation/nonnats_plan.py
+nats-rollout-preservation/nonnats_runtime.py
+nats-rollout-preservation/normalize.py
+nats-rollout-preservation/operator_reset.py
+nats-rollout-preservation/operator_retirement.py
+nats-rollout-preservation/paused_recovery.py
+nats-rollout-preservation/prebuild_disposition.py
+nats-rollout-preservation/prebuild_v5_disposition.py
+nats-rollout-preservation/preserve.py
+nats-rollout-preservation/preserved_upload.py
+nats-rollout-preservation/provisional.py
+nats-rollout-preservation/realtime_bootstrap.py
+nats-rollout-preservation/realtime_bootstrap_existing.py
+nats-rollout-preservation/release_policy_wiring.py
+nats-rollout-preservation/renderer_execution.py
+nats-rollout-preservation/renderer_root.py
+nats-rollout-preservation/renderer_transition.py
+nats-rollout-preservation/resource_claim.py
+nats-rollout-preservation/rollout_census.py
+nats-rollout-preservation/root_cli.py nats-rollout-preservation/runner.py
+nats-rollout-preservation/runtime_stage.py
+nats-rollout-preservation/source_authority.py
+nats-rollout-preservation/source_plan.py
+nats-rollout-preservation/space_authority.py
+nats-rollout-preservation/space_backup.py
+nats-rollout-preservation/space_migration.py
+nats-rollout-preservation/space_restore.py
+nats-rollout-preservation/space_safeguards.py
+nats-rollout-preservation/staging_cohort_preservation.py
+nats-rollout-preservation/staging_cohort_preservation_auth.py
+nats-rollout-preservation/staging_cohort_preservation_auxiliary.py
+nats-rollout-preservation/staging_cohort_preservation_pg.py
+nats-rollout-preservation/staging_cohort_preservation_runtime.py
+nats-rollout-preservation/staging_gis_material.py
+nats-rollout-preservation/staging_p3_prerequisites.py
+nats-rollout-preservation/staging_p3_prerequisites_crypto.py
+nats-rollout-preservation/staging_prerequisites.py
+nats-rollout-preservation/staging_release_policy_prepare.py
+nats-rollout-preservation/story-current4-probe
+nats-rollout-preservation/story_fixture.py
+nats-rollout-preservation/story_witness.py
+nats-rollout-preservation/transaction.py
+nats-rollout-preservation/v8_upgrade.py
+nats-rollout-preservation/workflow_entry.py
+'''.split())
+BASELINE_MANIFEST_TARGET_PROJECTION='875ff3cbd1f334432defdd04cb66268b2b36e0af7336c1a1be52579a40d3e9f1'
 
 # Closed source predecessor, not an assertion about the actual installed host.
 # Unchanged members/binaries must exactly match the reviewed successor bundle.
@@ -493,10 +597,22 @@ def upgrade_idle_full23_installed_cohort_v1(code):
 
 def upgrade_idle_baseline_manifest_v1(code):
     """Exact installed 78f5532c predecessor to the baseline-manifest bundle.
-    
+
     The baseline-manifest ceremony tooling is installed as a new code custody
-    transition following the --upgrade-idle-* precedent (README:443-488).
+    transition following the --upgrade-idle-* precedent (README:443-488). The
+    successor is the COMPLETE current-repo runtime tree (see
+    BASELINE_MANIFEST_MEMBERS); the member set, the target projection, and the
+    executing installer bytes are each verified fail-closed before the swap, so
+    a partial, drifted, or foreign tree is never adopted.
     """
+    binding=root_cli.code_binding(Path(code))
+    if not isinstance(binding,dict) or set(binding)!=BASELINE_MANIFEST_MEMBERS:
+        raise Blocked('bridge_baseline_manifest_successor_members_invalid')
+    projection={name:value for name,value in binding.items() if name!=INSTALLER_MEMBER}
+    if hashlib.sha256(json.dumps(projection,sort_keys=True,separators=(',',':')).encode()).hexdigest()!=BASELINE_MANIFEST_TARGET_PROJECTION:
+        raise Blocked('bridge_baseline_manifest_successor_drift')
+    if binding[INSTALLER_MEMBER]!=hashlib.sha256(Path(__file__).read_bytes()).hexdigest():
+        raise Blocked('bridge_baseline_manifest_installer_drift')
     _upgrade_idle_transition(code,INSTALLED_COHORT_BINDING,'idle-baseline-manifest-v1','installed-78f5532c-baseline-manifest',
         'NATS_ROLLOUT_BRIDGE=UPGRADED_IDLE_BASELINE_MANIFEST_V1_KEYS_POLICY_HISTORY_PRESERVED')
 

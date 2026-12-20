@@ -139,6 +139,84 @@ Proposed M11 route (subject to owner approval):
   verified before install; node `stage-b-runner.py` permissions/ownership are
   unchanged.
 
+### 3.1 Successor composition — RESOLVED 2026-12-20 (assistant, repo-side)
+
+The §3 bundle description above ("baseline-manifest package + P1/P2
+artifacts") predates the custody-route launcher
+(`root-launch-baseline-manifest.template.sh`), which extracts the bundle to
+`rollout-code-<uuid>` and executes the bundle's OWN
+`nats-rollout-preservation/installer.py`; `_upgrade_code` then swaps
+`installed/code` WHOLESALE with that tree (`installer.py:240-247`). The bundle
+is therefore necessarily a COMPLETE installed tree, not a flat module drop.
+The current flat `ceremony_bundle.py` (RUNTIME_FILES only) is incompatible
+with that launcher and is reworked accordingly.
+
+**Decision: the successor tree is the current-repo (HEAD) runtime tree**, not
+a `d9a4a292`-based tree. Rationale:
+
+1. **Fence enforcement is mandatory.** Deploy gate `staging-deploy.yml:442`
+   requires `resource_claim.py`, and its purpose is ENFORCED TT resource
+   fencing. Only the HEAD `bridge_client.py` imports `resource_claim`
+   unconditionally and validates `VOICE_TTENREC_CONTEXT` for every non-status
+   action; the `d9a4a292` `bridge_client.py` does not import it at all. A
+   `d9a`-based tree carrying an inert `resource_claim.py` would pass the gate
+   by letter while bypassing its reviewed intent — a custody-discipline bypass
+   (hard boundary, runbook §1/§8). The node must run current reviewed code
+   with the fence live.
+2. **Self-consistency.** The bundle's `installer.py` must carry the M11 route
+   (only HEAD has it) and the strict route checks installer-byte drift against
+   the executing installer. A single coherent HEAD tree is self-consistent by
+   construction; a mixed `d9a`+HEAD tree is fragile (API drift) and was the
+   source of the earlier dead 90/91-member designs.
+3. **Rollback preserved.** The `d9a4a292` predecessor (81-member binding
+   `78f5532c…`) is preserved wholesale by `_upgrade_code` as
+   `code-installed-78f5532c-baseline-manifest-preserved`. "Preserve predecessor
+   bytes" is satisfied by the preserved copy, not by the new tree. The data
+   swap is untouched (code-only transition; cluster stays halted).
+
+**Member set** (generated from HEAD, pinned in a new
+`baseline_manifest_successor_fixture.json`, docker-verified before any sha is
+recorded): the HEAD static import-closure of the runtime entry points
+(`installer.py`, `bridge.py`, `bridge_client.py`, `workflow_entry.py`,
+`root_cli.py`, `root_main.py`) + runtime data files
+(`nats-known-baseline/deployed-contract.json`,
+`nats-rollout-preservation/closed-seal-source-policies.json`) + the three
+node-only binaries (`nats-known-baseline/kernel`,
+`nats-rollout-preservation/bootstrap-renewer`,
+`nats-rollout-preservation/story-current4-probe` — owner-supplied at build,
+pins in `staging_prerequisites.py:BINARY_PINS`) + the baseline-manifest
+runtime (`baseline-manifest/` modules + `frozen-records.json`) + the two root helpers present in
+the predecessor (`configure-kubectl-ci.sh`, `mail-only-patch.py`). HEAD's
+closure pulls in `staging_cohort_preservation{,_auth,_auxiliary,_pg,
+_runtime}.py`, which are absent from the full23 (94) set — confirming the
+full23 member set is NOT compatible with HEAD bytes. Count exceeds 89, so a
+new size-gate name-hash pin is added to BOTH gate copies
+(`root_cli.py:code_binding` and `staging-deploy.yml`), which are duplicates.
+
+**Result (landed 2026-12-20, branch `stg-baseline-m11-fulltree`):** member set
+FROZEN at 108 (92 runtime `.py` + 8 baseline-manifest `.py` + 3 data/policy
+JSONs + 2 root helpers + 3 node binaries); predecessor(81) ⊂ full23(94) ⊂
+members(108). Size-gate 108 name-hash
+`6e438f3c86b6e89861632f97d47092265a3c7a7ea161e344192420885887b114` added to
+both gate copies; target projection (107 members, installer excluded)
+`875ff3cbd1f334432defdd04cb66268b2b36e0af7336c1a1be52579a40d3e9f1` pinned in
+`installer.py:BASELINE_MANIFEST_TARGET_PROJECTION`. Reviewed inventory lives
+in `nats-rollout-preservation/baseline_manifest_successor_fixture.json`; the
+rebuilt builder is fixture-driven (no embedded member list) and fail-closed.
+Verification: composed-tree import of all 92 runtime `.py` modules PASS
+(canonical docker); baseline-manifest suite 541 OK; strict-route suite 10 OK
+(incl. repo-bytes-vs-fixture drift oracle); builder suite 15 OK.
+
+**Superseded intent:** the earlier plan to take successor source bytes from
+`d9a4a292` (minimal-drift) is REVERSED — it forces the inert-fence bypass in
+(1). The predecessor stays intact as the preserved rollback copy; the new tree
+is HEAD.
+
+**Verification gate:** the composed tree must pass a canonical-docker import
+test (all entry points + lazy imports resolve) before the bundle sha is
+recorded; dynamic-import (`importlib`/`__import__`) use in the tree is checked
+explicitly so the closure is not silently incomplete.
+
 ## 4. Ceremony phases (owner-executed, euid-0)
 
 Recorded live-state anchors (M7b/M8, read-only; re-verify at Phase 0, do not
