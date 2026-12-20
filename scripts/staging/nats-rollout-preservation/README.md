@@ -487,6 +487,18 @@ different request, added rollout directory, changed tree or replaced custody
 refuses this transition. Use only the reviewed captured bundle and launcher;
 this route does not renew credentials or alter existing grant receipts.
 
+The baseline-manifest custody transition, `--upgrade-idle-baseline-manifest-v1`,
+accepts only the installed 81-member cohort binding
+`78f5532cfc06766e5482caf402a6a0d30c7d47255f1fc441a43149132859546b` and writes
+its own `upgrade-idle-baseline-manifest-v1.json` receipt and
+`code-baseline-manifest-preserved` backup. This route installs the M11
+re-baseline ceremony tooling (baseline-manifest package + ceremony runner
+artifacts) as a new code custody transition following the same strict idle
+transition discipline. All existing idle, closure, marker, queue, journal,
+policy, recovery-key, witness and history checks still apply. The owner applies
+the bundle from the repo copy on the node; sha256 pins are verified before
+install; node `stage-b-runner.py` permissions/ownership are unchanged.
+
 The prepare associated with d4 run `38274239522` is a hard stop until its
 exact journal, matching checkpoint and response are accepted by the existing
 operation-closure checks. Use the `Record exact operation status after failure`
