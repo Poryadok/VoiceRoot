@@ -2,8 +2,12 @@
 
 Status: **APPROVED by owner 2026-12-19 — EXECUTABLE.** P1–P2 DONE (section
 2); P3 gate #1 (owner runbook approval) MET 2026-12-19; P3 gate #2 (owner
-euid-0 ceremony session) is the remaining owner action. This artifact is the
-owner-gate document required by
+euid-0 ceremony session) is the remaining owner action. Node-ceremony code
+prerequisites MERGED: custody route `--upgrade-idle-baseline-manifest-v1`
+(PR #1271, merge commit `7361db14b0b9`), full-tree bundle builder + strict
+route pins (PR #1272, merge commit `f541098a109e`, 2026-12-20T21:27:35Z).
+Path B repo-side re-baseline Phases 1–4 PASS (TT `c19`/`c24`). This artifact
+is the owner-gate document required by
 `EXECPLAN_stg_baseline_rearchitecture_20261216.md` (Scope item 11, M11
 milestone) before any Stage-B/C command or node mutation.
 
@@ -11,7 +15,7 @@ Source plan: `.agent/execplans/EXECPLAN_stg_baseline_rearchitecture_20261216.md`
 (M0–M10 merged: PR #1268, merge commit `338f7e3b3b245c560c173d145e60341daf29f9cd`;
 master record `d1b6e5d226ba`). Audit: `AUDIT_stg_rearchitecture_plan_20261216.md`.
 Tracker: TT `OPS-STG-SUCCESSOR-ADMISSION-R1-V1` (claim `4fec503c-adba-4fdf-9462-960bf172e54c`,
-STAGING held; last checkpoint `e18`).
+STAGING held; merge record `c24`, checkpoint `e42`).
 
 ## 0. Purpose and scope
 
@@ -107,7 +111,11 @@ cluster state.
   bundle route (section 3); the frozen repo copy
   `scripts/staging/stage-b-ceremony/stage-b-runner.py` is NOT modified
   (archive LAST). The `--upgrade-idle-baseline-manifest-v1` route handler +
-  receipt + marker remain P3 owner-gated node custody transition.
+  receipt + marker were implemented and merged after this bullet was
+  written: PR #1271 (merge commit `7361db14b0b9`, 2026-12-20) — the route
+  accepts the `INSTALLED_COHORT_BINDING` predecessor, writes the receipt +
+  marker; applying it remains the owner's P3 euid-0 node action (Steps
+  0–8, `PACKAGE_m11_owner_execution_20261219.md`).
 - **P3 — IN PROGRESS (owner): owner-approved runbook + owner euid-0 session.**
   Gate #1 (runbook approval) MET 2026-12-19: the owner approved this
   document in chat and directed rollout. Gate #2 (owner euid-0 ceremony
@@ -128,7 +136,9 @@ Precedent: `scripts/staging/nats-rollout-preservation/README.md` lines
 Bundle build precedent: README lines 333–358 (`python bundle.py KERNEL OUTPUT
 LINUX_BOOTSTRAP_RENEWER [LINUX_STORY_PROBE]`).
 
-Proposed M11 route (subject to owner approval):
+M11 route (implemented + merged: PR #1271 `7361db14b0b9` route handler;
+full-tree bundle builder + strict pins PR #1272 `f541098a109e`, see §3.1 —
+applying it remains the owner's P3 euid-0 node action):
 
 - Route: `--upgrade-idle-baseline-manifest-v1`.
 - Bundle: sha-pinned bundle of `scripts/staging/baseline-manifest/` (merged
@@ -193,7 +203,9 @@ full23 member set is NOT compatible with HEAD bytes. Count exceeds 89, so a
 new size-gate name-hash pin is added to BOTH gate copies
 (`root_cli.py:code_binding` and `staging-deploy.yml`), which are duplicates.
 
-**Result (landed 2026-12-20, branch `stg-baseline-m11-fulltree`):** member set
+**Result (landed 2026-12-20; MERGED as PR #1272, merge commit
+`f541098a109e`, 2026-12-20T21:27:35Z; head `68f0aca30235`, 10 files
++829/−326):** member set
 FROZEN at 108 (92 runtime `.py` + 8 baseline-manifest `.py` + 3 data/policy
 JSONs + 2 root helpers + 3 node binaries); predecessor(81) ⊂ full23(94) ⊂
 members(108). Size-gate 108 name-hash
