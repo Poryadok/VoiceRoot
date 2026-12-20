@@ -1,13 +1,17 @@
-"""M11 / P2 RED test matrix for the ceremony bundle builder.
+"""M11 full-tree ceremony bundle builder test matrix.
 
-Plan: ``.agent/execplans/PLAN_m11_p2_ceremony_runner_20261218.md`` (test
-matrix, ``ceremony_bundle_test.py`` rows). RED-first (TDD): the production
-module ``ceremony_bundle.py`` does not exist yet, so this file fails at
-import with ModuleNotFoundError until the GREEN commit lands.
+The builder (``ceremony_bundle.py``) ships the COMPLETE current-repo runtime
+tree through ``--upgrade-idle-baseline-manifest-v1``; its reviewed inventory
+is ``baseline_manifest_successor_fixture.json`` (member -> sha256). These
+tests drive the builder against a small synthetic source tree + synthetic
+fixture + synthetic ELF node binaries, so they need no repo binaries and no
+network. The cross-checks that pin the REAL fixture against the repo tree and
+the installer constants live in
+``nats-rollout-preservation/baseline_manifest_route_test.py``.
 
-Precedent followed: ``nats-rollout-preservation/bundle.py`` (explicit file
-tuple, symlink-source refusal, sorted compact capture manifest, USTAR tar,
-sorted members, mode 0o400, printed bundle sha256).
+Precedent followed: ``nats-rollout-preservation/bundle.py`` (owner-supplied
+ELF binaries, symlink-source refusal, sorted capture manifest, USTAR tar,
+sorted members, mode 0o400, launcher instantiation, printed bundle sha).
 """
 import hashlib
 import io
@@ -24,6 +28,28 @@ import ceremony_bundle
 
 def _sha256_hex(data):
     return hashlib.sha256(data).hexdigest()
+
+
+# Synthetic member inventory: a few repo-backed files spanning the subtree
+# prefixes + a data file, plus the three owner-supplied node binaries.
+SYNTH_FILE_BYTES = {
+    'nats-rollout-preservation/bridge.py': b'bridge-source-bytes',
+    'baseline-manifest/archive.py': b'archive-source-bytes',
+    'configure-kubectl-ci.sh': b'configure-kubectl-bytes',
+    'nats-known-baseline/deployed-contract.json': b'{"contract":true}',
+}
+SYNTH_BINARY_BYTES = {
+    'nats-known-baseline/kernel': b'\x7fELF' + b'kernel-bytes',
+    'nats-rollout-preservation/bootstrap-renewer': b'\x7fELF' + b'renewer-bytes',
+    'nats-rollout-preservation/story-current4-probe': b'\x7fELF' + b'probe-bytes',
+}
+SYNTH_TEMPLATE = (
+    "#!/usr/bin/env bash\n"
+    "EXPECTED_SHA='__CEREMONY_BUNDLE_SHA256__'\n"
+    "EXPECTED_BYTES=__CEREMONY_BUNDLE_BYTES__\n"
+    "FILES=__CEREMONY_BUNDLE_FILES__\n"
+    "SOURCE=pathlib.Path('__CEREMONY_BUNDLE_PATH__')\n"
+)
 
 
 def _can_symlink():
@@ -45,90 +71,100 @@ class _BundleTestCase(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.root = Path(self._tmp.name)
+        self.source = self.root / 'source'
+        self.source.mkdir()
+        # Repo-backed members.
+        for name, data in SYNTH_FILE_BYTES.items():
+            path = self.source / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+        # Launcher template (synthetic; the real one is repo-coupled).
+        template = self.source / ceremony_bundle.TEMPLATE_RELPATH
+        template.parent.mkdir(parents=True, exist_ok=True)
+        template.write_text(SYNTH_TEMPLATE)
+        # Owner-supplied node binaries.
+        self.binaries = {}
+        bindir = self.root / 'bin'
+        bindir.mkdir()
+        for name, data in SYNTH_BINARY_BYTES.items():
+            path = bindir / Path(name).name
+            path.write_bytes(data)
+            self.binaries[name] = path
+        # Reviewed fixture over the full synthetic inventory.
+        binding = {name: _sha256_hex(data)
+                   for name, data in {**SYNTH_FILE_BYTES,
+                                      **SYNTH_BINARY_BYTES}.items()}
+        self.fixture = self.source / ceremony_bundle.FIXTURE_RELPATH
+        self.fixture.parent.mkdir(parents=True, exist_ok=True)
+        self.fixture.write_text(json.dumps(binding, indent=2, sort_keys=True))
 
-    def _make_source(self):
-        """A temp package source carrying every RUNTIME_FILE."""
-        source = self.root / 'source'
-        source.mkdir()
-        for name in ceremony_bundle.RUNTIME_FILES:
-            (source / name).write_bytes(b'x-' + name.encode())
-        return source
-
-    def _build(self, source, out_name='out'):
+    def _build(self, out_name='out', **overrides):
         output = self.root / out_name
+        kwargs = {'source': self.source, 'fixture': self.fixture}
+        kwargs.update(overrides)
         out = io.StringIO()
         with redirect_stdout(out):
-            result = ceremony_bundle.build(output, source)
+            result = ceremony_bundle.build(
+                self.binaries['nats-known-baseline/kernel'], output,
+                self.binaries['nats-rollout-preservation/bootstrap-renewer'],
+                self.binaries['nats-rollout-preservation/story-current4-probe'],
+                **kwargs)
         return result, output, out.getvalue()
+
+    def _fixture_binding(self):
+        return json.loads(self.fixture.read_bytes())
 
 
 class TestInventory(_BundleTestCase):
 
-    def test_runtime_files_match_package_runtime_modules(self):
-        # Drift guard (plan test row 9): RUNTIME_FILES must equal the
-        # package's runtime module set — every non-test .py except the
-        # builder itself, plus the frozen-records data file. A new runtime
-        # module missing from RUNTIME_FILES fails here.
-        pkg = Path(ceremony_bundle.__file__).resolve().parent
-        runtime = {p.name for p in pkg.glob('*.py')
-                   if not p.name.endswith('_test.py')
-                   and p.name != 'ceremony_bundle.py'}
-        runtime.add('frozen-records.json')
-        self.assertEqual(set(ceremony_bundle.RUNTIME_FILES), runtime)
-
-    def test_runtime_files_have_no_duplicates(self):
-        self.assertEqual(len(set(ceremony_bundle.RUNTIME_FILES)),
-                         len(ceremony_bundle.RUNTIME_FILES))
+    def test_binary_member_names_are_the_three_node_artifacts(self):
+        # Drift guard: the owner-supplied binary slots are exactly the three
+        # node artifacts the installer pins (BINARY_PINS / fixture).
+        self.assertEqual(set(ceremony_bundle.BINARY_MEMBERS),
+                         set(SYNTH_BINARY_BYTES))
 
 
 class TestBuild(_BundleTestCase):
 
     def test_build_membership_exact(self):
-        source = self._make_source()
-        _, output, _ = self._build(source)
-        with tarfile.open(output / 'ceremony-bundle.tar') as archive:
+        binding = self._fixture_binding()
+        _, output, _ = self._build()
+        with tarfile.open(output / ceremony_bundle.BUNDLE_NAME) as archive:
             names = set(archive.getnames())
-        self.assertEqual(names,
-                         set(ceremony_bundle.RUNTIME_FILES)
-                         | {'capture-manifest.json'})
+        self.assertEqual(names, set(binding) | {'capture-manifest.json'})
 
     def test_capture_manifest_matches_source_bytes(self):
-        source = self._make_source()
-        _, output, _ = self._build(source)
-        with tarfile.open(output / 'ceremony-bundle.tar') as archive:
+        _, output, _ = self._build()
+        with tarfile.open(output / ceremony_bundle.BUNDLE_NAME) as archive:
             raw = archive.extractfile('capture-manifest.json').read()
         manifest = json.loads(raw)
         # Sorted compact JSON (bundle.py:63 parity).
         self.assertEqual(
             json.dumps(manifest, sort_keys=True,
                        separators=(',', ':')).encode(), raw)
-        for name in ceremony_bundle.RUNTIME_FILES:
-            self.assertEqual(
-                manifest[name],
-                _sha256_hex((source / name).read_bytes()))
+        expected = {name: _sha256_hex(data)
+                    for name, data in {**SYNTH_FILE_BYTES,
+                                       **SYNTH_BINARY_BYTES}.items()}
+        self.assertEqual(manifest, expected)
 
     def test_build_deterministic(self):
-        source = self._make_source()
-        result_a, output_a, _ = self._build(source, 'a')
-        result_b, output_b, _ = self._build(source, 'b')
+        result_a, output_a, _ = self._build('a')
+        result_b, output_b, _ = self._build('b')
         self.assertEqual(
-            (output_a / 'ceremony-bundle.tar').read_bytes(),
-            (output_b / 'ceremony-bundle.tar').read_bytes())
+            (output_a / ceremony_bundle.BUNDLE_NAME).read_bytes(),
+            (output_b / ceremony_bundle.BUNDLE_NAME).read_bytes())
+        self.assertEqual(
+            (output_a / ceremony_bundle.LAUNCHER_NAME).read_bytes(),
+            (output_b / ceremony_bundle.LAUNCHER_NAME).read_bytes())
         self.assertEqual(result_a, result_b)
 
     def test_tar_hygiene(self):
-        source = self._make_source()
-        _, output, _ = self._build(source)
-        tar_path = output / 'ceremony-bundle.tar'
-        # USTAR pinned via the header magic: CPython's tarfile does NOT
-        # detect the format on read (TarFile.format stays DEFAULT_FORMAT
-        # for any archive opened with mode='r'), so the on-disk magic is
-        # the honest check. POSIX_MAGIC b'ustar\x0000' distinguishes
-        # USTAR from GNU b'ustar  \x00'; PAX-ness is pinned by the
-        # pax_headers assertion below (PAX writes the same magic for
-        # clean members, so magic alone cannot exclude it).
-        self.assertEqual(tar_path.read_bytes()[257:265],
-                         tarfile.POSIX_MAGIC)
+        _, output, _ = self._build()
+        tar_path = output / ceremony_bundle.BUNDLE_NAME
+        # USTAR pinned via the header magic (CPython tarfile does not detect
+        # the format on read); POSIX_MAGIC b'ustar\x0000' distinguishes USTAR
+        # from GNU b'ustar  \x00'. PAX-ness is pinned by pax_headers below.
+        self.assertEqual(tar_path.read_bytes()[257:265], tarfile.POSIX_MAGIC)
         with tarfile.open(tar_path) as archive:
             members = archive.getmembers()
             self.assertEqual([m.name for m in members],
@@ -139,41 +175,103 @@ class TestBuild(_BundleTestCase):
                                  'no PAX extension headers')
 
     def test_printed_and_returned_shas(self):
-        source = self._make_source()
-        result, output, printed = self._build(source)
-        tar_bytes = (output / 'ceremony-bundle.tar').read_bytes()
+        result, output, printed = self._build()
+        tar_bytes = (output / ceremony_bundle.BUNDLE_NAME).read_bytes()
         self.assertIn(
             f'CEREMONY_BUNDLE_SHA256={result["bundle_sha256"]}', printed)
         self.assertIn('CEREMONY_CAPTURE_MANIFEST_SHA256='
                       f'{result["capture_manifest_sha256"]}', printed)
-        self.assertEqual(result['bundle_sha256'],
-                         _sha256_hex(tar_bytes))
-        with tarfile.open(output / 'ceremony-bundle.tar') as archive:
+        self.assertEqual(result['bundle_sha256'], _sha256_hex(tar_bytes))
+        with tarfile.open(output / ceremony_bundle.BUNDLE_NAME) as archive:
             manifest_bytes = archive.extractfile('capture-manifest.json').read()
         self.assertEqual(result['capture_manifest_sha256'],
                          _sha256_hex(manifest_bytes))
 
+    def test_launcher_instantiation(self):
+        result, output, _ = self._build()
+        binding = self._fixture_binding()
+        launcher = (output / ceremony_bundle.LAUNCHER_NAME).read_text()
+        self.assertNotIn('__CEREMONY_BUNDLE_SHA256__', launcher)
+        self.assertNotIn('__CEREMONY_BUNDLE_FILES__', launcher)
+        self.assertIn(result['bundle_sha256'], launcher)
+        self.assertIn(repr(sorted(set(binding) | {'capture-manifest.json'})),
+                      launcher)
+        # The node-side bundle path is filled by the owner, not the builder.
+        self.assertIn('__CEREMONY_BUNDLE_PATH__', launcher)
+        tar_bytes = (output / ceremony_bundle.BUNDLE_NAME).read_bytes()
+        self.assertIn(f'EXPECTED_BYTES={len(tar_bytes)}', launcher)
+
 
 class TestBuildRefusals(_BundleTestCase):
 
-    def test_missing_source_file_refused(self):
-        source = self._make_source()
-        (source / 'drift.py').unlink()
-        with self.assertRaises(ceremony_bundle.BundleError) as ctx:
-            self._build(source)
-        self.assertEqual(ctx.exception.reason, 'bundle_source_missing')
-        self.assertFalse((self.root / 'out').exists(),
+    def _assert_no_output(self, out_name='out'):
+        self.assertFalse((self.root / out_name).exists(),
                          'a refused build writes no output')
+
+    def test_missing_source_file_refused(self):
+        (self.source / 'nats-rollout-preservation/bridge.py').unlink()
+        with self.assertRaises(ceremony_bundle.BundleError) as ctx:
+            self._build()
+        self.assertEqual(ctx.exception.reason, 'bundle_source_missing')
+        self._assert_no_output()
+
+    def test_member_drift_refused(self):
+        # A repo file whose bytes no longer match the reviewed fixture pin.
+        (self.source / 'baseline-manifest/archive.py').write_bytes(b'drifted')
+        with self.assertRaises(ceremony_bundle.BundleError) as ctx:
+            self._build()
+        self.assertEqual(ctx.exception.reason, 'bundle_member_drift')
+        self._assert_no_output()
 
     @unittest.skipUnless(_can_symlink(), 'symlinks unavailable on platform')
     def test_symlink_source_refused(self):
-        source = self._make_source()
-        target = source / 'real-drift.py'
-        (source / 'drift.py').unlink()
+        target = self.source / 'real-bridge.py'
+        (self.source / 'nats-rollout-preservation/bridge.py').unlink()
         target.write_bytes(b'y')
-        os.symlink(target, source / 'drift.py')
+        os.symlink(target, self.source / 'nats-rollout-preservation/bridge.py')
         with self.assertRaises(ceremony_bundle.BundleError) as ctx:
-            self._build(source)
+            self._build()
         self.assertEqual(ctx.exception.reason, 'bundle_source_symlink')
-        self.assertFalse((self.root / 'out').exists(),
-                         'a refused build writes no output')
+        self._assert_no_output()
+
+    def test_fixture_missing_refused(self):
+        self.fixture.unlink()
+        with self.assertRaises(ceremony_bundle.BundleError) as ctx:
+            self._build()
+        self.assertEqual(ctx.exception.reason, 'bundle_fixture_missing')
+        self._assert_no_output()
+
+    def test_fixture_invalid_refused(self):
+        self.fixture.write_text('{not json')
+        with self.assertRaises(ceremony_bundle.BundleError) as ctx:
+            self._build()
+        self.assertEqual(ctx.exception.reason, 'bundle_fixture_invalid')
+        self._assert_no_output()
+
+    def test_binary_missing_refused(self):
+        self.binaries['nats-known-baseline/kernel'].unlink()
+        with self.assertRaises(ceremony_bundle.BundleError) as ctx:
+            self._build()
+        self.assertEqual(ctx.exception.reason, 'bundle_binary_missing')
+        self._assert_no_output()
+
+    def test_binary_not_elf_refused(self):
+        self.binaries['nats-rollout-preservation/bootstrap-renewer'] \
+            .write_bytes(b'not-an-elf')
+        with self.assertRaises(ceremony_bundle.BundleError) as ctx:
+            self._build()
+        self.assertEqual(ctx.exception.reason, 'bundle_binary_not_elf')
+        self._assert_no_output()
+
+    def test_binary_drift_refused(self):
+        # Owner supplies the right magic but the wrong (unpinned) bytes.
+        self.binaries['nats-rollout-preservation/story-current4-probe'] \
+            .write_bytes(b'\x7fELF' + b'wrong-bytes')
+        with self.assertRaises(ceremony_bundle.BundleError) as ctx:
+            self._build()
+        self.assertEqual(ctx.exception.reason, 'bundle_member_drift')
+        self._assert_no_output()
+
+
+if __name__ == '__main__':
+    unittest.main()

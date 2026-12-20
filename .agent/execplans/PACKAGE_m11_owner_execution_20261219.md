@@ -40,11 +40,22 @@ paths archived LAST.
 ## Step 0 — Build the ceremony bundle (repo-side)
 
 From the repo root at the revision to be recorded as `--source-sha`
-(40-hex; current master `4b769f328db8` unless a later reviewed commit lands):
+(40-hex; current master `f8310ba53e45` unless a later reviewed commit lands):
 
 ```powershell
-python scripts\staging\baseline-manifest\ceremony_bundle.py <OUTPUT_DIR>
+python scripts\staging\baseline-manifest\ceremony_bundle.py `
+    <LINUX_KERNEL_PATH> <OUTPUT_DIR> <LINUX_RENEWER_PATH> <LINUX_STORY_PROBE_PATH>
 ```
+
+The three node binaries are owner-supplied Linux artifacts (they are node
+files, not repo files); their exact bytes are pinned by the reviewed fixture
+`scripts/staging/nats-rollout-preservation/baseline_manifest_successor_fixture.json`
+(108 members). The builder reads every repo-backed member from
+`scripts/staging/<member>`, verifies each sha256 against the fixture
+fail-closed (missing file / symlink / drifted byte / non-ELF binary / missing
+or invalid fixture all refuse the build BEFORE any output is written), then
+writes `<OUTPUT_DIR>/ceremony-bundle.tar` and the instantiated
+`<OUTPUT_DIR>/root-launch-baseline-manifest.sh`.
 
 Prints (record BOTH, in the TT ceremony evidence):
 
@@ -53,10 +64,20 @@ CEREMONY_BUNDLE_SHA256=<bundle sha>
 CEREMONY_CAPTURE_MANIFEST_SHA256=<manifest sha>   # this is the runner --pin
 ```
 
-The bundle is deterministic (byte-identical for identical sources); the node
-NEVER rebuilds it. `CEREMONY_CAPTURE_MANIFEST_SHA256` is the `--pin` value
-for Step 3. Bundle contents (reviewed inventory): the runtime modules +
-`frozen-records.json` (see `ceremony_bundle.py:RUNTIME_FILES`).
+The bundle is deterministic (byte-identical for identical sources + binaries);
+the node NEVER rebuilds it. `CEREMONY_CAPTURE_MANIFEST_SHA256` is the `--pin`
+value for Step 3. Bundle contents (reviewed inventory, 108 members): the
+COMPLETE current runtime tree — 92 runtime `.py` modules (full static import
+closure: 86 in `nats-rollout-preservation/`, 6 in `nats-known-baseline/`),
+8 `baseline-manifest/` `.py` modules, 3 data/policy JSONs
+(`baseline-manifest/frozen-records.json`,
+`nats-known-baseline/deployed-contract.json`,
+`nats-rollout-preservation/closed-seal-source-policies.json`), 2 root helpers
+(`configure-kubectl-ci.sh`, `mail-only-patch.py`), and 3 owner-supplied node
+binaries (`kernel`, `bootstrap-renewer`, `story-current4-probe`). Tar holds
+109 entries (108 members + `capture-manifest.json`). ExecPlan §3.1 records
+the composition rationale (HEAD-based full tree; d9a-based designs rejected
+because the TT fence is HEAD-only).
 
 ## Step 1 — Node code-custody transition (owner, euid-0)
 
@@ -74,30 +95,24 @@ binding `78f5532cfc06766e5482caf402a6a0d30c7d47255f1fc441a43149132859546b`
 
 **Instantiating the launcher** (repo-side, after Step 0):
 
-1. From the Step 0 output, record `CEREMONY_BUNDLE_SHA256` and
-   `CEREMONY_BUNDLE_BYTES` (the tar size in bytes).
-
-2. Get the file list from the bundle:
+1. The Step 0 builder ALREADY writes the instantiated launcher
+   `<OUTPUT_DIR>\root-launch-baseline-manifest.sh`: the three build-time
+   placeholders (`__CEREMONY_BUNDLE_SHA256__`, `__CEREMONY_BUNDLE_BYTES__`,
+   `__CEREMONY_BUNDLE_FILES__`) are filled from the built tar. The owner
+   fills ONLY `__CEREMONY_BUNDLE_PATH__` — the node-side location of the tar
+   (e.g. `/home/pmd/ceremony-bundle/ceremony-bundle.tar`), unknown at build
+   time:
    ```powershell
-   tar -tf <OUTPUT_DIR>\ceremony-bundle.tar
+   (Get-Content <OUTPUT_DIR>\root-launch-baseline-manifest.sh -Raw -Encoding UTF8).Replace('__CEREMONY_BUNDLE_PATH__','/home/pmd/ceremony-bundle/ceremony-bundle.tar') | Set-Content -NoNewline -Encoding utf8 <OUTPUT_DIR>\root-launch-baseline-manifest.sh
    ```
-   This should list exactly the files in `ceremony_bundle.py:RUNTIME_FILES`.
 
-3. Copy `scripts/staging/nats-rollout-preservation/root-launch-baseline-manifest.template.sh`
-   and replace the placeholders:
-   - `__CEREMONY_BUNDLE_SHA256__` → the SHA from Step 0
-   - `__CEREMONY_BUNDLE_BYTES__` → the byte count from Step 0
-   - `__CEREMONY_BUNDLE_FILES__` → Python list literal of the file names from step 2
-   - `__CEREMONY_BUNDLE_PATH__` → the path where you'll place the bundle on the node
-     (e.g., `/home/pmd/ceremony-bundle/ceremony-bundle.tar`)
-
-4. Copy the bundle tar and the instantiated launcher to the node:
+2. Copy the bundle tar and the instantiated launcher to the node:
    ```powershell
    scp -i C:\Users\Sergey\.ssh\voice_staging_ed25519 <OUTPUT_DIR>\ceremony-bundle.tar pmd@192.168.0.109:~/ceremony-bundle/
    scp -i C:\Users\Sergey\.ssh\voice_staging_ed25519 root-launch-baseline-manifest.sh pmd@192.168.0.109:~/ceremony-bundle/
    ```
 
-5. On the node (euid-0, owner-executed):
+3. On the node (euid-0, owner-executed):
    ```bash
    sudo bash ~/ceremony-bundle/root-launch-baseline-manifest.sh --upgrade-idle-baseline-manifest-v1
    ```
@@ -145,7 +160,7 @@ python3 ceremony_runner.py --code <installed-bundle-dir> \
     --phase steady \
     --lock-dir <lock-dir> \
     -- --capture-doc <capture_doc.json> \
-       --frozen-records <installed-bundle-dir>/frozen-records.json \
+       --frozen-records <installed-bundle-dir>/baseline-manifest/frozen-records.json \
        --captured-at <TS> \
        --source-sha <40-hex master sha recorded at Step 0> \
        --out-dir <fresh empty dir>

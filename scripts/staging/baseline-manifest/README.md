@@ -103,9 +103,16 @@ transition in the frozen `installer.py`.
 
 ```
 # repo-side (owner builds and records the two printed shas):
-python ceremony_bundle.py OUTPUT_DIR
-#   -> ceremony-bundle.tar (deterministic USTAR, mode 0o400, sorted
-#      members) + capture-manifest.json (sorted compact JSON)
+python ceremony_bundle.py LINUX_KERNEL OUTPUT_DIR LINUX_RENEWER \
+    LINUX_STORY_PROBE
+#   -> ceremony-bundle.tar: the COMPLETE runtime tree per the reviewed
+#      fixture nats-rollout-preservation/baseline_manifest_successor_fixture.json
+#      (108 members; deterministic USTAR, mode 0o400, sorted members) +
+#      capture-manifest.json (sorted compact JSON); every member sha is
+#      verified against the fixture fail-closed before any output is written
+#   -> root-launch-baseline-manifest.sh: the launcher template with the
+#      three build-time placeholders filled (owner fills only
+#      __CEREMONY_BUNDLE_PATH__ — the node-side tar location)
 #   -> prints CEREMONY_BUNDLE_SHA256= and CEREMONY_CAPTURE_MANIFEST_SHA256=
 
 # node-side (owner applies the bundle per the approved runbook):
