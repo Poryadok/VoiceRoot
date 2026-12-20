@@ -67,12 +67,57 @@ lines 443–488): each route accepts only the reviewed installed binding and
 writes its own receipt (`upgrade-idle-<route>.json`) + preserved marker
 (`code-baseline-manifest-preserved` for this route).
 
-HONEST BOUNDARY: the route handler, its receipt and the marker are the P3
-owner-gated node custody transition (runbook §2 P2 note) — they are NOT part
-of the P2 package and do not exist yet in the frozen tooling. The owner
-executes this transition node-side following the frozen precedent; the
-assistant does not fabricate the handler command. Before install: sha256 pins
-verified; node `stage-b-runner.py` permissions/ownership unchanged.
+**STATUS UPDATE 2026-12-20**: The route handler is now MERGED (PR #1271,
+commit 7361db14b0b9). The handler accepts the installed 81-member cohort
+binding `78f5532cfc06766e5482caf402a6a0d30c7d47255f1fc441a43149132859546b`
+(verified on STG node via read-only probe).
+
+**Instantiating the launcher** (repo-side, after Step 0):
+
+1. From the Step 0 output, record `CEREMONY_BUNDLE_SHA256` and
+   `CEREMONY_BUNDLE_BYTES` (the tar size in bytes).
+
+2. Get the file list from the bundle:
+   ```powershell
+   tar -tf <OUTPUT_DIR>\ceremony-bundle.tar
+   ```
+   This should list exactly the files in `ceremony_bundle.py:RUNTIME_FILES`.
+
+3. Copy `scripts/staging/nats-rollout-preservation/root-launch-baseline-manifest.template.sh`
+   and replace the placeholders:
+   - `__CEREMONY_BUNDLE_SHA256__` → the SHA from Step 0
+   - `__CEREMONY_BUNDLE_BYTES__` → the byte count from Step 0
+   - `__CEREMONY_BUNDLE_FILES__` → Python list literal of the file names from step 2
+   - `__CEREMONY_BUNDLE_PATH__` → the path where you'll place the bundle on the node
+     (e.g., `/home/pmd/ceremony-bundle/ceremony-bundle.tar`)
+
+4. Copy the bundle tar and the instantiated launcher to the node:
+   ```powershell
+   scp -i C:\Users\Sergey\.ssh\voice_staging_ed25519 <OUTPUT_DIR>\ceremony-bundle.tar pmd@192.168.0.109:~/ceremony-bundle/
+   scp -i C:\Users\Sergey\.ssh\voice_staging_ed25519 root-launch-baseline-manifest.sh pmd@192.168.0.109:~/ceremony-bundle/
+   ```
+
+5. On the node (euid-0, owner-executed):
+   ```bash
+   sudo bash ~/ceremony-bundle/root-launch-baseline-manifest.sh --upgrade-idle-baseline-manifest-v1
+   ```
+
+The launcher will:
+- Verify root custody of `/var/lib/voice-nats-preservation`
+- Verify source custody (uid 1000, no group-write, size match, sha256 match)
+- Extract the bundle to a new `rollout-code-<uuid>` directory with mode 0o400
+- Verify the capture-manifest.json member hashes
+- Execute `installer.py --upgrade-idle-baseline-manifest-v1` which will:
+  - Verify the installed binding matches `INSTALLED_COHORT_BINDING`
+  - Acquire the operation lock
+  - Verify marker phase=active, no known*Operation keys
+  - Verify retirement closure
+  - Verify directory trust (inbox mode 0o1730, no world-write)
+  - Swap the code (preserve old as `code-installed-78f5532c-baseline-manifest-preserved`)
+  - Write receipt `upgrade-idle-baseline-manifest-v1.json`
+  - Print `NATS_ROLLOUT_BRIDGE=UPGRADED_IDLE_BASELINE_MANIFEST_V1_KEYS_POLICY_HISTORY_PRESERVED`
+
+Before install: sha256 pins verified; node `stage-b-runner.py` permissions/ownership unchanged.
 
 ## Step 2 — Phase 1 capture (owner, node; read-only probe)
 
