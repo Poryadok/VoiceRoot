@@ -491,6 +491,15 @@ def upgrade_idle_full23_installed_cohort_v1(code):
     _upgrade_idle_transition(code,INSTALLED_COHORT_BINDING,'idle-full23-installed-cohort-v1','installed-78f5532c-full23',
         'NATS_ROLLOUT_BRIDGE=UPGRADED_IDLE_FULL23_INSTALLED_COHORT_V1_HISTORY_PRESERVED')
 
+def upgrade_idle_baseline_manifest_v1(code):
+    """Exact installed 78f5532c predecessor to the baseline-manifest bundle.
+    
+    The baseline-manifest ceremony tooling is installed as a new code custody
+    transition following the --upgrade-idle-* precedent (README:443-488).
+    """
+    _upgrade_idle_transition(code,INSTALLED_COHORT_BINDING,'idle-baseline-manifest-v1','installed-78f5532c-baseline-manifest',
+        'NATS_ROLLOUT_BRIDGE=UPGRADED_IDLE_BASELINE_MANIFEST_V1_KEYS_POLICY_HISTORY_PRESERVED')
+
 SERVICE='''[Unit]
 Description=Voice NATS preservation fixed request bridge
 After=docker.service k3s.service
@@ -569,8 +578,9 @@ def install(code,policy_path):
     print('NATS_ROLLOUT_BRIDGE=INSTALLED')
 
 if __name__=='__main__':
-    if len(sys.argv)!=2:raise SystemExit('usage: installer.py ROOT_PRIVATE_POLICY_JSON | --upgrade-idle-full23-installed-cohort-v1 | --upgrade-idle-gis-installed-cohort-v1 | --upgrade-idle-installed-cohort-v1 | --upgrade-idle-tt-resource-fencing-v1 | --upgrade-v4 | --upgrade-v5 | --upgrade-v6 | --upgrade-v7 | --upgrade-v8 | --upgrade-idle | --upgrade-idle-ceccb-v1 | --upgrade-idle-source-capture-v1 | --upgrade-idle-search-bootstrap-v1 | --upgrade-idle-expiry-reset-v1 | --upgrade-idle-media-v1 | --upgrade-idle-story-fixture-v1')
-    if sys.argv[1]=='--upgrade-idle-full23-installed-cohort-v1':upgrade_idle_full23_installed_cohort_v1(Path(__file__).resolve().parents[1])
+    if len(sys.argv)!=2:raise SystemExit('usage: installer.py ROOT_PRIVATE_POLICY_JSON | --upgrade-idle-baseline-manifest-v1 | --upgrade-idle-full23-installed-cohort-v1 | --upgrade-idle-gis-installed-cohort-v1 | --upgrade-idle-installed-cohort-v1 | --upgrade-idle-tt-resource-fencing-v1 | --upgrade-v4 | --upgrade-v5 | --upgrade-v6 | --upgrade-v7 | --upgrade-v8 | --upgrade-idle | --upgrade-idle-ceccb-v1 | --upgrade-idle-source-capture-v1 | --upgrade-idle-search-bootstrap-v1 | --upgrade-idle-expiry-reset-v1 | --upgrade-idle-media-v1 | --upgrade-idle-story-fixture-v1')
+    if sys.argv[1]=='--upgrade-idle-baseline-manifest-v1':upgrade_idle_baseline_manifest_v1(Path(__file__).resolve().parents[1])
+    elif sys.argv[1]=='--upgrade-idle-full23-installed-cohort-v1':upgrade_idle_full23_installed_cohort_v1(Path(__file__).resolve().parents[1])
     elif sys.argv[1]=='--upgrade-idle-gis-installed-cohort-v1':upgrade_idle_gis_installed_cohort_v1(Path(__file__).resolve().parents[1])
     elif sys.argv[1]=='--upgrade-idle-installed-cohort-v1':upgrade_idle_installed_cohort_v1(Path(__file__).resolve().parents[1])
     elif sys.argv[1]=='--upgrade-idle-tt-resource-fencing-v1':upgrade_idle_tt_resource_fencing_v1(Path(__file__).resolve().parents[1])
