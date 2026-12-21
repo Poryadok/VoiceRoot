@@ -156,7 +156,7 @@ The launcher will:
 - Execute `installer.py --upgrade-idle-baseline-manifest-v1` which will:
   - Verify the installed binding matches `INSTALLED_COHORT_BINDING`
   - Acquire the operation lock
-  - Verify marker phase=active, no known*Operation keys
+  - Marker gate: require phase=active and no known*Operation keys, EXCEPT the exact frozen media-abort marker anchored in runbook §4 (uid `cbafb90c-6974-4642-86d6-09b2eef1c843`, rv 4817027, the exact 5-key data); only that exact shape defers to the retirement-closure check below. Any drift, extra key, other operation, or other route keeps the coarse refusal.
   - Verify retirement closure
   - Verify directory trust (inbox mode 0o1730, no world-write)
   - Swap the code (preserve old as `code-installed-78f5532c-baseline-manifest-preserved`)
