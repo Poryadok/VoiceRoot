@@ -37,6 +37,34 @@ commands, no node mutation, never sudo; node `stage-b-runner.py` stays
 workloads; GIS provenance record (operation `d859e8ed8238`) coexists; frozen
 paths archived LAST.
 
+## Node prerequisites (discovered 2026-12-21, assistant read-only probe)
+
+The node `/usr/bin/python3` (Debian 13 trixie, 3.13.5) has NO PyYAML and no
+pip (`yaml MISSING ModuleNotFoundError`; `python3 -m pip` → no module named
+pip). The Step 3 chain (`ceremony_runner.py` → `ceremony_cli.py` →
+`loader.py`) imports `yaml`, so the owner installs the distro package
+BEFORE Step 3:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y python3-yaml
+python3 -c "import yaml; print(yaml.__version__)"   # must print 6.x
+```
+
+Standard library only; it touches no preservation file and not the frozen
+`stage-b-runner.py`. If apt fails (no network), STOP and report — never
+improvise an alternative install path.
+
+The three owner-supplied binaries were verified present, ELF, pmd-readable,
+and byte-identical to the fixture pins on the node on 2026-12-21 (read-only
+`sha256sum`): `nats-known-baseline/kernel`
+`9fced2b6eb7ca33d744ceceb1550774ee7a3a6f423c1a3561ab2d3afba107548`,
+`nats-rollout-preservation/bootstrap-renewer`
+`618f1f78e650d19c4948c1d08741ed625c6f9aa706159219dbf11c785a56237c`,
+`nats-rollout-preservation/story-current4-probe`
+`88b6c89b9e57d028c5371db3faaea9eec4624223f54204b59056525f6971f53a`, all
+under `/var/lib/voice-nats-preservation/installed/code/`.
+
 ## Step 0 — Build the ceremony bundle (repo-side)
 
 From the repo root at the revision to be recorded as `--source-sha`
@@ -103,7 +131,10 @@ binding `78f5532cfc06766e5482caf402a6a0d30c7d47255f1fc441a43149132859546b`
    (e.g. `/home/pmd/ceremony-bundle/ceremony-bundle.tar`), unknown at build
    time:
    ```powershell
-   (Get-Content <OUTPUT_DIR>\root-launch-baseline-manifest.sh -Raw -Encoding UTF8).Replace('__CEREMONY_BUNDLE_PATH__','/home/pmd/ceremony-bundle/ceremony-bundle.tar') | Set-Content -NoNewline -Encoding utf8 <OUTPUT_DIR>\root-launch-baseline-manifest.sh
+   python -c "from pathlib import Path; p = Path(r'<OUTPUT_DIR>\root-launch-baseline-manifest.sh'); t = p.read_text(encoding='utf-8'); assert t.count('__CEREMONY_BUNDLE_PATH__') == 1; p.write_bytes(t.replace('__CEREMONY_BUNDLE_PATH__', '/home/pmd/ceremony-bundle/ceremony-bundle.tar').encode('utf-8'))"
+    # ^ BOM-safe instantiation (PowerShell 5.1 Set-Content -Encoding utf8
+    # writes a BOM that breaks the bash shebang). Verify no BOM/placeholder:
+    python -c "b = open(r'<OUTPUT_DIR>\root-launch-baseline-manifest.sh','rb').read(); print('BOM' if b.startswith(b'\xef\xbb\xbf') else 'no-BOM'); print('placeholder-left' if b'__CEREMONY' in b else 'all-filled')"
    ```
 
 2. Copy the bundle tar and the instantiated launcher to the node:
@@ -154,17 +185,26 @@ Verify: stderr `PROBE-DONE resolved=9 unresolved=0` (or record any unresolved
 
 ## Step 3 — Phase 2 candidate (owner, node, euid-0)
 
-```
-python3 ceremony_runner.py --code <installed-bundle-dir> \
+```bash
+mkdir -p ~/ceremony-bundle/lock
+sudo /usr/bin/python3 /var/lib/voice-nats-preservation/installed/code/baseline-manifest/ceremony_runner.py \
+    --code /var/lib/voice-nats-preservation/installed/code \
     --pin <CEREMONY_CAPTURE_MANIFEST_SHA256> \
     --phase steady \
-    --lock-dir <lock-dir> \
-    -- --capture-doc <capture_doc.json> \
-       --frozen-records <installed-bundle-dir>/baseline-manifest/frozen-records.json \
+    --lock-dir /home/pmd/ceremony-bundle/lock \
+    -- --capture-doc /home/pmd/ceremony-bundle/capture_doc.json \
+       --frozen-records /var/lib/voice-nats-preservation/installed/code/baseline-manifest/frozen-records.json \
        --captured-at <TS> \
        --source-sha <40-hex master sha recorded at Step 0> \
-       --out-dir <fresh empty dir>
+       --out-dir /home/pmd/ceremony-bundle/out
 ```
+
+Lock/out placement: `--lock-dir` must already exist, and neither directory
+may live under `/var/lib/voice-nats-preservation/rollout-*` — the custody
+transition globs `rollout-*` there and would misread a foreign directory
+(`checkpoint.json` missing). The owner staging area `~/ceremony-bundle/`
+is the safe location; `--out-dir` must be fresh/empty (absent is fine —
+the CLI creates it; a non-empty dir is refused `out_dir_not_empty`).
 
 Mechanics (fail-closed, `ceremony_runner.py` docstring): root gate → arg
 checks → pin verification → flock → out-dir emptiness → in-process
