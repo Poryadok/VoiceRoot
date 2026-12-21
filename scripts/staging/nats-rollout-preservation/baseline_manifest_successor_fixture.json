@@ -52,7 +52,7 @@
   "nats-rollout-preservation/guard.py": "7adbcb886645c9ee3ac5b206fcfd9d84b5127edb1f6ca8bc31fa6367f89e1c37",
   "nats-rollout-preservation/hub_bridge_identity.py": "cb0710ada6ee4a943b8a2822905788ce91bec5e46f5ae10b568adb01f3e35fbd",
   "nats-rollout-preservation/hub_bridge_unit.py": "f83caf0104d0f95fc5a4bfc848a70628fa65b323c32fe6f41419ad470f7e1cc7",
-  "nats-rollout-preservation/installer.py": "ce5a9465b0e7f08eeeaabfae293e2c09df1a6823ee5341368b2940bae936f05e",
+  "nats-rollout-preservation/installer.py": "eb71a8d51ae7604a865c3c913497841c9cd87545c8da925852b2b844f30408c6",
   "nats-rollout-preservation/migrations.py": "225a24ac898e9958932ca6bd427401745d750f170a48b7edd450e42c718502a2",
   "nats-rollout-preservation/native_store.py": "3f9b177ecbcec7463801ba3ed44724c3068696482804d4d586696a305da813c0",
   "nats-rollout-preservation/nats_active_contract.py": "cbc308c8122e23c275555207517913ea560dd3ee7bda558ab5b03668343d9343",

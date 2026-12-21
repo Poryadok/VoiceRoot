@@ -151,6 +151,13 @@ nats-rollout-preservation/v8_upgrade.py
 nats-rollout-preservation/workflow_entry.py
 '''.split())
 BASELINE_MANIFEST_TARGET_PROJECTION='875ff3cbd1f334432defdd04cb66268b2b36e0af7336c1a1be52579a40d3e9f1'
+# Runbook §4 anchor (EXECPLAN_stg_baseline_m11_ceremony_20261218.md): the October media-abort HALT
+# froze this generation marker. The baseline-manifest route defers its coarse live-operation marker
+# gate to the precise retirement-closure gate ONLY for this exact frozen shape (uid + full 5-key data
+# dict); any drift, extra key, other operation or other route keeps the coarse gate. Pinning the
+# literal is the custody point; baseline_marker_gate_test.py pins consistency with the retirement module.
+BASELINE_MANIFEST_FROZEN_MARKER_UID='cbafb90c-6974-4642-86d6-09b2eef1c843'
+BASELINE_MANIFEST_FROZEN_MARKER_DATA={'dataPVC':'voice-nats-jsdata-d20261014a83c5bdb','generation':'r20260930a4','knownRolloutOperation':'0e2be62a3326','phase':'rollout-capturing','previousGeneration':'r20260930a3'}
 
 # Closed source predecessor, not an assertion about the actual installed host.
 # Unchanged members/binaries must exactly match the reviewed successor bundle.
@@ -411,6 +418,13 @@ def upgrade(code,version='v4'):
     print('NATS_ROLLOUT_BRIDGE=UPGRADED_'+version.upper()+'_KEYS_POLICY_PRESERVED')
 
 
+def _frozen_baseline_manifest_marker(marker):
+    # Exact runbook §4 frozen media-abort shape: uid + full 5-key data dict equality.
+    # Any drift, extra key or other operation returns False, keeping the coarse gate.
+    return (marker.get('metadata',{}).get('uid')==BASELINE_MANIFEST_FROZEN_MARKER_UID
+            and marker.get('data')==BASELINE_MANIFEST_FROZEN_MARKER_DATA)
+
+
 def _upgrade_idle_transition(code,predecessor,version,previous_version,result):
     # The retired operation is historical evidence, never repaired or adopted.
     import operator_retirement as retirement
@@ -420,7 +434,11 @@ def _upgrade_idle_transition(code,predecessor,version,previous_version,result):
     with operation_lock():
         marker=kube.get('configmap','voice-nats-generation')
         if marker['data'].get('phase')!='active' or any(k in marker['data'] for k in ('knownRolloutOperation','knownBaselineOperation')):
-            raise Blocked('bridge_upgrade_live_operation_present')
+            # M11 route amendment (runbook §4): the frozen media-abort marker is the expected
+            # pre-ceremony state, so defer ONLY for that exact shape to the precise retirement-
+            # closure gate below; every other marker/route keeps the coarse refusal.
+            if not (version=='idle-baseline-manifest-v1' and _frozen_baseline_manifest_marker(marker)):
+                raise Blocked('bridge_upgrade_live_operation_present')
         closure=None;checkpoints={}
         for base in guard.ROOT.glob('rollout-*'):
             if root_cli.rollout_directory_kind(base)=='capture':continue

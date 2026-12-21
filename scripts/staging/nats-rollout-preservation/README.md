@@ -495,7 +495,13 @@ its own `upgrade-idle-baseline-manifest-v1.json` receipt and
 re-baseline ceremony tooling (baseline-manifest package + ceremony runner
 artifacts) as a new code custody transition following the same strict idle
 transition discipline. All existing idle, closure, marker, queue, journal,
-policy, recovery-key, witness and history checks still apply. The owner applies
+policy, recovery-key, witness and history checks still apply. The one
+marker-gate refinement: the October media-abort HALT left the generation
+marker frozen (runbook §4; uid `cbafb90c-6974-4642-86d6-09b2eef1c843`, rv
+4817027, exact 5-key data), so for this route and this exact shape the coarse
+live-operation marker refusal defers to the precise retirement-closure gate;
+any drifted, extra-key or other-operation marker and every other route keep
+the coarse refusal, and a missing or non-terminal closure still blocks. The owner applies
 the bundle from the repo copy on the node; sha256 pins are verified before
 install; node `stage-b-runner.py` permissions/ownership are unchanged.
 
