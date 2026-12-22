@@ -544,7 +544,13 @@ DEFER the re-pin to M11 ship time** — R1 must NOT touch `installer.py:153` (re
 belongs to the planned M11 ceremony-bundle rebuild: fixture regeneration + constant re-pin,
 recorded in the M11 runbook step). No CI workflow runs this test (targeted module lists
 only), so the drift red does not block PR CI-green; the M11 bundle builder's fail-closed
-`bundle_member_drift` holds the safety net. The other claims stand: `root_main_test.py` uses
+`bundle_member_drift` holds the safety net. **SUPERSEDED (M7, 2026-12-23): BOTH the
+deferral AND the CI fact above were WRONG.** `ci-script-tests (staging)` DOES run this test
+(`make ci-script-tests-staging` → `nats-rollout-preservation-test` →
+`scripts/ci/nats-rollout-preservation_test.sh`; PR #1274 head 715de8ca: Ran 1533,
+failures=1 = exactly this drift oracle). Deferring would have left master red after merge
+and broken Stage-B qualification (needs a green qualifying push run). The re-pin is IN this
+PR (commit 4b62634d); see the M7 section. The other claims stand: `root_main_test.py` uses
 fake values (`'new-stage'`) + the pin as the CAPTURED value; `bundle_source_test` builds its
 own fixture bundle; `installer.py:172` lists `stage_runtime.py` as a bundle MEMBER (a file
 inventory, not a sha pin — content change, not membership change). The new sha is absorbed by
@@ -653,6 +659,68 @@ absent-default `{}` keeps October flows byte-identical. Findings + dispositions:
    diff; unreachable-wrong today).** Disposition defer-with-reason: folds into the recorded
    runner follow-up milestone (the literal becomes a lie once the evolved family lands).
 
+### M7 — fixture re-pin IN this PR (2026-12-23)
+
+**Trigger — corrected CI fact.** CI triage of PR #1274 head `715de8ca` showed
+`ci-script-tests (staging)` failing with `Ran 1533, failures=1` — exactly
+`baseline_manifest_route_test.test_repo_tree_bytes_match_fixture` (drift oracle, live
+`58c9cded…` vs pinned `32dbb3e6…`). The M5-era claim "no CI workflow runs this test" was
+WRONG: `make ci-script-tests-staging` → `nats-rollout-preservation-test` (Makefile:568) →
+`scripts/ci/nats-rollout-preservation_test.sh` runs the full preservation suite including
+the oracle. Deferring the re-pin to M11 would have left master red after merge and broken
+Stage-B qualification (needs a green qualifying push run). Decision (autonomous): re-pin IN
+this PR — precedent: #1273 updated the fixture installer pin in the same PR. The other two
+reds (`owned-enrollment` = `target8 Go image identity mismatch`,
+`owned-nats-contract-preservation` = `fixture_capture_binary_too_large`) are exactly the
+recorded master-baseline infra classes (c24) — debt-red precedent applies; neither touches
+any PR file.
+
+**Re-pin mechanics (computed, not guessed).** Exactly 6 mismatched members — all R1 runtime
+files; test files/README are not bundle members; the 3 "missing" members are owner-supplied
+node binaries the oracle skips. `_name_hash` (size gate `6e438f3c…`) is names-only →
+UNCHANGED. `_projection_hash` includes sha values (installer member excluded) →
+`installer.py:153 BASELINE_MANIFEST_TARGET_PROJECTION` re-anchored
+`875ff3cb…` → `ee66fd342048d6e0e04f0cbfd2d4ae69c34616d5ae7954358997cd1d1b36fc41`, plus the
+independent test literal (`baseline_manifest_route_test.py:34`). Editing installer.py changes
+its own sha → fixture installer pin `eb71a8d5…` → `510f3cd8…`. Order applied: 6 fixture
+shas → new projection (excl. installer) → `installer.py:153` → new installer sha → fixture
+installer pin → test literal. No regeneration script exists (manual edit, same as #1273).
+
+**Member re-pins (pin → live):** stage_runtime.py `32dbb3e6`→`58c9cded`, compiler.py
+`15f22104`→`28e96f95`, errors.py `11aad5ac`→`f9f424e7`, normalize.py `9dba1b60`→`1c656874`,
+operator_retirement.py `8fb11956`→`20a1cc85`, runtime_stage.py `0f169f0e`→`b9fedfdd`.
+
+**Deliberately untouched:** the 108-member name hash (names-only); the 3 node-binary pins
+(re-verified equal to the closed predecessor fixture); the predecessor/cohort fixtures
+(`installed_cohort_predecessor/successor_fixture.json`, `full23/gis_cohort_successor_fixture.json`)
+and `testdata/expired-recovery-v9..v14-manifest.json` — closed historical sources; the
+October historical pins `root_main.py:342` (`0a79beea…`) + `stage-b-runner.py:342`
+(`78f5532c…`); the old M11 ExecPlan mention of `875ff3cb…` (history).
+
+**Commit:** `4b62634d9291` (3 files, +9/−9: fixture 7 lines, installer.py:153, test literal),
+pushed = PR #1274 head.
+
+**Verification (canonical docker, M5 method, git-archive volumes):**
+- Host consistency check: all 108 repo members match live bytes; projection == installer
+  constant == test literal; name hash unchanged; binaries == predecessor; fixture installer
+  pin == live installer bytes.
+- `baseline_manifest_route_test` Ran 10 OK in-container (incl. the CI-failing drift oracle).
+- Symmetric subset-diff, identical fixed suite (CI final block: ALL preservation `*_test.py`
+  incl. the 3 PG modules + `staging_p3_auxiliary_image_test` + `controller_test
+  root_main_test docker_runtime_test stage_runtime_test`), volume `r1base_vol` (715de8ca)
+  vs `r1repin_vol` (4b62634d), `TMPDIR=/wtmp`, `--network none`:
+  **VERDICT — the ONLY delta is the fixture-drift FAIL flipping to PASS; ZERO regression.**
+  BASE `Ran 1536, FAILED (failures=1, errors=84, skipped=13)`; NEW `Ran 1536,
+  FAILED (errors=84, skipped=13)` (failures=0). Verdict-line set diff (FAIL:/ERROR: lines,
+  sorted-unique): exactly ONE line differs — `<= FAIL: test_repo_tree_bytes_match_fixture`
+  (base-only; gone in NEW). ERROR-set comparison: 84 lines each, **0 differences** (the
+  identical recorded env baseline — go-missing / synthetic-issuer / qualified-binaries /
+  PG-container classes). Blocks 2 (`staging_p3_auxiliary_image_test` 7 OK) + 3
+  (`controller/root_main/docker_runtime/stage_runtime` 49 OK): identical, exit 0 both sides.
+  BLOCK1_EXIT=1 on both (unittest exits 1 on the 84 env errors — unchanged). The re-pin changed
+  nothing except silencing the drift oracle, exactly as intended. (`repin_base_full.txt` /
+  `repin_new_full.txt`, 256634 / 254908 bytes.)
+
 ## Milestones
 
 - [x] **M0** — This ExecPlan written from scratch (c11) and committed in the worktree;
@@ -695,6 +763,11 @@ absent-default `{}` keeps October flows byte-identical. Findings + dispositions:
       (base master, head `b5651795`): https://github.com/Poryadok/VoiceRoot/pull/1274 —
       awaiting CI + owner review; TT c37; runner follow-up split to
       OPS-STG-STAGE-B-RUNNER-INVENTORY-V1 (related).)
+- [x] **M7** — Corrected CI fact + fixture re-pin IN this PR (supersedes the M4/M5
+      defer-to-M11 decisions). Commit `4b62634d9291` (6 member shas + projection
+      `ee66fd34…` + installer pin `510f3cd8…` + test literal), pushed = PR #1274 head;
+      host consistency check + in-container `baseline_manifest_route_test` 10/10 OK;
+      symmetric subset-diff verdict in §M7.
 
 ## Detailed Steps
 
@@ -876,7 +949,8 @@ absent-default `{}` keeps October flows byte-identical. Findings + dispositions:
   1777 → `encrypted_cut.directory()` custody rejection, ~58 spurious errors). R1 volume full-suite
   (`r1_vol_full2.txt`, pre-M6-fix tree): Ran 1439, FAILED (failures=1, errors=87, skipped=13). The
   sole FAIL is `baseline_manifest_route_test.test_repo_tree_bytes_match_fixture` (fixture drift —
-  triaged; re-pin deferred to M11 ship, see M4 § bundle-pin CORRECTED). The 87 errors are the env
+  triaged; re-pin deferred to M11 ship, see M4 § bundle-pin CORRECTED **[SUPERSEDED by M7:
+  the re-pin landed IN this PR, commit 4b62634d — the CI fact below was wrong]**). The 87 errors are the env
   baseline: staging_cohort_preservation 23, cohort_authorization 19, public_prepare_source 10,
   source_cache_workflow 8, bridge_composition 8, unittest-loader 5 (4 gis + root_composition_contract),
   realtime_bootstrap_composition 4, staging_prerequisites 3, native_decoder 2, and 1 each:
@@ -888,7 +962,8 @@ absent-default `{}` keeps October flows byte-identical. Findings + dispositions:
   skipped=13); master Ran 1426, FAILED (errors=87, skipped=13), failures=0 as predicted
   (the fixture pins master's sha). `subset_diff.py`: R1-ONLY = **exactly 1** = the triaged
   `test_repo_tree_bytes_match_fixture` fixture-drift FAIL (re-pin deferred to M11; not run by
-  any CI workflow); master-ONLY = 0; COMMON = 87 — the identical recorded env baseline. The
+  any CI workflow **[BOTH claims SUPERSEDED by M7 — CI DOES run it and the re-pin is in this
+  PR]**); master-ONLY = 0; COMMON = 87 — the identical recorded env baseline. The
   Ran delta +15 is fully accounted for by R1's new tests (M2 RED +3, D-3
   `capture_marker_gate_test` +10, M6 +2), all discovered and green. **VERDICT: ZERO
   REGRESSION — the M5 acceptance criterion (R1-ONLY ⊆ {fixture-drift FAIL}) is met.**
