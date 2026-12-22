@@ -162,25 +162,107 @@ cross-checked against `operator_retirement.MEDIA_ABORT_OPERATION` by a test.
 `replicas == ceremony_replicas` (0 for the frozen cohort) from the manifest lifecycle,
 instead of hardcoding `1`. The steady phase still requires `1`. Fail-closed on mismatch.
 
-**Open questions for investigation + separate review (must be resolved before GREEN):**
-  - Q1: For the historical closure, is "internal consistency + frozen pins" (D-1)
-    sufficient to preserve the original safety guarantee, or must one workload-axis check
-    stay anchored to a historical roster? (Leaning: self-consistency + pins; the
-    authority binds the pack to independently-captured CI.)
-  - Q2: Interaction with Stage B — after Stage B re-points the checkpoint to a fresh
-    baseline-reference family, do the receipt `snapshot_sha256` / `media_abort_snapshot`
-    interlocks still resolve? (Stage B mechanics are owner-gated; R1 must not assume a
-    specific Stage-B output shape, only that a self-consistent family passes.)
-  - Q3: Does re-anchoring (a)/(c) risk admitting an unreviewed workload? Mitigation: the
-    declared inventory is itself reviewed data (manifest / target), and the differential
-    oracle proves no new admission on historical negatives.
+### M1 investigation findings (2026-12-22, code-verified — resolves Q1–Q3)
+
+**Exact Step-1 gate chain (verified against source, not assumed):**
+`installer.upgrade_idle_baseline_manifest_v1:616` → `_upgrade_idle_transition:428`
+(crash loop `:446`) → `operator_retirement.idle_state:1449` (status not PASS/ROLLED_BACK)
+→ `verify_terminal:262` (`'operator_media_abort' in state`) → `verify_media_abort_terminal:1354`.
+The checkpoint's `operator_media_abort.schema` selects the branch (`:1356-1364`):
+  - `voice-media-target-monitor-reference-v1` (TODAY's state) → **monitor branch**:
+    `blocked = media_monitor_failed:1132`, whose pin loop `:1134-1136` reads
+    `media_monitor_pins() ⊇ media_restart_pins() ⊇ MEDIA_FAILED_APPLY:909`.
+    `MEDIA_FAILED_APPLY:913` pins the LOST `operator-media-target-compiled.json`
+    (1076345 B / `aab7efac…`) → bare `FileNotFoundError` (the c28 crash). Even restored,
+    `media_target_templates:1228` `set(authority['images'])!=set(IMAGE_NAMES)` is 23-vs-24
+    (Oct-15 authority predates gameintegration, added 2026-10-17) → deterministic fail.
+    **The monitor branch is unsatisfiable and is abandoned by the planned fix.**
+  - `voice-media-target-baseline-reference-v1` (Stage-B re-point target, c28 §4) →
+    **baseline branch** (`target_baseline:1360`, `prefix=MEDIA_TARGET_PREFIX`):
+    `blocked = media_target_failed:1200`, which reads ONLY `operator-media-target-blocked.json`
+    (pin `MEDIA_TARGET_BLOCKED=790a980a…`) + `operator-media-abort-progress.json`
+    (pin `MEDIA_TARGET_PROGRESS=96965ef7…`, present per inventory). It does **NOT** read
+    `MEDIA_FAILED_APPLY`, so the lost compiled file is not a crash cause here; Stage B
+    regenerates the family (incl. a fresh `operator-media-target-compiled.json`, read at
+    `:1382` as `pack`, pinned via the receipt `retained_files`). The receipt/`media_abort_snapshot`
+    interlocks (`:1363`, `:1371` `snapshot_sha256==MEDIA_ABORT_CHECKPOINT`) resolve against
+    the unchanged Oct-15 abort pins. **Q2 RESOLVED: the interlocks resolve; the baseline
+    branch is the sound path. R1 assumes no specific Stage-B byte shape, only a
+    self-consistent family + intact abort pins.**
+
+**The load-bearing workload-axis collision after Stage B is gate (d) `:1251`/`:1265`, not
+`:1228`.** In the baseline branch `media_target_templates` receives `snapshots =
+blocked['context']['snapshots']` = the sha-pinned Oct-15 blocked doc → **frozen-22**, while
+the fresh Stage-B pack has 24 deployments (gameintegration + p3-principal-jwks enter).
+`:1251 name not in snapshots` and `:1265 set(result)!=set(snapshots)` then reject the fresh
+family. `:1228` PASSES for the fresh family (authority 24 == IMAGE_NAMES 24) but is still
+anachronistic (compares captured authority to a live constant) — re-anchored for correctness,
+not for the unblock. Gates (a) `compiler.py:313` and (c) `normalize.py:116-117` (`enrolled`/
+membership = `stage.snapshots` = frozen-22) block Stage B's CAPTURE of the 24-deployment
+family; the capture marker (`runtime_stage.py:107-108`) and preflight replicas
+(`stage_runtime.py:167-168`) block Stage B's capture entry. **This is exactly the c11 scope
+"a/c/d plus the capture marker and preflight replicas."**
+
+**Q1 RESOLVED — self-consistency + pins are sufficient; no workload-axis check must stay
+anchored to a historical roster.** The roster is already pinned transitively: the blocked doc
+(`790a980a`) and abort snapshot (`MEDIA_ABORT_CHECKPOINT`) are sha-pinned historical bytes, so
+the frozen-22 roster they carry is immutable regardless of the `:1251`/`:1265` live-membership
+check. The safety guarantee of the closure is "the Oct-15 abort reached a genuine, consistent
+terminal state," proven by the pins + internal consistency (pack manifests ↔ normalized
+inventory `:1247`, `template_hashes` `:1253`, per-container image binding `:1254-1263`,
+`used==target['images']` `:1265`, CI-authority format/binding `:1222-1236`). Re-anchoring
+`:1251`/`:1265` to the pack's OWN declared inventory (not the frozen-22 snapshots) preserves
+every one of those guarantees while admitting a reviewed evolved family. Live-baseline
+correctness belongs to the manifest drift-verifier (re-arch M2/M3), which "subsumes
+membership" — the historical closure must not re-enforce a present-day roster.
+
+**Q3 RESOLVED — re-anchoring (a)/(c) does not admit unreviewed workloads.** Admission moves
+to reviewed data: the fresh family is generated by Stage B from a qualifying CI push run with
+a `staging-stack-lock` artifact (`source_authority.capture_source`), and the baseline manifest
+is human-reviewed. The re-anchored gates still fail-closed on: any Deployment not in the
+declared inventory; any image not matching the CI-bound authority (`:1236` registry/digest
+format, `:1260-1263` per-container binding); any inventory/normalized/template_hashes
+inconsistency. The differential oracle (below) + preserved fail-closed negatives prove no new
+admission on historical inputs. The declared-inventory WIRING (baseline-manifest `workloads`
+vs the compiled target's own `template_hashes`/`images` keys) is an M2/M3 implementation
+decision for separate review — M1 records the requirement (data-driven, reviewed, fail-closed),
+not the wiring.
+
+**M5-oracle impact — NONE (verified).** The re-arch M5 differential oracle (D-M5-2,
+`EXECPLAN_stg_baseline_rearchitecture_20261216.md:1180-1184`) drives ONLY the verified PURE
+frozen entry points and EXPLICITLY EXCLUDES the `media_*` terminal chains (they need
+`private_bytes`/`guard.ROOT`). Its load-bearing membership equivalence uses
+`media_abort_templates:1301-1313` (the ORIGINAL-abort branch, literal-22 at `:1312`) — a
+DIFFERENT function from `media_target_templates:1217` that R1 re-anchors. R1 does NOT touch
+`media_abort_templates`, `drift.verify`, or any oracle-driven entry point, so the oracle's
+equivalence claim is unaffected. R1's changed functions (`media_target_templates`,
+`compiler.compile`, `normalize.normalize_target`, `runtime_stage.RolloutStage.capture`,
+`stage_runtime.preflight`) live in the oracle-excluded zone, retained by their own frozen
+tests (`media_abort_test.py`, `media_monitor_recovery_test.py`, `baseline_manifest_route_test.py`,
+…) until the M11 archive. **R1 MUST update those frozen tests to the new intended semantics
+and PRESERVE every fail-closed negative** (M2/M5); that, plus the untouched oracle, is the
+safety envelope.
+
+**Sequencing (honest, recorded so it is not rediscovered late):** R1 alone does NOT unblock
+Step-1 — against TODAY's monitor-schema checkpoint the closure still dies on the lost file
+(monitor branch). The unblock is R1 (code prerequisite) + Stage B (owner ceremony: fresh
+24-name authority + fresh family + checkpoint re-point to `baseline-reference-v1`, which
+leaves the unsatisfiable monitor branch and the lost file behind). Stage B's capture is
+itself gated by R1's D-2/D-3/D-4. So: merge R1 → CI green → new runbook → owner Stage B →
+Step-1 closure (baseline branch) passes → Phases 1-7 → STAGING deploy resume.
+
+**Out-of-scope defect (kept separate, NOT smuggled in):** the monitor branch's bare
+`FileNotFoundError` instead of a clean `controller.Blocked` (c28 §1) is an error-handling
+defect, not a workload-axis gate; converting it does not unblock anything (the monitor branch
+is abandoned by Stage B). Tracked separately; only folded in if separate review requires it.
 
 ## Milestones
 
-- [ ] **M0** — This ExecPlan written from scratch (c11) and committed in the worktree;
-      TT checkpoint. (This commit.)
-- [ ] **M1** — Investigation: resolve Q1–Q3 against the code + the re-architecture M5
+- [x] **M0** — This ExecPlan written from scratch (c11) and committed in the worktree;
+      TT checkpoint. (Commit `ad1a510`, pushed; TT c30.)
+- [x] **M1** — Investigation: resolve Q1–Q3 against the code + the re-architecture M5
       oracle + the manifest schema; record decisions D-1..D-4 final form. No code.
+      (Findings above, 2026-12-22; Q1–Q3 resolved, oracle impact NONE.)
 - [ ] **M2** — RED: tests for the re-anchored closure (`media_target_templates`
       self-consistency + pins; the `:1228`/`:1251`/`:1265` re-anchor) and gates (a)/(c)
       data-driven enrollment/membership. Confirm they fail against the current gates.
@@ -210,9 +292,9 @@ instead of hardcoding `1`. The steady phase still requires `1`. Fail-closed on m
 ## Validation
 
 - [ ] Targeted closure/gate tests pass (M2→M3, M4).
-- [ ] Differential oracle: re-anchored gates == frozen verdicts on all historical inputs
-      (HALT on successor cluster; identical frozen-22 renders; identical fail-closed
-      negatives).
+- [ ] M5 differential oracle STAYS GREEN unchanged (M1 verified: R1 touches no oracle-driven
+      entry point; `media_abort_templates`/`drift.verify` untouched). R1's safety envelope is
+      the PRESERVED fail-closed negatives in the frozen `media_*` tests it updates (M2/M5).
 - [ ] Full preservation suite: ERROR/FAIL line-set subset-diff vs master is a subset of
       the recorded baseline (zero regression), canonical docker
       (`voice-staging-py312-yaml`, `--network none`).
@@ -222,26 +304,39 @@ instead of hardcoding `1`. The steady phase still requires `1`. Fail-closed on m
 
 ## Progress
 
-- [x] M0 — ExecPlan written from scratch, committed in worktree.
-- [ ] M1 — Investigation (Q1–Q3).
+- [x] M0 — ExecPlan written from scratch, committed in worktree (`ad1a510`, pushed; TT c30).
+- [x] M1 — Investigation (Q1–Q3 resolved; findings above; M5-oracle impact NONE).
 - [ ] M2–M6 — as above.
 
 ## Decisions
 
 - Route = R1 (c11 owner authorization). Admission-set (c1/c2) and design note `89045a02`
   are superseded and NOT reused.
-- D-1: historical closure re-anchored to frozen pins + internal consistency (not live
-  `IMAGE_NAMES`, not hardcoded frozen-22 membership). Live baseline correctness belongs to
-  the manifest-driven drift-verifier.
-- D-2: gates (a)/(c) read the declared workload inventory, not `stage.snapshots`.
-- D-3: capture marker defers only for the exact frozen ceremony shape (Path A analogue).
-- D-4: preflight replicas are lifecycle data (`ceremony_replicas`), steady still `1`.
+- D-1 (refined by M1): the load-bearing collision is `media_target_templates:1251`/`:1265`
+  (fresh 24-pack vs sha-pinned Oct-15 frozen-22 `snapshots`), re-anchored to the pack's OWN
+  declared inventory + internal consistency. `:1228` (authority vs live `IMAGE_NAMES`) PASSES
+  for the fresh 24-family but is anachronistic — re-anchored for correctness, not the unblock.
+  Historical pins (`MEDIA_ABORT_CHECKPOINT`, `MEDIA_TARGET_BLOCKED=790a980a`,
+  `MEDIA_TARGET_PROGRESS=96965ef7`, receipt fields) stay. Live baseline correctness belongs to
+  the manifest drift-verifier. R1 does NOT touch `media_abort_templates:1301` (original-abort
+  branch) → M5 oracle unaffected.
+- D-2: gates (a) `compiler.py:313` / (c) `normalize.py:116-117` read the declared workload
+  inventory (data-driven, reviewed, fail-closed), not `stage.snapshots`. Wiring (manifest
+  `workloads` vs target `template_hashes`/`images`) = M2/M3 + review decision.
+- D-3: capture marker `runtime_stage.py:107-108` defers only for the exact frozen ceremony
+  shape (Path A analogue), fail-closed on drift.
+- D-4: preflight replicas `stage_runtime.py:167-168` are lifecycle data (`ceremony_replicas`),
+  steady still `1`.
 - This PR is repo-side only; Stage B and the ceremony remain owner-gated and separate.
+  Unblock = R1 + Stage B (checkpoint re-point to `baseline-reference-v1` leaves the
+  unsatisfiable monitor branch + lost file behind); R1 alone does not unblock Step-1.
 
 ## Risks And Follow-Ups
 
-- Risk: re-anchoring could weaken a safety check. Mitigation: differential oracle +
-  fail-closed negatives + two review rounds; Q1 explicitly gates the decision.
+- Risk: re-anchoring could weaken a safety check. Mitigation (M1-refined): the M5 oracle is
+  NOT the envelope here (R1 touches no oracle-driven function); the envelope is the PRESERVED
+  fail-closed negatives in the frozen `media_*` tests R1 updates + the untouched historical
+  pins + two adversarial review rounds. Q1/Q3 resolved above gate the decision.
 - Risk: R1 alone does not unblock Step 1 — the missing compiled file still requires
   Stage B (fresh family). R1 is the necessary code prerequisite, not the whole fix.
   Recorded so it is not discovered late.
