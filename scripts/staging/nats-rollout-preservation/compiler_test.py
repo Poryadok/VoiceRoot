@@ -30,10 +30,28 @@ class CompilerTest(unittest.TestCase):
         self.assertEqual(pack['target']['manifest_sha256'],compiler.digest(pack['manifests']))
         self.assertEqual(original['spec']['template']['spec']['containers'][0]['image'],'IMAGE_PLACEHOLDER')
     def test_reserved_nats_resources_and_unenrolled_target_rejected(self):
-        for row in ({'kind':'ConfigMap','metadata':{'name':'voice-nats-generation','namespace':'voice-staging'}},
-                    dict(deployment(),metadata={'name':'voice-game','namespace':'voice-staging'})):
-            with self.subTest(kind=row['kind']):
-                with self.assertRaises(Blocked):self.compile([row])
+        # Each rejection is pinned to its EXACT fail-closed code: a reserved voice-nats
+        # resource halts at the reserved-resource check; an undeclared Deployment (its
+        # name absent from the `images`-derived declared inventory) halts at the
+        # declared-inventory check — NOT at the image-pin loop.
+        cases=(({'kind':'ConfigMap','metadata':{'name':'voice-nats-generation','namespace':'voice-staging'}},
+                'rollout_compile_reserved_resource'),
+               (dict(deployment(),metadata={'name':'voice-game','namespace':'voice-staging'}),
+                'rollout_compile_unenrolled_deployment'))
+        for row,code in cases:
+            with self.subTest(code=code):
+                with self.assertRaisesRegex(Blocked,code):self.compile([row])
+    def test_declared_deployment_with_unpinned_container_is_rejected(self):
+        # R1 gate (a) fail-closed branch (the pin-loop backstop): a Deployment whose NAME
+        # IS declared (present among the `images` keys) but whose container key is missing
+        # from `images` still halts — via rollout_compile_image_unpinned, distinct from the
+        # rollout_compile_unenrolled_deployment above. Pins the pin loop independently.
+        row=deployment()  # voice-gateway, container 'gateway'
+        row['spec']['template']['spec']['containers'].append({'name':'sidecar','image':'IMAGE_PLACEHOLDER'})
+        # `images` declares voice-gateway/gateway but NOT voice-gateway/sidecar.
+        with self.assertRaisesRegex(Blocked,'rollout_compile_image_unpinned'):
+            compiler.compile_target(self.source,[row],'example.invalid','b'*40,'images-only',['gateway'],
+              {'voice-gateway/gateway':IMAGE},{'streams':[],'consumer_pairs':[]},{'voice-gateway'},['deploy/nats/acl-intent.yaml'])
     def test_declared_family_compiles_despite_stale_enrolled_roster(self):
         # R1 gate (a): the authenticated CI source declares the evolved family; the
         # successors (here voice-admin, voice-gameintegration; voice-p3-principal-jwks
@@ -41,13 +59,17 @@ class CompilerTest(unittest.TestCase):
         # orthogonal to name membership) did not exist in the stale frozen roster the
         # caller supplies as `enrolled`. The compiler must admit the source-declared
         # family; a stale `enrolled` name list must not structurally reject it. The
-        # non-circular declared-inventory anchor is the image pins: every compiled
-        # container must be pinned in `images` and used_images==images (:316-323), so
-        # an undeclared deployment still halts via rollout_compile_image_unpinned
-        # (test_reserved_nats_resources_and_unenrolled_target_rejected: voice-game has
-        # no pin). The exact re-anchor locus (compiler site vs the ceremony runner
-        # supplying the declared inventory) is a recorded review decision; this RED
-        # pins the requirement either way: the declared family must compile.
+        # non-circular declared-inventory anchor is the `images` pins: a Deployment whose
+        # name is absent from the images-derived declared inventory halts via
+        # rollout_compile_unenrolled_deployment (pinned in
+        # test_reserved_nats_resources_and_unenrolled_target_rejected: voice-game), and a
+        # DECLARED deployment with a missing container pin halts via
+        # rollout_compile_image_unpinned (pinned in
+        # test_declared_deployment_with_unpinned_container_is_rejected). The production
+        # Stage-B runner still supplies the frozen-22 `images`/`enrolled`, so this re-anchor
+        # is necessary-but-not-sufficient on that path; the residual block and the runner
+        # follow-up are recorded in the ExecPlan (M6 round-1 Finding 1). This RED pins the
+        # requirement either way: the declared family must compile.
         family=['voice-admin','voice-developer-portal','voice-gateway','voice-gameintegration',
                 'voice-realtime','voice-social','voice-user','voice-web']
         frozen={'voice-developer-portal','voice-gateway','voice-realtime','voice-social',

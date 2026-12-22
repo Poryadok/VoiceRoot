@@ -247,13 +247,19 @@ tests (`media_abort_test.py`, `media_monitor_recovery_test.py`, `baseline_manife
 and PRESERVE every fail-closed negative** (M2/M5); that, plus the untouched oracle, is the
 safety envelope.
 
-**Sequencing (honest, recorded so it is not rediscovered late):** R1 alone does NOT unblock
+**Sequencing (honest, recorded so it is not rediscovered late; M6 round-1 Finding 1
+amendment):** R1 alone does NOT unblock
 Step-1 — against TODAY's monitor-schema checkpoint the closure still dies on the lost file
 (monitor branch). The unblock is R1 (code prerequisite) + Stage B (owner ceremony: fresh
 24-name authority + fresh family + checkpoint re-point to `baseline-reference-v1`, which
-leaves the unsatisfiable monitor branch and the lost file behind). Stage B's capture is
-itself gated by R1's D-2/D-3/D-4. So: merge R1 → CI green → new runbook → owner Stage B →
-Step-1 closure (baseline branch) passes → Phases 1-7 → STAGING deploy resume.
+leaves the unsatisfiable monitor branch and the lost file behind). **Finding 1 amendment:**
+R1's compiler re-anchor is NECESSARY-BUT-NOT-SUFFICIENT — the Stage-B runner (unchanged by
+R1) still builds `images`/`enrolled` exclusively from frozen-22 `stage.snapshots`, so even
+after R1 merges, Stage-B `prepare()` still blocks at the compiler declared-inventory check
+on the first successor. The full chain is: merge R1 → runner follow-up (successor image pins
++ declared inventory; custody-sensitive, own review, c11-gated) → CI green → new runbook →
+owner Stage B → Step-1 closure (baseline branch) passes → Phases 1-7 → STAGING deploy
+resume. Stage B's capture is itself gated by R1's D-2/D-3/D-4.
 
 **Out-of-scope defect (kept separate, NOT smuggled in):** the monitor branch's bare
 `FileNotFoundError` instead of a clean `controller.Blocked` (c28 §1) is an error-handling
@@ -337,14 +343,23 @@ stale `enrolled` roster but every container is pinned in `images`. Confirmed RED
 (`rollout_compile_unenrolled_deployment`). **The non-circular declared-inventory anchor is the `images`
 parameter, not a name list:** every compiled container must be pinned in `images` (`:316-321`) and
 `used_images==images` (`:323`). This preserves the existing fail-closed negatives WITHOUT `:313`'s frozen
-membership: `voice-game` (negative at `:32-36`) has container key `voice-game/gateway` absent from
-`images`, so it halts at `:318` `rollout_compile_image_unpinned`; the reserved `voice-nats-*` ConfigMap
-halts at `:308`; the extra-pin negative (`:37-40`) halts at `:323`. So M3 can re-anchor `:313` from the
-frozen `enrolled` to the image-pin inventory (or keep `enrolled` as a consistency assertion validated
-against the source-declared set) without losing any fail-closed path. The locus (compiler site vs the
-ceremony runner supplying the declared `enrolled`/`images` — the runner builds BOTH from `stage.snapshots`
-at `stage-b-runner.py:165-173`, so a runner-only fix must also add successor image pins) remains the
-recorded review decision; the RED pins the requirement either way.
+membership: `voice-game` (negative at `:32-36`) has a NAME absent from the `images`-derived
+declared inventory, so it halts at the declared-inventory check
+(`rollout_compile_unenrolled_deployment`) BEFORE the pin loop; the reserved `voice-nats-*`
+ConfigMap halts at the reserved-resource check; the extra-pin negative (`:37-40`) halts at
+`used_images!=images` (`rollout_compile_image_inventory_changed`). So M3 can re-anchor the
+membership test from the frozen `enrolled` to the `images`-derived `declared` inventory
+(keeping `enrolled` as a required-but-superseded parameter) without losing any fail-closed
+path. The locus was an open review decision (compiler site vs the ceremony runner supplying
+the declared `enrolled`/`images`); **M6 round-1 Finding 1 RESOLVES it — disposition (a): the
+compiler re-anchor is necessary-but-not-sufficient.** The production Stage-B runner builds
+BOTH `images` and `enrolled` exclusively from frozen-22 `stage.snapshots`
+(`stage-b-runner.py:115` reconstruct, `:121-123` validate-only, `:164-173` build, `:209`
+compile), so on that path `declared` = frozen-22 names and the first successor Deployment
+still halts at the declared-inventory check. R1 lands the compiler re-anchor; the residual
+Stage-B block + the runner change (successor image pins + declared inventory) are a tracked
+follow-up milestone inside Stage-B prep (c11-gated, own review — custody-sensitive). NOT
+implemented in R1; the PR description carries the caveat (no bare "unblock" framing).
 
 **compiler_test baseline (recorded for the M5 subset-diff).** At HEAD (before any R1 change) `compiler_test`
 in the canonical local docker shows `Ran 7 ... FAILED (errors=3)`: `test_actual_cli_canonical_full_and_app_only`
@@ -405,18 +420,32 @@ binding), same layering as gate (d). **Verified:** `normalize_test` `Ran 6 ... O
 successor RED green, the critical frozen-row negative `test_uid_reuse_and_unenrolled_deployment_veto_before_dry_run`
 (a reused uid on a FROZEN row still Halts) green, all other normalize tests green.
 
-**Gate (a) — `compiler.py:312` images-derived declared inventory (DONE).** The Deployment branch
-re-anchored from `name not in enrolled` to `declared={key.split('/')[0] for key in images};
-name not in declared`. The `images` parameter IS the non-circular declared-inventory anchor: every
-compiled container must be pinned in `images` (`:316-321`) and `used_images==images` (`:323`), so an
-undeclared deployment still halts via `rollout_compile_image_unpinned`. Error code
-`rollout_compile_unenrolled_deployment` kept. `enrolled` remains a REQUIRED contract parameter
-(signature `:279`, required-set `:191`, main's call `:245`) but is now superseded — no longer the
-membership anchor. **Fail-closed preserved:** voice-game negative halts at `:318`
-(`rollout_compile_image_unpinned`), reserved `voice-nats-*` at `:308`, extra-pin negative at `:323`.
-**Verified:** `compiler_test` `Ran 8 ... errors=3` — new RED
-(`test_declared_family_compiles_despite_stale_enrolled_roster`) green, negatives green, only the 3
-pre-existing env-only errors (see below). Consumers verified: `frontend_createonly_contract_test`
+**Gate (a) — `compiler.py` images-derived declared inventory (DONE; line refs current after the
+M6 comment fix: `declared=` `:324`, declared-inventory raise `:325`, pin loop raise `:331`,
+`used_images!=images` `:335`).** The Deployment branch re-anchored from
+`name not in enrolled` to `declared={key.split('/')[0] for key in images}; name not in declared`.
+The `images` parameter IS the non-circular declared-inventory anchor FOR THIS FUNCTION; its
+authenticity is bound DOWNSTREAM (source-authority binding + receipt retained-file pins), not
+verified inside `compile_target`. Two distinct fail-closed branches: a deployment whose NAME is
+absent from `declared` halts at `:325` via `rollout_compile_unenrolled_deployment`; a DECLARED
+deployment whose container key is missing/malformed in `images` halts at `:331` via
+`rollout_compile_image_unpinned`; `used_images!=images` halts at `:335`
+(`rollout_compile_image_inventory_changed`). `enrolled` remains a REQUIRED contract parameter
+(signature `:279`, required-set `:191`, main's call `:245`) but is now superseded — no longer
+the membership anchor. **Fail-closed preserved (M6-corrected — the M3 text originally inverted
+the halt mechanism, M6 round-1 Finding 2):** voice-game negative halts at `:325`
+(`rollout_compile_unenrolled_deployment` — M6 pins this exact code), reserved `voice-nats-*` at
+`:309`, extra-pin negative at `:335`. **RESIDUAL LIMITATION (M6 round-1 Finding 1, disposition
+(a)):** the production Stage-B runner still supplies frozen-22 `images`/`enrolled`
+(`stage-b-runner.py:164-173`), so this re-anchor does NOT by itself unblock the production
+Stage-B prepare path — the first successor still halts at `:325` there. The runner change
+(successor image pins + declared inventory) is a tracked follow-up milestone (Stage-B prep,
+c11-gated, own review); the PR carries the caveat.
+**Verified:** `compiler_test` `Ran 8 ... errors=3` at M3; after the M6 round-1 fixes
+(`test_declared_deployment_with_unpinned_container_is_rejected` added, the reserved/unenrolled
+negative restructured to pin BOTH exact codes) `Ran 9`, still only the 3 pre-existing env-only
+errors (see below; volume runs show 0 — a bind-mount-only artifact). New RED
+(`test_declared_family_compiles_despite_stale_enrolled_roster`) green, negatives green. Consumers verified: `frontend_createonly_contract_test`
 errors are the same pre-existing `rollout_compile_source_changed` at `:299` (BEFORE the `:322` change
 — cannot be mine); `gis_lifecycle_contract_test` pre-existing ImportError chain
 (`gis_lifecycle_contract_test:20 → gis_existing_update_test:8 → gis_prerequisite_test:15 →
@@ -501,11 +530,23 @@ unchanged, verified by `actor_root_test`). **BUNDLE-PIN CONSEQUENCE (owner-ackno
 the repo `stage_runtime.py` sha256. The October historical pins are DELIBERATELY NOT touched —
 `root_main.py:342` (`0a79beea…`, fence-continuation code capture) and `stage-b-runner.py:342`
 (`78f5532c…`, node installed-code) are historical records of the frozen October capture and must keep
-pointing at the October bytes. Verified NO test hashes the LIVE repo `stage_runtime.py` against a historical
-pin: `root_main_test.py` uses fake values (`'new-stage'`) + the pin as the CAPTURED value; `bundle_source_test`
-builds its own fixture bundle; `installer.py:172` lists `stage_runtime.py` as a bundle MEMBER (a file
-inventory, not a sha pin — content change, not membership change). The new sha is absorbed by the PLANNED
-M11 ceremony-bundle rebuild (a fresh capture from the evolved repo code), not by editing the October pins.
+pointing at the October bytes. **CORRECTED (M6 round-1): the original claim "verified NO test
+hashes the LIVE repo `stage_runtime.py` against a historical pin" was WRONG.**
+`baseline_manifest_route_test.py::test_repo_tree_bytes_match_fixture` DOES hash the live repo
+tree bytes against the fixture pin (drift oracle at `:164`; projection constant
+`installer.py:153 BASELINE_MANIFEST_TARGET_PROJECTION`). The D-4 edit changed
+`stage_runtime.py` sha (`32dbb3e6…` → `58c9cded…`), so that test FAILS R1-only (master
+passes — the fixture pins master's sha). **Disposition (triaged expected divergence, M5):
+DEFER the re-pin to M11 ship time** — R1 must NOT touch `installer.py:153` (re-pinning there
+belongs to the planned M11 ceremony-bundle rebuild: fixture regeneration + constant re-pin,
+recorded in the M11 runbook step). No CI workflow runs this test (targeted module lists
+only), so the drift red does not block PR CI-green; the M11 bundle builder's fail-closed
+`bundle_member_drift` holds the safety net. The other claims stand: `root_main_test.py` uses
+fake values (`'new-stage'`) + the pin as the CAPTURED value; `bundle_source_test` builds its
+own fixture bundle; `installer.py:172` lists `stage_runtime.py` as a bundle MEMBER (a file
+inventory, not a sha pin — content change, not membership change). The new sha is absorbed by
+the PLANNED M11 ceremony-bundle rebuild (a fresh capture from the evolved repo code), not by
+editing the October pins.
 **Verified:** `stage_runtime_test` Ran 16 OK (4 new + 12 existing); `root_main_test` Ran 17 OK (custody pins
 unaffected); `actor_root_test` + `capture_marker_gate_test` + `baseline_marker_gate_test` Ran 35 OK (capture
 consumers clean). `launcher_test` 8 errors are pre-existing env-failure (`FileNotFoundError
@@ -516,6 +557,65 @@ a 4th instance of the fixture-FileNotFoundError baseline class, not attributable
 and bundle-pin consequence recorded honestly above. Both are forward-looking amendments to gates the M11
 route meets as the ceremony flow evolves; the current M11 blockers remain the M3 closure gates (a)/(c)/(d)
 and the merged Path A marker gate. Next is M5 (full preservation-suite subset-diff + README note).
+
+### M5 method + M6 review round 1 (2026-12-22)
+
+**M5 methodology (settled after diagnosing two environment artifacts).**
+1. **Docker volume, not bind mount.** The full-source tree-walk (`staging_prerequisites_test.py`
+   rglob + `is_file` stat) hangs >420 s on a 9p bind mount — faulthandler-proven, identical code
+   path on BOTH branches → environmental. Copying the worktree to a named docker volume and
+   running from there (native FS) fixes it; the volume also eliminates the
+   `rollout_compile_source_changed` short-read class (0 compiler errors on volume runs).
+2. **Clean root-owned `TMPDIR`.** `encrypted_cut.directory()` (`:17-23`) rejects any parent that is
+   not root-owned or is group/other-writable; the container `/tmp` is 1777 → ~58 spurious
+   `backup_directory_custody_invalid` errors without the fix. CI itself sets
+   `TMPDIR="$fixture_home"`/`"$work/runtime"` (`nats-populated-proof.yml:68`,
+   `nats-owned-enrollment-proof.yml:166`). Suites run with `TMPDIR=/wtmp` (chmod 700).
+   Pre-fix 145 errors → 87 with the fix.
+3. **known-7 CI-faithful:** mount ONLY the helper dir as `/work` (`nats-known-baseline.yml:51`).
+   R1 61/61 OK, master 57/57 OK — zero failures/errors on both branches
+   (`r1_known7b.txt`/`master_known7b.txt`).
+
+**M6 round 1 (fresh adversarial subagent, English, read-only, static).** Nine-area verdicts:
+security posture SOUND — no over-relaxation (every removed rejection has a verified compensating
+fail-closed check), no gate admits a drifted/unknown workload or image, D-3 constants cross-check
+against `installer.py` + `operator_retirement.MEDIA_ABORT_OPERATION`, D-4 validation ordering
+correct (the `isinstance(count,bool)`-before-`isinstance(count,int)` check is load-bearing), frozen
+fail-closed negatives preserved, oracle-driven path untouched. **The blocker is honesty/completeness,
+not security.** Findings + dispositions (all landed this round):
+1. **MAJOR — gate-(a) re-anchor is inert on the production Stage-B path; the PR does not deliver
+   its headline unblock, and the residual block was recorded nowhere.** Disposition (a): R1 is
+   necessary-but-not-sufficient; residual block recorded in the ExecPlan (Sequencing amendment +
+   M3 §) + PR description (no bare "unblock" framing); the runner change (successor image pins +
+   declared inventory) tracked as a follow-up milestone inside Stage-B prep (c11-gated, own
+   review — custody-sensitive); NOT implemented in R1.
+2. **MINOR — halt mechanism for an undeclared Deployment mis-documented in three places
+   (`compiler.py` comment, `compiler_test.py` comment, README); neither compiler error code was
+   pinned by any test.** Disposition fix-now (DONE): comments corrected (undeclared name →
+   `rollout_compile_unenrolled_deployment` at the declared-inventory check; declared-but-missing
+   container pin → `rollout_compile_image_unpinned` in the pin loop; `images` authenticity bound
+   downstream, not verified in `compile_target`); the reserved/unenrolled negative restructured to
+   pin BOTH codes via `assertRaisesRegex`; new
+   `test_declared_deployment_with_unpinned_container_is_rejected` pins the pin-loop branch.
+3. **MINOR — D-3 deferral is incomplete: a wired M11 capture route would still fail at
+   `Staging.preflight` (`phase=='active'` vs the frozen `rollout-capturing` marker); the new tests
+   stub preflight, masking this.** Disposition defer-to-M11 (a correct fix needs a route-gated
+   preflight amendment, explicitly out of R1 scope; DORMANT — no production caller passes
+   `route=`); pointer comment added at the `runtime_stage.py` deferral site; README + PR
+   description carry the caveat.
+4. **MINOR — fail-closed branches of the re-anchored gates lacked regression tests.** Disposition
+   fix-now (DONE): successor uid-drift test in `normalize_test.py` (pins
+   `rollout_target_normalization_identity_changed` — a successor's live uid is recorded in
+   `identities` and re-checked, so normalization cannot launder it); declared>live replicas test in
+   `stage_runtime_test.py` (pins the symmetric `!=` — equality, not a bound, in both directions).
+5. **NIT — new code `staging_ceremony_replicas_invalid` not registered in `errors.py` CODES.**
+   Disposition: registered (one-line union; display correctness via `safe_error`/
+   `deployment_report`; the pre-existing `selected_store_security_context_invalid` precedent is
+   left unregistered — registry is demonstrably non-exhaustive, no test enforces membership).
+
+**Round-1 fixes verified GREEN:** `compiler_test`+`normalize_test`+`errors_test` Ran 17, errors=3
+(only the recorded bind-mount env class; 0 on volume runs); `stage_runtime_test` 17/17 OK (+1 =
+new declared>live test). Round 2 (fresh subagent on the updated diff) + PR opening remain.
 
 ## Milestones
 
@@ -543,12 +643,18 @@ and the merged Path A marker gate. Next is M5 (full preservation-suite subset-di
       fail-closed validation, `stage_runtime_test` 16/16 OK. Wiring status corrected — the Stage-B
       runner uses reconstruct/owned_marker/nonnats_plan, so both amendments are forward-looking and
       dormant; bundle-pin consequence recorded. See §M4.)
-- [ ] **M5** — Regression: full preservation suite ERROR/FAIL line-set subset-diff
+- [x] **M5** — Regression: full preservation suite ERROR/FAIL line-set subset-diff
       worktree-vs-master is a subset of the recorded baseline (zero regression); README
-      baseline/admission contract note.
+      baseline/admission contract note. DONE: methodology settled (git-archive volumes +
+      root-owned `TMPDIR=/wtmp`, §M5 method); known-7 CI-faithful R1 61/61 + master 57/57 OK;
+      final subset-diff: R1 Ran 1441 (87 errors + 1 triaged fixture-drift FAIL + 13 skipped)
+      vs master Ran 1426 (87 errors, 0 failures); R1-ONLY = exactly the triaged FAIL;
+      **ZERO REGRESSION** (`r1_final_full.txt`/`master_vol_full.txt`). README note written +
+      M6-corrected.
 - [ ] **M6** — Two independent review rounds (fresh adversarial); dispositions; then open
       the MAJOR PR (base master) for separate owner review. Merge only after owner review
-      + CI green, per c11.
+      + CI green, per c11. (ROUND 1 DONE — 5 findings, all dispositioned + landed, §M6
+      round 1; round 2 + PR opening pending.)
 
 ## Detailed Steps
 
@@ -565,16 +671,26 @@ and the merged Path A marker gate. Next is M5 (full preservation-suite subset-di
 
 ## Validation
 
-- [ ] Targeted closure/gate tests pass (M2→M3, M4).
-- [ ] M5 differential oracle STAYS GREEN unchanged (M1 verified: R1 touches no oracle-driven
-      entry point; `media_abort_templates`/`drift.verify` untouched). R1's safety envelope is
-      the PRESERVED fail-closed negatives in the frozen `media_*` tests it updates (M2/M5).
-- [ ] Full preservation suite: ERROR/FAIL line-set subset-diff vs master is a subset of
+- [x] Targeted closure/gate tests pass (M2→M3, M4; M6 round-1 fixes green: compiler/normalize/
+      errors Ran 17 errors=3 recorded env class only, stage_runtime_test 17/17 OK).
+- [x] M5 differential oracle STAYS GREEN unchanged (M1 verified: R1 touches no oracle-driven
+      entry point; `media_abort_templates`/`drift.verify` untouched; M3: oracle_test 16/16 OK).
+      R1's safety envelope is the PRESERVED fail-closed negatives in the frozen `media_*`
+      tests it updates (M2/M5).
+- [x] Full preservation suite: ERROR/FAIL line-set subset-diff vs master is a subset of
       the recorded baseline (zero regression), canonical docker
-      (`voice-staging-py312-yaml`, `--network none`).
-- [ ] Fail-closed negatives: an undeclared workload, a drifted marker, a replicas
-      mismatch, and a tampered pin all still HALT.
-- [ ] No node command issued; no preservation file touched; STAGING claim held.
+      (`voice-staging-py312-yaml`, `--network none`) from a docker volume with
+      `TMPDIR=/wtmp`. DONE: R1 Ran 1441 (87 errors + 1 triaged fixture-drift FAIL + 13
+      skipped) vs master Ran 1426 (87 errors, 0 failures); R1-ONLY = exactly the triaged
+      FAIL; COMMON = 87 identical env baseline; Ran delta +15 = R1's new tests, all green.
+      **ZERO REGRESSION** (`r1_final_full.txt` / `master_vol_full.txt`).
+- [x] Fail-closed negatives: an undeclared workload (halts at the declared-inventory check,
+      code pinned post-M6), a drifted marker (`capture_marker_gate_test` negatives: field-drift /
+      extra-key / other-operation / other-route), a replicas mismatch (symmetric `!=` pinned in
+      BOTH directions post-M6), and a tampered pin (`media_abort_test` negatives + receipt
+      retained-file pins) all still HALT.
+- [x] No node command issued; no preservation file touched beyond the R1 scope; STAGING claim
+      held (`4fec503c-adba-4fdf-9462-960bf172e54c`).
 
 ## Progress
 
@@ -590,12 +706,16 @@ and the merged Path A marker gate. Next is M5 (full preservation-suite subset-di
       tension + resolution, the non-circular `images` anchor for gate (a)).
 - [x] M3 — DONE: all three workload-axis gates re-anchored + GREEN in canonical docker.
       Gate (c) `normalize.py:116` conditional historical uid-binding (`normalize_test` Ran 6 OK,
-      frozen-row uid negative preserved); gate (a) `compiler.py:312` images-derived declared
-      inventory (`compiler_test` Ran 8, only 3 pre-existing env errors); gate (d)
+      frozen-row uid negative preserved); gate (a) images-derived declared inventory
+      (`compiler_test` Ran 8 at M3 time, only 3 pre-existing env errors); gate (d)
       `media_target_templates` successor-conditional `old` binding + captured-cohort subset check
       (`media_abort_test` Ran 12 OK, `media_reconciliation_test` green); oracle 16/16 OK.
       `:1228` deferred (not the unblock); `voice-unlisted` negative rewritten to pack/normalized
-      divergence. Consumer env-failure classes recorded for M5 subset-diff. Findings in §M3.
+      divergence. Consumer env-failure classes recorded for M5 subset-diff.
+      **M6 amendments:** halt mechanism corrected in the record (Finding 2 — undeclared name →
+      `rollout_compile_unenrolled_deployment`, declared-but-unpinned container →
+      `rollout_compile_image_unpinned`); residual production Stage-B block recorded (Finding 1 —
+      the re-anchor is necessary-but-not-sufficient; runner follow-up tracked). See §M3.
 - [x] M4 — DONE: D-3 + D-4 RED→GREEN, fail-closed, route/mapping-gated.
       D-3 `runtime_stage.py` frozen-marker deferral on the `idle-baseline-manifest-v1` route
       (commit `03b82f6a26d8`; `capture_marker_gate_test` 10/10 OK; anchor cross-checked against
@@ -608,7 +728,16 @@ and the merged Path A marker gate. Next is M5 (full preservation-suite subset-di
       `stage_runtime.py` sha change is absorbed by the planned M11 bundle rebuild, NOT by editing
       the October historical pins. `launcher_test` 8× FileNotFoundError added to the M5 baseline
       (repo-root template absent; pre-existing env class). Findings in §M4.
-- [ ] M5–M6 — as above (full suite subset-diff + README; two review rounds + MAJOR PR).
+- [x] M5 — DONE: methodology settled (git-archive volumes + root-owned `TMPDIR=/wtmp`,
+      §M5 method — 9p hang + `/tmp` 1777 custody artifacts diagnosed + fixed; 9p tar copies
+      abandoned for git archive after ~74 files/min throughput diagnosis); known-7 CI-faithful
+      R1 61/61 + master 57/57 OK; final subset-diff ZERO REGRESSION: R1 Ran 1441 (87 errors
+      + 1 triaged fixture-drift FAIL + 13 skipped) vs master Ran 1426 (87 errors, 0
+      failures); R1-ONLY = exactly the triaged FAIL; COMMON = 87 identical env baseline;
+      Ran delta +15 = R1's new tests (M2 +3, D-3 +10, M6 +2), all green. README contract
+      note written + M6-corrected.
+- [ ] M6 — ROUND 1 DONE: fresh adversarial subagent, 5 findings, all dispositioned + landed
+      + GREEN-verified (§M6 round 1); round 2 + MAJOR PR opening pending.
 
 ## Decisions
 
@@ -627,21 +756,31 @@ and the merged Path A marker gate. Next is M5 (full preservation-suite subset-di
   `media_abort_templates:1301` (original-abort branch) → M5 oracle unaffected (16/16 OK). The
   `voice-unlisted` unit negative moved from frozen-22 membership to pack/normalized divergence (`:1247`);
   pack-tampering ownership recorded at the receipt `retained_files` pins.
-- D-2 (IMPLEMENTED by M3): gate (c) `normalize.py:116` conditional historical uid-binding —
+- D-2 (IMPLEMENTED by M3; line refs + halt mechanism corrected by M6): gate (c)
+  `normalize.py:122-123` conditional historical uid-binding —
   `name in stage.snapshots and uid!=snapshots[name].uid` halts; successors admitted, live uid recorded
-  in `identities` + re-checked at `:127`; frozen-row uid guarantee preserved (negative green). Gate (a)
-  `compiler.py:312` images-derived declared inventory `declared={key.split('/')[0] for key in images}`;
-  `enrolled` kept as a required-but-superseded contract param. Undeclared deployment still halts via
-  `rollout_compile_image_unpinned` (`:318`); reserved `voice-nats-*` (`:308`) and extra-pin (`:323`)
-  negatives preserved. Membership enforcement for the evolved family moves to the pack-integrity layer
+  in `identities` (`:115`) + re-checked at `:133-134`; frozen-row uid guarantee preserved (negative green). Gate (a)
+  images-derived declared inventory `declared={key.split('/')[0] for key in images}` (`compiler.py:324`);
+  `enrolled` kept as a required-but-superseded contract param. TWO distinct fail-closed branches: a
+  deployment whose NAME is absent from `declared` halts at `:325` via
+  `rollout_compile_unenrolled_deployment`; a DECLARED deployment with a missing/malformed container
+  pin halts at `:331` via `rollout_compile_image_unpinned`; reserved `voice-nats-*` (`:309`) and
+  extra-pin (`:335`) negatives preserved. **Residual (M6 Finding 1):** the production Stage-B runner
+  still supplies frozen-22 `images`/`enrolled`, so the re-anchor is necessary-but-not-sufficient
+  there; the runner follow-up (successor image pins + declared inventory) is tracked separately.
+  Membership enforcement for the evolved family moves to the pack-integrity layer
   (receipt `retained_files` pin + source-authority binding), same layering as gate (d).
 - D-3: capture marker `runtime_stage.py:107-108` defers only for the exact frozen ceremony
   shape (Path A analogue), fail-closed on drift.
 - D-4: preflight replicas `stage_runtime.py:167-168` are lifecycle data (`ceremony_replicas`),
   steady still `1`.
 - This PR is repo-side only; Stage B and the ceremony remain owner-gated and separate.
-  Unblock = R1 + Stage B (checkpoint re-point to `baseline-reference-v1` leaves the
-  unsatisfiable monitor branch + lost file behind); R1 alone does not unblock Step-1.
+  Unblock = R1 + runner follow-up + Stage B (checkpoint re-point to
+  `baseline-reference-v1` leaves the unsatisfiable monitor branch + lost file behind); R1 alone
+  does not unblock Step-1, and per M6 Finding 1 Stage B STILL blocks on the first successor even
+  after R1 merges (the runner supplies the frozen-22 inventory) — the runner change (successor
+  image pins + declared inventory) is a tracked follow-up milestone (Stage-B prep, c11-gated,
+  own review).
 
 ## Risks And Follow-Ups
 
@@ -651,7 +790,10 @@ and the merged Path A marker gate. Next is M5 (full preservation-suite subset-di
   pins + two adversarial review rounds. Q1/Q3 resolved above gate the decision.
 - Risk: R1 alone does not unblock Step 1 — the missing compiled file still requires
   Stage B (fresh family). R1 is the necessary code prerequisite, not the whole fix.
-  Recorded so it is not discovered late.
+  **And (M6 Finding 1): even after R1 merges, Stage B still blocks on the first successor**
+  because the runner supplies the frozen-22 inventory — the runner change (successor image
+  pins + declared inventory) is a tracked follow-up inside Stage-B prep (c11-gated, own
+  review). Recorded so none of this is discovered late.
 - Follow-up: after merge + CI green + new owner-approved runbook, owner runs Stage B then
   M11 Step 1; rebuild the ceremony bundle (fixture pins change → new bundle sha +
   Step-3 `--pin`).
@@ -675,3 +817,25 @@ and the merged Path A marker gate. Next is M5 (full preservation-suite subset-di
       fixture/template-path class like #3, not attributable to the D-3/D-4 edits (which touch only
       `stage_runtime.py` content + its test).
   M5's subset-diff must carry these as the recorded baseline (zero NEW errors/failures = zero regression).
+  **Final M5 methodology (supersedes the bind-mount inventory above for the subset-diff):** run
+  BOTH branches from docker volumes with `TMPDIR=/wtmp` (chmod 700) — §M5 method records the two
+  artifacts this eliminates (9p tree-walk hang, faulthandler-proven both branches; container `/tmp`
+  1777 → `encrypted_cut.directory()` custody rejection, ~58 spurious errors). R1 volume full-suite
+  (`r1_vol_full2.txt`, pre-M6-fix tree): Ran 1439, FAILED (failures=1, errors=87, skipped=13). The
+  sole FAIL is `baseline_manifest_route_test.test_repo_tree_bytes_match_fixture` (fixture drift —
+  triaged; re-pin deferred to M11 ship, see M4 § bundle-pin CORRECTED). The 87 errors are the env
+  baseline: staging_cohort_preservation 23, cohort_authorization 19, public_prepare_source 10,
+  source_cache_workflow 8, bridge_composition 8, unittest-loader 5 (4 gis + root_composition_contract),
+  realtime_bootstrap_composition 4, staging_prerequisites 3, native_decoder 2, and 1 each:
+  staging_cohort_preservation_auth, bundle_source, bootstrap_renewal, realtime_bootstrap_pg,
+  actor_permissions. **RESULT (final, `r1_final_full.txt` / `master_vol_full.txt`, both from
+  git-archive-built volumes — tracked files only, symmetric across branches; R1 volume =
+  HEAD + the 8-file M6 overlay, 11/11 shas host-verified; master volume = 5/5 anchor shas
+  incl. the `32dbb3e6…` fixture pin):** R1 Ran 1441, FAILED (failures=1, errors=87,
+  skipped=13); master Ran 1426, FAILED (errors=87, skipped=13), failures=0 as predicted
+  (the fixture pins master's sha). `subset_diff.py`: R1-ONLY = **exactly 1** = the triaged
+  `test_repo_tree_bytes_match_fixture` fixture-drift FAIL (re-pin deferred to M11; not run by
+  any CI workflow); master-ONLY = 0; COMMON = 87 — the identical recorded env baseline. The
+  Ran delta +15 is fully accounted for by R1's new tests (M2 RED +3, D-3
+  `capture_marker_gate_test` +10, M6 +2), all discovered and green. **VERDICT: ZERO
+  REGRESSION — the M5 acceptance criterion (R1-ONLY ⊆ {fixture-drift FAIL}) is met.**

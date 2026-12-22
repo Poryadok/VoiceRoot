@@ -128,6 +128,11 @@ class RolloutStage(Staging):
             # for that exact shape (uid + full 5-key data dict) to the downstream identity/
             # storage checks; every other marker/route keeps the coarse refusal. Mirrors the
             # Path A installer amendment (_upgrade_idle_transition).
+            # CAVEAT (deferred to M11, M6 round-1 Finding 3): this deferral bypasses the coarse
+            # phase gate HERE only. Staging.preflight (called below) still requires
+            # phase=='active', which the frozen 'rollout-capturing' marker fails, so a WIRED
+            # M11 route must also amend the preflight phase gate — out of R1 scope. The route
+            # is dormant: no production caller passes route= yet.
             if not (route=='idle-baseline-manifest-v1' and _frozen_capture_marker(marker)):
                 raise Blocked('rollout_active_marker_required')
         extras=set(extra_deployments)-{HUB,'voice-gateway',*('voice-'+s for s in LEAVES)}

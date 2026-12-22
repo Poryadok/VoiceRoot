@@ -196,6 +196,14 @@ class StageFenceTests(unittest.TestCase):
                 with self.assertRaisesRegex(Blocked,'staging_replica_baseline_changed'):
                     self._preflight_stage({HUB:live},{HUB:0}).preflight()
 
+    def test_ceremony_replicas_rejects_declared_above_live(self):
+        # Equality, not an upper bound: the symmetric direction of the test above. A
+        # declared 2 (a ceremony that scales a workload UP) must not admit live 1; the
+        # live cohort has to be exactly the declared count. Pins that the comparison is
+        # != rather than any one-sided bound.
+        with self.assertRaisesRegex(Blocked,'staging_replica_baseline_changed'):
+            self._preflight_stage({HUB:1},{HUB:2}).preflight()
+
     def test_ceremony_replicas_keeps_steady_guard_for_undeclared(self):
         names=(HUB,'voice-gateway',*('voice-'+s for s in LEAVES))
         undeclared='voice-user'

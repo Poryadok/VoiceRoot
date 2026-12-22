@@ -50,6 +50,26 @@ class NormalizeTest(unittest.TestCase):
                 'images':{'voice-gameintegration/gameintegration':'repo@sha256:'+'a'*64}}
         result=normalize.normalize_target(self.kube,self.stage,[suc],target)
         self.assertEqual(result['input_template_hashes'],target['template_hashes'])
+    def test_successor_uid_drift_between_capture_and_normalize_is_rejected(self):
+        # R1 gate (c) fail-closed branch: a successor is admitted past the conditional
+        # historical uid-binding, but its live uid is still recorded in `identities` and
+        # re-checked against the normalized (dry-run) row. If the uid drifts between the
+        # capture-time read and the normalized row, normalization must halt rather than
+        # launder the changed identity.
+        suc={'kind':'Deployment','metadata':{'name':'voice-gameintegration','namespace':'voice-staging'},
+             'spec':{'replicas':1,'template':{'spec':{'containers':[{'name':'gameintegration','image':'repo@sha256:'+'a'*64}]}}}}
+        live=copy.deepcopy(suc);live['metadata']['uid']='cccccccc-cccc-cccc-cccc-cccccccccccc'
+        frozen=copy.deepcopy(live);frozen['metadata']['name']='voice-gateway'
+        self.stage.snapshots={'voice-gateway':frozen}
+        self.kube.get.return_value=copy.deepcopy(live)
+        drifted=copy.deepcopy(live);drifted['spec']['replicas']=0
+        drifted['spec']['template']['spec']['restartPolicy']='Always'
+        drifted['metadata']['uid']='dddddddd-dddd-dddd-dddd-dddddddddddd'  # uid drifted
+        self.kube.run.return_value=drifted
+        target={'template_hashes':{'voice-gameintegration':digest(suc['spec']['template'])},
+                'images':{'voice-gameintegration/gameintegration':'repo@sha256:'+'a'*64}}
+        with self.assertRaisesRegex(Blocked,'rollout_target_normalization_identity_changed'):
+            normalize.normalize_target(self.kube,self.stage,[suc],target)
     def test_admission_image_or_replicas_drift_is_not_authorized(self):
         for kind in ('image','replicas'):
             with self.subTest(kind=kind):

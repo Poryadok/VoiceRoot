@@ -1319,3 +1319,67 @@ operation. The Story boundary retains exact content, ownership/mode/link checks
 and per-read race checks; the installer still refuses metadata changes during
 its swap. Original per-entry metadata was not retained, so this does not claim
 historical inode/timestamp equality.
+
+## Data-anchored workload gates for the M11 baseline-manifest ceremony
+
+The frozen October media-abort closure pinned its workload-axis gates to
+historical constants: the frozen-22 roster, the October snapshot UIDs and the
+idle `replicas==1` guard. The M11 baseline-manifest ceremony re-baselines to the
+evolved cohort, so those gates read the admitted state from data instead of the
+frozen snapshot. Each re-anchored gate keeps every fail-closed refusal for real
+drift; the frozen-22 verdicts are reproduced identically on the historical inputs
+(differential oracle green), and a successor is admitted only through a data
+anchor, never by waiving a check.
+
+- Compile enrollment. `compiler.compile_target` derives `declared` from the
+  target's own image keys (`key.split('/')[0]`) — the inventory the caller declares
+  via `images` — not from the stale `enrolled` roster. Two distinct fail-closed
+  branches remain: a deployment whose NAME is absent from `declared` halts via
+  `rollout_compile_unenrolled_deployment`; a DECLARED deployment whose container key
+  is missing/malformed in `images` halts via `rollout_compile_image_unpinned`, and
+  `used_images==images` binds the full image set. The authenticity of `images` is
+  bound downstream (source-authority binding + receipt retained-file pins), not
+  verified inside `compile_target`. Limitation: the production Stage-B runner still
+  supplies the frozen-22 `images`/`enrolled`, so this re-anchor is
+  necessary-but-not-sufficient on that path; the runner follow-up (successor image
+  pins + declared inventory) is tracked separately (ExecPlan, M6 round-1 Finding 1).
+- Normalization uid binding. `normalize.normalize_target` binds the historical uid
+  only for rows that are frozen snapshots. A successor beyond the baseline roster is
+  admitted; its live uid is still recorded in `identities` and re-checked against the
+  normalized row, so normalization cannot mutate it. Frozen-roster membership is
+  enforced at the pack-integrity layer (receipt retained-file pins), not here.
+- Media target templates. `operator_retirement.media_target_templates` keeps the HUB
+  successor refusal (HUB is a frozen retained constant, never part of the compiled
+  pack) and admits declared non-HUB successors. The historical `old` image binds to
+  `snapshots[name]` for frozen rows and to the pack's own compiled `original` for a
+  successor. Closure must retain every captured snapshot (`set(snapshots)<=set(result)`)
+  and the compiled image set must equal the pack's declared `target['images']`; the
+  result is no longer required to equal the frozen-22 roster exactly.
+- Capture-marker deferral. `runtime_stage.RolloutStage.capture` keeps the coarse
+  `rollout_active_marker_required` refusal except for the `idle-baseline-manifest-v1`
+  route carrying the exact frozen October marker shape (uid
+  `cbafb90c-6974-4642-86d6-09b2eef1c843` plus full 5-key data equality), which defers
+  to the downstream identity/storage checks. This mirrors the installer's
+  `--upgrade-idle-baseline-manifest-v1` marker-gate refinement; any drifted,
+  extra-key or other-operation marker and every other route keep the coarse refusal.
+  Caveat: the deferral bypasses the coarse phase gate in `capture` only —
+  `Staging.preflight` still requires `phase=='active'`, which the frozen
+  `rollout-capturing` marker fails, so wiring the M11 route into `capture()`
+  additionally requires a route-gated preflight-phase amendment (recorded for M11;
+  the route is dormant until then — no production caller passes `route=`).
+- Preflight replica binding. `stage_runtime.Staging.preflight` replaces the hardcoded
+  `replicas==1` idle guard with an optional per-name `expected['ceremony_replicas']`
+  binding that the caller resolves from the manifest lifecycle. A declared deployment
+  is admitted at exactly its declared count (equality); every undeclared name keeps
+  the steady guard (1). A non-dict mapping or a negative/bool/non-int count refuses
+  fail-closed (`staging_ceremony_replicas_invalid`); the mismatch code remains
+  `staging_replica_baseline_changed`.
+
+Wiring status: the current Stage-B runner drives `transaction.reconstruct`,
+`owned_marker` and `nonnats_plan.preflight`; it does not yet pass the M11 route into
+`RolloutStage.capture` nor the lifecycle mapping into `Staging.preflight`. The
+capture-marker and preflight-replica amendments are therefore forward-looking,
+fail-closed and dormant until the ceremony flow wires them. The October historical
+code pins (for example the `root_main.py` fence-continuation capture) are deliberately
+untouched; the new `stage_runtime.py` sha is absorbed by the planned M11 ceremony-bundle
+rebuild, not by repinning historical bytes.
