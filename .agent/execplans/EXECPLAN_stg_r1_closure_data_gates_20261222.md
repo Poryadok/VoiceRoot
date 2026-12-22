@@ -1,6 +1,10 @@
 # ExecPlan: STG R1 — re-anchor the frozen retirement-closure / workload-axis gates to data
 
-Status: DRAFT for separate review (c11 authorization). Implementation NOT started.
+Status: IMPLEMENTATION IN PROGRESS (c11 authorization). M0–M4 DONE (closure gates a/c/d
+re-anchored + GREEN; D-3 capture-marker + D-4 preflight-replicas RED→GREEN). Remaining:
+M5 (full preservation-suite subset-diff + README note) + M6 (two adversarial review rounds
++ open MAJOR PR, base master). Stage B / node mutations stay gated by c11 until the PR is
+reviewed, merged, CI-green, and a new owner-approved runbook exists.
 Card: `OPS-STG-SUCCESSOR-ADMISSION-R1-V1`. Worktree `D:\Git\Voice-stg-r1-closure`,
 branch `stg-r1-closure` from `origin/master` `cebdc587`.
 
@@ -451,6 +455,68 @@ negative green; oracle green. Consumer modules show only pre-existing env-failur
 `:299`, import-time module-missing, fixture FileNotFoundError) — none attributable to the re-anchor.
 Next is M4 (D-3 capture marker + D-4 preflight replicas, RED→GREEN together).
 
+### M4 GREEN implementation (2026-12-22, code-verified — D-3 + D-4 RED→GREEN)
+
+**D-3 capture marker — `runtime_stage.py` (DONE, commit `03b82f6a26d8`).** `RolloutStage.capture`'s
+coarse `rollout_active_marker_required` gate now defers, for the `idle-baseline-manifest-v1` route ONLY
+and ONLY for the exact frozen October media-abort marker shape, to the downstream identity/storage
+checks. Anchored as module constants `FROZEN_CAPTURE_MARKER_UID` / `FROZEN_CAPTURE_MARKER_DATA` (the
+custody point) + a `_frozen_capture_marker()` predicate (uid + full 5-key data dict equality; any drift,
+extra key, other operation, or other uid → False → coarse gate kept). `capture()` gains an optional
+`route=None` kwarg; the deferral fires only when `route=='idle-baseline-manifest-v1'` AND the marker is
+the exact frozen shape. Mirrors the merged Path A installer amendment (`installer._upgrade_idle_transition`
+/ `baseline_marker_gate_test.py`, #1273). New `capture_marker_gate_test.py` (10 tests) uses independent
+anchor literals and pins: frozen-defers (reaches preflight sentinel), other-operation / field-drift /
+extra-key / other-route / non-frozen-capturing negatives, unchanged active-marker path, and anchor
+consistency with `operator_retirement.MEDIA_ABORT_OPERATION` + the Path A installer constants.
+**WIRING NUANCE (recorded for M6 review — the ExecPlan's original "blocks Stage B's capture entry"
+assumption is CORRECTED):** the Stage-B runner (`stage-b-runner.py`) does NOT use `RolloutStage.capture`;
+it uses `transaction.reconstruct` (`:115`, no marker gate) + `stage.owned_marker()` (`:119`, which ACCEPTS
+the frozen capturing marker — it requires phase in `rollout-capturing/prepared/applying/verified`) +
+`nonnats_plan.preflight` (`:220`, the non-NATS object plan, no replicas gate). The installer M11 route
+(`--upgrade-idle-baseline-manifest-v1`) goes through `_upgrade_idle_transition` (Path A, already merged).
+So **no production caller passes `route` yet** — the D-3 amendment is the forward-looking capture-path
+counterpart of the Path A fix: fail-closed and DORMANT until a caller wires the M11 route into `capture()`.
+Additionally, `capture()` calls `Staging.preflight()` at `:155`, whose marker-phase check
+(`stage_runtime.py:160`, `phase=='active'`) is a SECOND gate the M11 capture route would meet (the frozen
+marker is `rollout-capturing`); deferred marker-phase handling inside `preflight` is OUT of R1 scope and
+recorded for review (it is not a replicas/lifecycle concern and would need its own route-gated amendment).
+
+**D-4 preflight replicas — `stage_runtime.py:154-195` (DONE, this commit).** `Staging.preflight`'s
+hardcoded `replicas!=1` idle guard becomes an optional per-name binding read from
+`expected['ceremony_replicas']` (a `{name: int}` mapping). The frozen October media-abort cohort is scaled
+to `ceremony_replicas=0`, so the hardcoded guard would refuse the ceremony's own pre-capture state. The
+mapping admits EXACTLY the declared deployments at their declared count (equality, not a lower bound —
+mirrors `drift._expected_replicas` ceremony phase); every UNDECLARED name keeps the steady guard (1), so the
+steady phase and any caller that does not declare the mapping are unchanged. Validated fail-closed BEFORE
+any comparison: a non-dict mapping or a negative/bool/non-int count raises `staging_ceremony_replicas_invalid`
+(a new additive rejection). The mismatch error code stays `staging_replica_baseline_changed` (the relaxation
+changes the expected value, not the rejection path). New tests in `stage_runtime_test.py` (4): mapping admits
+the scaled cohort (RED at the hardcoded gate), declared-0 must not admit live 1/2 (equality), undeclared name
+at live 0 still rejected (steady guard preserved), invalid mappings rejected. **WIRING:** `stage_runtime.py`
+is a frozen installed-code member and cannot import `baseline-manifest` (separate package), so the ceremony
+caller resolves the manifest lifecycle and passes the resolved mapping via `expected['ceremony_replicas']`;
+`RolloutStage.capture` builds `expected` WITHOUT the key (defaults `{}` → all names want 1 → capture path
+unchanged, verified by `actor_root_test`). **BUNDLE-PIN CONSEQUENCE (owner-acknowledged):** this edit changes
+the repo `stage_runtime.py` sha256. The October historical pins are DELIBERATELY NOT touched —
+`root_main.py:342` (`0a79beea…`, fence-continuation code capture) and `stage-b-runner.py:342`
+(`78f5532c…`, node installed-code) are historical records of the frozen October capture and must keep
+pointing at the October bytes. Verified NO test hashes the LIVE repo `stage_runtime.py` against a historical
+pin: `root_main_test.py` uses fake values (`'new-stage'`) + the pin as the CAPTURED value; `bundle_source_test`
+builds its own fixture bundle; `installer.py:172` lists `stage_runtime.py` as a bundle MEMBER (a file
+inventory, not a sha pin — content change, not membership change). The new sha is absorbed by the PLANNED
+M11 ceremony-bundle rebuild (a fresh capture from the evolved repo code), not by editing the October pins.
+**Verified:** `stage_runtime_test` Ran 16 OK (4 new + 12 existing); `root_main_test` Ran 17 OK (custody pins
+unaffected); `actor_root_test` + `capture_marker_gate_test` + `baseline_marker_gate_test` Ran 35 OK (capture
+consumers clean). `launcher_test` 8 errors are pre-existing env-failure (`FileNotFoundError
+'/work/root-launch.template.sh'`; `Test-Path` → False — the repo-root template is absent in this worktree;
+a 4th instance of the fixture-FileNotFoundError baseline class, not attributable to the D-4 edit).
+
+**M4 COMPLETE.** D-3 + D-4 implemented RED→GREEN, fail-closed, route/mapping-gated, with the wiring status
+and bundle-pin consequence recorded honestly above. Both are forward-looking amendments to gates the M11
+route meets as the ceremony flow evolves; the current M11 blockers remain the M3 closure gates (a)/(c)/(d)
+and the merged Path A marker gate. Next is M5 (full preservation-suite subset-diff + README note).
+
 ## Milestones
 
 - [x] **M0** — This ExecPlan written from scratch (c11) and committed in the worktree;
@@ -471,7 +537,12 @@ Next is M4 (D-3 capture marker + D-4 preflight replicas, RED→GREEN together).
       (DONE: gate (c) conditional uid-binding, gate (a) images-derived declared inventory,
       gate (d) successor-conditional `old` binding + captured-cohort subset check. All REDs
       green, all frozen negatives green, oracle 16/16 OK. See §M3.)
-- [ ] **M4** — RED→GREEN: capture-marker (D-3) + preflight-replicas (D-4) conflicts.
+- [x] **M4** — RED→GREEN: capture-marker (D-3) + preflight-replicas (D-4) conflicts.
+      (DONE: D-3 `runtime_stage.py` frozen-marker deferral on the M11 route, commit `03b82f6a26d8`,
+      `capture_marker_gate_test` 10/10 OK; D-4 `stage_runtime.py` `ceremony_replicas` mapping +
+      fail-closed validation, `stage_runtime_test` 16/16 OK. Wiring status corrected — the Stage-B
+      runner uses reconstruct/owned_marker/nonnats_plan, so both amendments are forward-looking and
+      dormant; bundle-pin consequence recorded. See §M4.)
 - [ ] **M5** — Regression: full preservation suite ERROR/FAIL line-set subset-diff
       worktree-vs-master is a subset of the recorded baseline (zero regression); README
       baseline/admission contract note.
@@ -525,7 +596,19 @@ Next is M4 (D-3 capture marker + D-4 preflight replicas, RED→GREEN together).
       (`media_abort_test` Ran 12 OK, `media_reconciliation_test` green); oracle 16/16 OK.
       `:1228` deferred (not the unblock); `voice-unlisted` negative rewritten to pack/normalized
       divergence. Consumer env-failure classes recorded for M5 subset-diff. Findings in §M3.
-- [ ] M4–M6 — as above.
+- [x] M4 — DONE: D-3 + D-4 RED→GREEN, fail-closed, route/mapping-gated.
+      D-3 `runtime_stage.py` frozen-marker deferral on the `idle-baseline-manifest-v1` route
+      (commit `03b82f6a26d8`; `capture_marker_gate_test` 10/10 OK; anchor cross-checked against
+      `operator_retirement.MEDIA_ABORT_OPERATION` + the Path A installer constants). D-4
+      `stage_runtime.py` `expected['ceremony_replicas']` per-name binding + fail-closed validation
+      (`stage_runtime_test` 16/16 OK; `root_main_test` 17/17 OK — custody pins untouched; capture
+      consumers `actor_root_test`+marker-gate modules 35/35 OK). Wiring status CORRECTED: the
+      Stage-B runner uses reconstruct/owned_marker/nonnats_plan (not `RolloutStage.capture`), so
+      both amendments are forward-looking and dormant until a caller wires the M11 route; the
+      `stage_runtime.py` sha change is absorbed by the planned M11 bundle rebuild, NOT by editing
+      the October historical pins. `launcher_test` 8× FileNotFoundError added to the M5 baseline
+      (repo-root template absent; pre-existing env class). Findings in §M4.
+- [ ] M5–M6 — as above (full suite subset-diff + README; two review rounds + MAJOR PR).
 
 ## Decisions
 
@@ -587,4 +670,8 @@ Next is M4 (D-3 capture marker + D-4 preflight replicas, RED→GREEN together).
      PYTHONPATH). Import-time, unrelated to any R1 edit.
   3. `bridge_composition_test` 8× `FileNotFoundError '/fixture/qualified-binaries/kernel'` — missing
      fixture in this docker config; none reference compiler.py/unenrolled.
+   4. `launcher_test` 8× `FileNotFoundError '/work/root-launch.template.sh'` (recorded from M4) — the
+      repo-root `root-launch.template.sh` is absent in this worktree (`Test-Path` → False); a
+      fixture/template-path class like #3, not attributable to the D-3/D-4 edits (which touch only
+      `stage_runtime.py` content + its test).
   M5's subset-diff must carry these as the recorded baseline (zero NEW errors/failures = zero regression).

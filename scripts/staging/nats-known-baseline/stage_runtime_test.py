@@ -150,5 +150,67 @@ class StageFenceTests(unittest.TestCase):
         with self.assertRaises(Blocked):stage.restart()
         self.assertEqual(kube.mutations,[])
 
+    # R1 D-4: preflight replica gate vs the baseline-manifest lifecycle.
+    # The frozen October media-abort cohort is scaled to ceremony_replicas=0
+    # (runbook §4 / manifest workloads[*].lifecycle), but preflight hardcodes
+    # replicas==1. The optional expected['ceremony_replicas'] per-name mapping
+    # admits exactly the declared deployments at their declared count; every
+    # undeclared name keeps the steady guard (1), and the mapping is validated
+    # fail-closed. Steady phase / any caller that does not declare the mapping
+    # is unchanged (still requires 1).
+
+    def _preflight_stage(self,replicas,ceremony_replicas=None):
+        names=(HUB,'voice-gateway',*('voice-'+s for s in LEAVES))
+        rows={name:{'metadata':{'name':name,'uid':name,'resourceVersion':'10'},
+            'spec':{'replicas':replicas.get(name,1),
+                'template':{'spec':{'containers':[{'name':'nats','image':NATS_IMAGE}],
+                    'volumes':[{'name':'jsdata','persistentVolumeClaim':{'claimName':'original'}}]}}}} for name in names}
+        class Client:
+            def get(self,kind,name):
+                if kind=='namespace':return {'metadata':{'uid':'namespace'}}
+                if kind=='configmap':return {'metadata':{'uid':'marker','resourceVersion':'10'},'data':{'phase':'active','generation':'original'}}
+                if kind=='pvc':return {'metadata':{'uid':'pvc'},'spec':{'volumeName':'pv'}}
+                if kind=='pv':return {'metadata':{'uid':'pv'}}
+                if kind=='service':return {'metadata':{'uid':'svc'}}
+                return copy.deepcopy(rows[name])
+            def run(self,args):return {'items':[]}
+        expected={'namespace_uid':'namespace','marker_uid':'marker','generation':'original',
+            'source_claim':'original','source_claim_uid':'pvc','source_pv_uid':'pv',
+            'deployment_uids':{name:name for name in names}}
+        if ceremony_replicas is not None:
+            expected['ceremony_replicas']=ceremony_replicas
+        return Staging(Client(),'abcd1234',expected,lambda row:None)
+
+    def test_ceremony_replicas_mapping_admits_scaled_cohort(self):
+        names=(HUB,'voice-gateway',*('voice-'+s for s in LEAVES))
+        scaled=('voice-nats-pvc-candidate','voice-user','voice-auth')
+        # The declared ceremony cohort sits at replicas=0; preflight must admit
+        # exactly those names (RED under the hardcoded replicas==1 gate).
+        self._preflight_stage({name:0 for name in scaled},
+            {name:0 for name in scaled}).preflight()
+
+    def test_ceremony_replicas_requires_exact_declared_value(self):
+        # Equality, not a lower bound: a declared 0 must not admit live 1 or 2.
+        for live in (1,2):
+            with self.subTest(live=live):
+                with self.assertRaisesRegex(Blocked,'staging_replica_baseline_changed'):
+                    self._preflight_stage({HUB:live},{HUB:0}).preflight()
+
+    def test_ceremony_replicas_keeps_steady_guard_for_undeclared(self):
+        names=(HUB,'voice-gateway',*('voice-'+s for s in LEAVES))
+        undeclared='voice-user'
+        # voice-user is live at 0 but NOT declared -> the steady guard (1) must
+        # still reject it; the mapping must not leak to undeclared names.
+        with self.assertRaisesRegex(Blocked,'staging_replica_baseline_changed'):
+            self._preflight_stage({name:0 for name in names},
+                {name:0 for name in names if name!=undeclared}).preflight()
+
+    def test_ceremony_replicas_rejects_invalid_mapping(self):
+        names=(HUB,'voice-gateway',*('voice-'+s for s in LEAVES))
+        for mapping in ([],'x',1,{HUB:-1},{HUB:True},{HUB:'0'},{HUB:1.5}):
+            with self.subTest(mapping=mapping):
+                with self.assertRaisesRegex(Blocked,'staging_ceremony_replicas_invalid'):
+                    self._preflight_stage({name:1 for name in names},mapping).preflight()
+
 
 if __name__=='__main__':unittest.main()

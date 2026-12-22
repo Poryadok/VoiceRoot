@@ -160,11 +160,29 @@ class Staging:
         if data.get('phase')!='active' or data.get('generation')!=self.expected['generation'] or 'knownBaselineOperation' in data:
             raise Blocked('staging_marker_changed')
         self.marker=marker
+        # R1 D-4: optional per-name ceremony replica binding, resolved by the caller from
+        # the baseline-manifest lifecycle (workloads[*].lifecycle.ceremony_replicas). The
+        # frozen October media-abort cohort is scaled to ceremony_replicas=0, so the
+        # hardcoded replicas==1 idle guard would refuse the ceremony's own pre-capture
+        # state. The mapping admits EXACTLY the declared deployments at their declared
+        # count (equality, not a lower bound); every undeclared name keeps the steady
+        # guard (1), so the steady phase and any caller that does not declare the mapping
+        # are unchanged. Validated fail-closed before any comparison: a non-dict mapping
+        # or a negative/bool/non-int count refuses. stage_runtime.py is a frozen
+        # installed-code member and cannot import baseline-manifest (separate package),
+        # so the ceremony caller resolves the lifecycle and passes the mapping via
+        # expected['ceremony_replicas']; the October historical code pins in root_main.py
+        # are deliberately NOT touched (they record the frozen October capture).
+        ceremony=self.expected.get('ceremony_replicas',{})
+        if not isinstance(ceremony,dict) or any(
+                isinstance(count,bool) or not isinstance(count,int) or count<0
+                for count in ceremony.values()):
+            raise Blocked('staging_ceremony_replicas_invalid')
         for name in (HUB,'voice-gateway',*('voice-'+s for s in LEAVES)):
             row=self.kube.get('deployment',name)
             if row['metadata']['uid']!=self.expected['deployment_uids'][name]:
                 raise Blocked('staging_deployment_changed')
-            if row['spec'].get('replicas',1)!=1:
+            if row['spec'].get('replicas',1)!=ceremony.get(name,1):
                 raise Blocked('staging_replica_baseline_changed')
             if name in self.snapshots and row['spec']['template']!=self.snapshots[name]['spec']['template']:
                 raise Blocked('staging_template_changed_during_proof')
