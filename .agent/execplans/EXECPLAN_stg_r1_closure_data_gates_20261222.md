@@ -691,7 +691,10 @@ absent-default `{}` keeps October flows byte-identical. Findings + dispositions:
       the MAJOR PR (base master) for separate owner review. Merge only after owner review
       + CI green, per c11. (BOTH ROUNDS DONE — round 1: 5 findings, all dispositioned +
       landed (`b627c4a9e57e`); round 2: ZERO MAJOR/MINOR, 5 INFO — verdict "safe for owner
-      MAJOR review", §M6 round 2; README clarification fix-now landed. PR opening next.)
+      MAJOR review", §M6 round 2; README clarification fix-now landed. **PR #1274 OPENED**
+      (base master, head `b5651795`): https://github.com/Poryadok/VoiceRoot/pull/1274 —
+      awaiting CI + owner review; TT c37; runner follow-up split to
+      OPS-STG-STAGE-B-RUNNER-INVENTORY-V1 (related).)
 
 ## Detailed Steps
 
@@ -782,7 +785,8 @@ absent-default `{}` keeps October flows byte-identical. Findings + dispositions:
       full-source re-read + caller trace + byte-comparison of all four frozen-marker copies +
       targeted tests 33/33 + 17/17 + oracle 16/16 re-run — ZERO MAJOR/MINOR, 5 INFO, verdict
       "safe for owner MAJOR PR review"; §M6 round 2). README oracle-attribution clarification
-      fix-now landed. MAJOR PR opening next.
+      fix-now landed. **PR #1274 OPENED** (https://github.com/Poryadok/VoiceRoot/pull/1274,
+      head `b5651795`); awaiting CI + owner review per c11.
 
 ## Decisions
 
