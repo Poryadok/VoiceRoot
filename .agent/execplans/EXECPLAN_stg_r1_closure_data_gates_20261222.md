@@ -319,10 +319,75 @@ re-anchored gate admits the family. Confirmed RED at `operator_retirement.py:125
 tests stay GREEN. Docker canonical run (`voice-staging-py312-yaml`, `--network none`,
 `PYTHONPATH=nats-known-baseline`): `Ran 12 tests ... FAILED (errors=1)` = only the new RED.
 
-**Remaining M2 (next):** RED tests for gate (a) `compiler` enrollment (the caller-supplied frozen-22
-`enrolled`), gate (c) `normalize` membership+uid, the capture marker (D-3, `runtime_stage.py:107-108`),
-and preflight replicas (D-4, `stage_runtime.py:167-168`) — each confirmed failing against current code
-BEFORE any GREEN implementation.
+**Gate (c) RED landed + confirmed.** `normalize_test.py::test_successor_deployment_beyond_frozen_snapshots_is_normalized`
+renders a successor (`voice-gameintegration`, absent from the frozen `stage.snapshots`) and asserts it
+normalizes (live uid recorded in `identities`, re-checked at `:127`). Confirmed RED at `normalize.py:117`
+(`rollout_target_deployment_unenrolled`); the other 5 normalize tests stay GREEN, including the critical
+frozen-row negative `test_uid_reuse_and_unenrolled_deployment_veto_before_dry_run` (a reused uid on a
+FROZEN row must still Halt) — that negative is the invariant the M3 conditional-binding fix must preserve.
+
+**Gate (a) RED landed + confirmed + the non-circular anchor identified.**
+`compiler_test.py::test_declared_family_compiles_despite_stale_enrolled_roster` compiles an 8-family
+`images-only` target where two successors (`voice-admin`, `voice-gameintegration`) are absent from the
+stale `enrolled` roster but every container is pinned in `images`. Confirmed RED at `compiler.py:313`
+(`rollout_compile_unenrolled_deployment`). **The non-circular declared-inventory anchor is the `images`
+parameter, not a name list:** every compiled container must be pinned in `images` (`:316-321`) and
+`used_images==images` (`:323`). This preserves the existing fail-closed negatives WITHOUT `:313`'s frozen
+membership: `voice-game` (negative at `:32-36`) has container key `voice-game/gateway` absent from
+`images`, so it halts at `:318` `rollout_compile_image_unpinned`; the reserved `voice-nats-*` ConfigMap
+halts at `:308`; the extra-pin negative (`:37-40`) halts at `:323`. So M3 can re-anchor `:313` from the
+frozen `enrolled` to the image-pin inventory (or keep `enrolled` as a consistency assertion validated
+against the source-declared set) without losing any fail-closed path. The locus (compiler site vs the
+ceremony runner supplying the declared `enrolled`/`images` — the runner builds BOTH from `stage.snapshots`
+at `stage-b-runner.py:165-173`, so a runner-only fix must also add successor image pins) remains the
+recorded review decision; the RED pins the requirement either way.
+
+**compiler_test baseline (recorded for the M5 subset-diff).** At HEAD (before any R1 change) `compiler_test`
+in the canonical local docker shows `Ran 7 ... FAILED (errors=3)`: `test_actual_cli_canonical_full_and_app_only`
+(both modes) + `test_actual_main_mixed_images_scope_keeps_selected_live_frontend_and_exact_pins`, all
+`rollout_compile_source_changed` at `:299`. ROOT CAUSE (verified): `source_plan_test.SOURCE = parents[3]`
+= the repo root, i.e. these three read the REAL mounted tree (`/work`), and Docker Desktop's Windows→Linux
+file share returns short/inconsistent reads against the `:299` fstat-size stability check. They are
+LOCAL-MOUNT ARTIFACTS, green on CI's native Linux checkout (consistent fstat/read); they are NOT a
+frozen-verifier logic failure and NOT caused by R1. The R1 gate-(a) RED adds exactly one new ERROR (the
+4th) at `:313`. M5's subset-diff must carry these three as part of the recorded baseline.
+
+**M2 COMPLETE.** All three workload-axis REDs landed + confirmed against current code, zero regression:
+gate (d) `media_abort_test` at `operator_retirement.py:1251`; gate (c) `normalize_test` at
+`normalize.py:117`; gate (a) `compiler_test` at `compiler.py:313`. The capture marker (D-3) and
+preflight replicas (D-4) are M4 per the milestone definition (RED→GREEN together there) — an earlier
+note mis-bundled them into M2; corrected. Next is M3 (GREEN for the closure + (a)/(c) re-anchor).
+
+**Gate (a)/(c) re-anchor design — the circularity is the crux, recorded for review.** Unlike gate (d),
+where the pack's OWN `manifests`/`target['template_hashes']` is a non-circular membership reference
+(the closure reads `normalized` vs `pack`, two distinct inputs), gates (a)/(c) sit UPSTREAM in the
+Stage-B build:
+  - Gate (c) `normalize.py:116-117` iterates the declared `documents` (= `pack['manifests']`, the
+    rendered target) and checks each Deployment against `stage.snapshots` (frozen-22) + its uid.
+    Re-anchoring "membership" to the declared inventory is CIRCULAR here (the iterated rows ARE the
+    pack inventory). Candidate resolution (M3, for review): make the HISTORICAL binding conditional —
+    `if kind=='Deployment' and name in stage.snapshots and uid!=stage.snapshots[name]['metadata']['uid']:
+    raise Blocked(...)`. Successors (absent from frozen-22 `stage.snapshots`) are then admitted; their
+    live uid is still recorded in `identities` (`:115`) and re-checked against the normalized row
+    (`:127`), so normalization cannot mutate a successor uid. Frozen rows keep the exact Oct-15
+    uid-binding guarantee. Membership enforcement for the evolved family moves to the pack-integrity
+    layer (receipt `retained_files` pin + source-authority binding), same layering as gate (d). The
+    existing `test_uid_reuse_and_unenrolled_deployment_veto_before_dry_run` (`normalize_test.py:28-31`)
+    tests the frozen-row uid path and MUST stay GREEN (a frozen row with a reused uid still Halts).
+  - Gate (a) `compiler.py:313` `name not in enrolled` reads the `enrolled` PARAMETER (already
+    data-driven at the site); the frozen-22 anchor is what `stage-b-runner.py:173` supplies
+    (`list(stage.snapshots)`). Two candidate fixes, a review decision: (i) the runner supplies the
+    declared/evolved inventory (a ceremony-runner change — confirm it is inside R1's "compiler
+    semantics" scope, since the compiler site itself needs no change); or (ii) the compiler validates
+    `enrolled` against the CI source's declared services so a frozen-22 `enrolled` cannot silently
+    admit/reject the evolved family. M2 will write the RED test against the compiler site
+    (`compiler.main` with an evolved-family source + a frozen-22 `enrolled` → current code raises
+    `rollout_compile_unenrolled_deployment`), which is RED under either fix and pins the requirement:
+    the evolved family must compile.
+  - Net: gate (d) is the clean re-anchor (non-circular). Gates (a)/(c) resolve to "conditional
+    historical binding + pack-integrity layer" — a real semantic change that the two M6 review rounds
+    must scrutinize, especially the claim that no fail-closed path is lost (only relocated to the
+    receipt/source-authority pin).
 
 ## Milestones
 
@@ -331,9 +396,14 @@ BEFORE any GREEN implementation.
 - [x] **M1** — Investigation: resolve Q1–Q3 against the code + the re-architecture M5
       oracle + the manifest schema; record decisions D-1..D-4 final form. No code.
       (Findings above, 2026-12-22; Q1–Q3 resolved, oracle impact NONE.)
-- [ ] **M2** — RED: tests for the re-anchored closure (`media_target_templates`
+- [x] **M2** — RED: tests for the re-anchored closure (`media_target_templates`
       self-consistency + pins; the `:1228`/`:1251`/`:1265` re-anchor) and gates (a)/(c)
       data-driven enrollment/membership. Confirm they fail against the current gates.
+      (DONE: gate (d) `media_abort_test::test_target_baseline_admits_evolved_family_beyond_frozen_snapshots`
+      RED at `:1251`; gate (c) `normalize_test::test_successor_deployment_beyond_frozen_snapshots_is_normalized`
+      RED at `normalize.py:117`; gate (a) `compiler_test::test_declared_family_compiles_despite_stale_enrolled_roster`
+      RED at `compiler.py:313`. All confirmed in canonical docker; zero regression — the compiler_test
+      baseline carries 3 pre-existing env-only errors, see §M2 refinement.)
 - [ ] **M3** — GREEN: minimal implementation of the closure + (a)/(c) re-anchor; tests
       pass; differential oracle reproduces frozen verdicts on historical inputs.
 - [ ] **M4** — RED→GREEN: capture-marker (D-3) + preflight-replicas (D-4) conflicts.
@@ -374,11 +444,14 @@ BEFORE any GREEN implementation.
 
 - [x] M0 — ExecPlan written from scratch, committed in worktree (`ad1a510`, pushed; TT c30).
 - [x] M1 — Investigation (Q1–Q3 resolved; findings above; M5-oracle impact NONE).
-- [~] M2 — IN PROGRESS: gate (d) RED landed + confirmed at `:1251`
-      (`test_target_baseline_admits_evolved_family_beyond_frozen_snapshots`; docker
-      `Ran 12 ... errors=1`, other 11 GREEN). Remaining: RED for gates (a)/(c) + marker
-      (D-3) + preflight (D-4). M2-refinement findings above (Stage-B frozen-22 confirmation,
-      firing order, `voice-unlisted` tension + resolution).
+- [x] M2 — DONE: all three workload-axis REDs landed + confirmed in canonical docker,
+      zero regression. Gate (d) `media_abort_test` RED at `operator_retirement.py:1251`
+      (commit `9062b74`); gate (c) `normalize_test::test_successor_deployment_beyond_frozen_snapshots_is_normalized`
+      RED at `normalize.py:117`; gate (a) `compiler_test::test_declared_family_compiles_despite_stale_enrolled_roster`
+      RED at `compiler.py:313`. compiler_test baseline recorded (3 pre-existing env-only
+      `rollout_compile_source_changed` errors from the mounted real source tree; green on CI).
+      Findings in §M2 refinement (Stage-B frozen-22 confirmation, firing order, `voice-unlisted`
+      tension + resolution, the non-circular `images` anchor for gate (a)).
 - [ ] M3–M6 — as above.
 
 ## Decisions

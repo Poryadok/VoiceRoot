@@ -29,6 +29,27 @@ class NormalizeTest(unittest.TestCase):
         self.kube.get.return_value['metadata']['uid']='bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'
         with self.assertRaises(Blocked):normalize.normalize_target(self.kube,self.stage,[self.row],self.target)
         self.kube.run.assert_not_called()
+    def test_successor_deployment_beyond_frozen_snapshots_is_normalized(self):
+        # R1 gate (c): Stage B renders the evolved family. A successor that did not
+        # exist on Oct-15 is absent from the frozen-22 stage.snapshots, yet must still
+        # normalize. The re-anchored gate makes the HISTORICAL uid-binding conditional
+        # on the row being a frozen snapshot; the live uid is still recorded in
+        # `identities` and re-checked against the normalized row, so normalization
+        # cannot mutate a successor uid. The frozen-row uid-binding guarantee is
+        # unchanged (test_uid_reuse_and_unenrolled_deployment_veto_before_dry_run).
+        suc={'kind':'Deployment','metadata':{'name':'voice-gameintegration','namespace':'voice-staging'},
+             'spec':{'replicas':1,'template':{'spec':{'containers':[{'name':'gameintegration','image':'repo@sha256:'+'a'*64}]}}}}
+        live=copy.deepcopy(suc);live['metadata']['uid']='cccccccc-cccc-cccc-cccc-cccccccccccc'
+        frozen=copy.deepcopy(live);frozen['metadata']['name']='voice-gateway'
+        self.stage.snapshots={'voice-gateway':frozen}
+        self.kube.get.return_value=copy.deepcopy(live)
+        normalized=copy.deepcopy(live);normalized['spec']['replicas']=0
+        normalized['spec']['template']['spec']['restartPolicy']='Always'
+        self.kube.run.return_value=copy.deepcopy(normalized)
+        target={'template_hashes':{'voice-gameintegration':digest(suc['spec']['template'])},
+                'images':{'voice-gameintegration/gameintegration':'repo@sha256:'+'a'*64}}
+        result=normalize.normalize_target(self.kube,self.stage,[suc],target)
+        self.assertEqual(result['input_template_hashes'],target['template_hashes'])
     def test_admission_image_or_replicas_drift_is_not_authorized(self):
         for kind in ('image','replicas'):
             with self.subTest(kind=kind):

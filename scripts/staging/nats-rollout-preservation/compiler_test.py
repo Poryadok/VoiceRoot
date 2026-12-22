@@ -34,6 +34,34 @@ class CompilerTest(unittest.TestCase):
                     dict(deployment(),metadata={'name':'voice-game','namespace':'voice-staging'})):
             with self.subTest(kind=row['kind']):
                 with self.assertRaises(Blocked):self.compile([row])
+    def test_declared_family_compiles_despite_stale_enrolled_roster(self):
+        # R1 gate (a): the authenticated CI source declares the evolved family; the
+        # successors (here voice-admin, voice-gameintegration; voice-p3-principal-jwks
+        # is covered at the closure layer and its principal-publisher shape is
+        # orthogonal to name membership) did not exist in the stale frozen roster the
+        # caller supplies as `enrolled`. The compiler must admit the source-declared
+        # family; a stale `enrolled` name list must not structurally reject it. The
+        # non-circular declared-inventory anchor is the image pins: every compiled
+        # container must be pinned in `images` and used_images==images (:316-323), so
+        # an undeclared deployment still halts via rollout_compile_image_unpinned
+        # (test_reserved_nats_resources_and_unenrolled_target_rejected: voice-game has
+        # no pin). The exact re-anchor locus (compiler site vs the ceremony runner
+        # supplying the declared inventory) is a recorded review decision; this RED
+        # pins the requirement either way: the declared family must compile.
+        family=['voice-admin','voice-developer-portal','voice-gateway','voice-gameintegration',
+                'voice-realtime','voice-social','voice-user','voice-web']
+        frozen={'voice-developer-portal','voice-gateway','voice-realtime','voice-social',
+                'voice-user','voice-web'}  # stale roster: missing the two successors
+        docs=[{'apiVersion':'apps/v1','kind':'Deployment','metadata':{'name':n,'namespace':'voice-staging'},
+               'spec':{'replicas':1,'template':{'spec':{'containers':[
+                   {'name':n.removeprefix('voice-'),'image':'IMAGE_PLACEHOLDER'}]}}}} for n in family]
+        images={n+'/'+n.removeprefix('voice-'):'example.invalid/'+n.removeprefix('voice-')+'@sha256:'+'a'*64
+                for n in family}
+        changed=[n.removeprefix('voice-') for n in family]
+        pack=compiler.compile_target(self.source,docs,'example.invalid','b'*40,'images-only',changed,images,
+            {'streams':[],'consumer_pairs':[]},frozen,['deploy/nats/acl-intent.yaml'])
+        self.assertEqual(set(pack['target']['template_hashes']),set(family))
+        self.assertEqual(pack['target']['images'],images)
     def test_extra_image_mapping_is_rejected(self):
         with self.assertRaises(Blocked):
             compiler.compile_target(self.source,[deployment()],'example.invalid','b'*40,'images-only',[],
