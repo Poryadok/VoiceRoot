@@ -440,7 +440,10 @@ the halt mechanism, M6 round-1 Finding 2):** voice-game negative halts at `:325`
 (`stage-b-runner.py:164-173`), so this re-anchor does NOT by itself unblock the production
 Stage-B prepare path — the first successor still halts at `:325` there. The runner change
 (successor image pins + declared inventory) is a tracked follow-up milestone (Stage-B prep,
-c11-gated, own review); the PR carries the caveat.
+c11-gated, own review); the PR carries the caveat. The follow-up ALSO absorbs two M6 round-2
+INFO residues: the dead-but-required `enrolled` parameter (compiler.py:279 — rename/deprecate at
+the call site) and the hardcoded `'workloads':22` READY-status literal (stage-b-runner.py:360 —
+must become data-derived once the evolved family lands).
 **Verified:** `compiler_test` `Ran 8 ... errors=3` at M3; after the M6 round-1 fixes
 (`test_declared_deployment_with_unpinned_container_is_rejected` added, the reserved/unenrolled
 negative restructured to pin BOTH exact codes) `Ran 9`, still only the 3 pre-existing env-only
@@ -617,6 +620,39 @@ not security.** Findings + dispositions (all landed this round):
 (only the recorded bind-mount env class; 0 on volume runs); `stage_runtime_test` 17/17 OK (+1 =
 new declared>live test). Round 2 (fresh subagent on the updated diff) + PR opening remain.
 
+### M6 review round 2 (2026-12-22, commit `b627c4a9e57e`)
+
+**Round 2 (fresh independent adversarial subagent, English, read-only; re-read full source around
+every hunk, traced all callers, byte-compared the frozen-marker constants, re-ran targeted tests +
+the M5 oracle: compiler/normalize/media_abort/capture_marker 33/33 OK, stage_runtime_test 17/17 OK,
+oracle 16/16 OK).** **VERDICT: ZERO MAJOR, ZERO MINOR — five INFO items; "safe to put in front of
+an owner for MAJOR PR review."** Explicitly checked sound: gate-(a) edge cases (empty images,
+no-slash key, multi-slash key, frozen-name collision), gate-(c) successor uid UUID-check +
+re-check, gate-(d) HUB double-protection + captured-cohort subset + frozen/successor `old`
+binding, D-3 route+uid+full-dict gating with all four frozen-marker copies byte-identical
+(`runtime_stage.py` / `installer.py` / both test files), error registry complete with no
+duplicates/removals, corrected comments accurate, no signature changes, `ceremony_replicas`
+absent-default `{}` keeps October flows byte-identical. Findings + dispositions:
+1. **INFO — `enrolled` is now a dead parameter (compiler.py:279), kept required by contract.**
+   Disposition no-action (deliberate, avoids breaking positional callers; the comment documents
+   it); rename/deprecation folds into the runner follow-up, which reworks the call site anyway.
+2. **INFO — `rollout_target_deployment_unenrolled` is now a legacy-named uid-mismatch code
+   (normalize.py:122-123).** Disposition no-action (behavior correct, frozen-row negative pinned;
+   renaming a registered code has custody/rendering cost).
+3. **INFO — `ceremony_replicas` mapping keys not validated; unknown/non-string names silently fall
+   back to the steady guard (stage_runtime.py:176-180).** Disposition no-action now — fail-SAFE
+   not fail-loud (an ignored entry can never relax a cohort name: undeclared ⇒ must be 1);
+   loader layer separately validates the mapping; dormant (no caller passes it). Optional
+   hardening (reject unknown names) when M11 wiring resolves the mapping from the manifest
+   lifecycle.
+4. **INFO — README "(differential oracle green)" parenthetical slightly over-attributes evidence
+   (the oracle excludes the media_* zone where the re-anchored gates live).** Disposition
+   fix-now (DONE): one-line clarification — the untouched M5 oracle remains green AND the frozen
+   tests in this package preserve the frozen-22 verdicts for the re-anchored gates.
+5. **INFO — stage-b-runner.py:360 hardcodes `'workloads':22` in the READY status (not in the
+   diff; unreachable-wrong today).** Disposition defer-with-reason: folds into the recorded
+   runner follow-up milestone (the literal becomes a lie once the evolved family lands).
+
 ## Milestones
 
 - [x] **M0** — This ExecPlan written from scratch (c11) and committed in the worktree;
@@ -653,8 +689,9 @@ new declared>live test). Round 2 (fresh subagent on the updated diff) + PR openi
       M6-corrected.
 - [ ] **M6** — Two independent review rounds (fresh adversarial); dispositions; then open
       the MAJOR PR (base master) for separate owner review. Merge only after owner review
-      + CI green, per c11. (ROUND 1 DONE — 5 findings, all dispositioned + landed, §M6
-      round 1; round 2 + PR opening pending.)
+      + CI green, per c11. (BOTH ROUNDS DONE — round 1: 5 findings, all dispositioned +
+      landed (`b627c4a9e57e`); round 2: ZERO MAJOR/MINOR, 5 INFO — verdict "safe for owner
+      MAJOR review", §M6 round 2; README clarification fix-now landed. PR opening next.)
 
 ## Detailed Steps
 
@@ -673,6 +710,10 @@ new declared>live test). Round 2 (fresh subagent on the updated diff) + PR openi
 
 - [x] Targeted closure/gate tests pass (M2→M3, M4; M6 round-1 fixes green: compiler/normalize/
       errors Ran 17 errors=3 recorded env class only, stage_runtime_test 17/17 OK).
+- [x] TWO independent adversarial review rounds complete: round 1 — 5 findings, all
+      dispositioned, fixes landed (`b627c4a9e57e`); round 2 — fresh independent subagent on the
+      updated diff, ZERO MAJOR/MINOR findings (5 INFO, dispositions recorded in §M6 round 2),
+      verdict "safe to put in front of an owner for MAJOR PR review".
 - [x] M5 differential oracle STAYS GREEN unchanged (M1 verified: R1 touches no oracle-driven
       entry point; `media_abort_templates`/`drift.verify` untouched; M3: oracle_test 16/16 OK).
       R1's safety envelope is the PRESERVED fail-closed negatives in the frozen `media_*`
@@ -736,8 +777,12 @@ new declared>live test). Round 2 (fresh subagent on the updated diff) + PR openi
       failures); R1-ONLY = exactly the triaged FAIL; COMMON = 87 identical env baseline;
       Ran delta +15 = R1's new tests (M2 +3, D-3 +10, M6 +2), all green. README contract
       note written + M6-corrected.
-- [ ] M6 — ROUND 1 DONE: fresh adversarial subagent, 5 findings, all dispositioned + landed
-      + GREEN-verified (§M6 round 1); round 2 + MAJOR PR opening pending.
+- [x] M6 — BOTH ROUNDS DONE: round 1 (5 findings, all dispositioned + landed + GREEN-verified,
+      `b627c4a9e57e`; §M6 round 1); round 2 (fresh independent subagent on the updated diff:
+      full-source re-read + caller trace + byte-comparison of all four frozen-marker copies +
+      targeted tests 33/33 + 17/17 + oracle 16/16 re-run — ZERO MAJOR/MINOR, 5 INFO, verdict
+      "safe for owner MAJOR PR review"; §M6 round 2). README oracle-attribution clarification
+      fix-now landed. MAJOR PR opening next.
 
 ## Decisions
 
@@ -773,7 +818,11 @@ new declared>live test). Round 2 (fresh subagent on the updated diff) + PR openi
 - D-3: capture marker `runtime_stage.py:107-108` defers only for the exact frozen ceremony
   shape (Path A analogue), fail-closed on drift.
 - D-4: preflight replicas `stage_runtime.py:167-168` are lifecycle data (`ceremony_replicas`),
-  steady still `1`.
+  steady still `1`. (M6 round-2 INFO recorded: mapping KEYS are not validated — an unknown/
+  non-string name simply falls back to the steady guard, which is fail-SAFE not fail-loud: an
+  ignored entry can never relax a cohort name; the manifest loader validates the mapping
+  separately; dormant — no caller passes it. Optional hardening: reject unknown names when M11
+  wiring resolves the mapping from the manifest lifecycle.)
 - This PR is repo-side only; Stage B and the ceremony remain owner-gated and separate.
   Unblock = R1 + runner follow-up + Stage B (checkpoint re-point to
   `baseline-reference-v1` leaves the unsatisfiable monitor branch + lost file behind); R1 alone

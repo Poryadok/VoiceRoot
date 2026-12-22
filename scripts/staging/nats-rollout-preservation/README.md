@@ -1328,8 +1328,10 @@ idle `replicas==1` guard. The M11 baseline-manifest ceremony re-baselines to the
 evolved cohort, so those gates read the admitted state from data instead of the
 frozen snapshot. Each re-anchored gate keeps every fail-closed refusal for real
 drift; the frozen-22 verdicts are reproduced identically on the historical inputs
-(differential oracle green), and a successor is admitted only through a data
-anchor, never by waiving a check.
+(the untouched M5 differential oracle remains green, and the frozen tests in this
+package — media_abort/compiler/normalize/stage_runtime — preserve the frozen-22
+verdicts for the re-anchored gates), and a successor is admitted only through a
+data anchor, never by waiving a check.
 
 - Compile enrollment. `compiler.compile_target` derives `declared` from the
   target's own image keys (`key.split('/')[0]`) — the inventory the caller declares
