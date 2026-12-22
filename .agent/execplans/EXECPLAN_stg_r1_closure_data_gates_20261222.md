@@ -256,6 +256,74 @@ Step-1 closure (baseline branch) passes → Phases 1-7 → STAGING deploy resume
 defect, not a workload-axis gate; converting it does not unblock anything (the monitor branch
 is abandoned by Stage B). Tracked separately; only folded in if separate review requires it.
 
+### M2 refinement (2026-12-22, code-verified against stage-b-runner.py + the three gates)
+
+**Stage B leaves the blocked doc frozen-22 — confirmed, not assumed.** `stage-b-runner.py:106`
+«blocked.json (790a980a) already exists and is left untouched (no retain)»; `:107`
+`blocked=r.media_target_failed(base)` re-reads the sha-pinned Oct-15 doc. So
+`snapshots = blocked['context']['snapshots']` stays frozen-22 while Stage B renders the
+evolved family. `stage.snapshots` (the runner's in-memory roster) is ALSO frozen-22:
+`transaction.reconstruct(Kube(),blocked,...)` at `:115` rebuilds it from the blocked doc, and
+`:121-123` only re-checks each frozen-22 deployment against live (uid/template/`replicas==0`);
+it never adds the replicas=1 successors. This is the single fact the whole re-anchor hangs on.
+
+**Exact gate mechanics + the firing order inside Stage B `prepare()` (all three fire in sequence):**
+  - Gate (a) `compiler.py:313` `if name not in enrolled: raise Blocked('rollout_compile_unenrolled_deployment')`.
+    `enrolled` is a PARAMETER; the runner passes `list(stage.snapshots)` (`stage-b-runner.py:173`)
+    = frozen-22. The compiler walks the CI source (evolved family), so the first successor
+    (admin/gameintegration) is not in `enrolled` → Blocked. **Fires first** (`compiler.main` at
+    `:209`, before normalize/closure). The compiler site itself is already data-driven (reads the
+    `enrolled` arg); the frozen-22 anchor is what the CALLER supplies.
+  - Gate (c) `normalize.py:116-117` `if kind=='Deployment' and (name not in stage.snapshots or
+    uid!=stage.snapshots[name]['metadata']['uid']): raise Blocked('rollout_target_deployment_unenrolled')`.
+    HARD anchor on `stage.snapshots` (frozen-22) + a uid binding to it. Fires in
+    `normalize_target` (`stage-b-runner.py:218`). The uid half has no historical value for a
+    successor (it did not exist Oct-15), so the re-anchor must drop the historical-uid binding for
+    successors and keep it for the frozen-22 rows.
+  - Gate (d) `media_target_templates` `:1251` `name not in snapshots`, `:1254` `old={...snapshots[name]...}`,
+    `:1265` `len(result)!=len(snapshots) or set(result)!=set(snapshots)`. Fires at `stage-b-runner.py:219`
+    (prepare) AND again at closure `operator_retirement.py:1401`. `:1228` (authority vs live
+    `IMAGE_NAMES`) PASSES for the evolved 24-service family but is anachronistic.
+
+**The `voice-unlisted` tension — the one real semantic change, isolated for review.** The existing
+GREEN negative `test_target_baseline_admits_captured_successor_cohort` (`media_abort_test.py:118-128`)
+asserts a Deployment injected into the pack but absent from `snapshots` is rejected as unenrolled.
+That is the SAME check R1 must relax to admit successors (also absent from frozen-22 `snapshots`).
+Resolution: gate (d) membership moves from frozen-22 `snapshots` to the **rendered target's own
+declared inventory** (`pack['manifests']` Deployments / `target['template_hashes']` keys) plus the
+existing internal-consistency checks (`:1247` pack↔normalized keys, `:1253` template_hashes,
+`:1257`/`:1260-1263` image binding, `:1265` used==target.images, `:1235-1236` CI-authority format).
+A successor and an injected `voice-unlisted` are indistinguishable AT gate (d) (neither is in the
+frozen roster; gate (d) does not parse `services.yaml`), so the unit-level "unenrolled" negative
+becomes obsolete. Defense-in-depth is preserved at a DIFFERENT layer: the pack bytes are pinned by
+the receipt `retained_files` (`:1420-1426`) and bound to the source authority (`:1234`
+`source_files`↔`target['source_hashes']`, CI artifact + master equivalence), so a post-compile
+injection fails the receipt pin, not gate (d). M3 updates that one negative to assert the layer
+that now owns it (pack/normalized divergence at `:1247`, image drift at `:1261`) and records the
+move for the separate review. No fail-closed path is removed; the unenrolled-injection path moves
+from gate (d) to the receipt/source-authority pin.
+
+**`old`-image binding for successors (`:1254`/`:1260`).** A successor absent from `snapshots` has no
+historical image to bind a non-service (foreign/retained) container to. Re-anchor: for a Deployment
+present in `snapshots`, keep binding non-service images to `snapshots[name]` (preserves the Oct-15
+retained-image guarantee for the frozen rows); for a successor absent from `snapshots`, bind to the
+pack's OWN manifest template (`original`, already computed at `:1252`) — the CI-compiled, reviewed
+bytes are the only available authority for a workload that did not exist Oct-15. The foreign
+successor (p3-principal-jwks, `nginx@sha256:`) is covered by the RED test below.
+
+**RED test landed + confirmed.** `media_abort_test.py::test_target_baseline_admits_evolved_family_beyond_frozen_snapshots`
+builds the EXACT production collision — frozen-22 `snapshots` (CORE|{web,developer-portal}) +
+evolved 25-family pack/normalized (adds admin, gameintegration, p3-principal-jwks) — and asserts the
+re-anchored gate admits the family. Confirmed RED at `operator_retirement.py:1251`
+(`Blocked: operator_retirement_binding_invalid`) against current code; the other 11 `media_abort_test`
+tests stay GREEN. Docker canonical run (`voice-staging-py312-yaml`, `--network none`,
+`PYTHONPATH=nats-known-baseline`): `Ran 12 tests ... FAILED (errors=1)` = only the new RED.
+
+**Remaining M2 (next):** RED tests for gate (a) `compiler` enrollment (the caller-supplied frozen-22
+`enrolled`), gate (c) `normalize` membership+uid, the capture marker (D-3, `runtime_stage.py:107-108`),
+and preflight replicas (D-4, `stage_runtime.py:167-168`) — each confirmed failing against current code
+BEFORE any GREEN implementation.
+
 ## Milestones
 
 - [x] **M0** — This ExecPlan written from scratch (c11) and committed in the worktree;
@@ -306,7 +374,12 @@ is abandoned by Stage B). Tracked separately; only folded in if separate review 
 
 - [x] M0 — ExecPlan written from scratch, committed in worktree (`ad1a510`, pushed; TT c30).
 - [x] M1 — Investigation (Q1–Q3 resolved; findings above; M5-oracle impact NONE).
-- [ ] M2–M6 — as above.
+- [~] M2 — IN PROGRESS: gate (d) RED landed + confirmed at `:1251`
+      (`test_target_baseline_admits_evolved_family_beyond_frozen_snapshots`; docker
+      `Ran 12 ... errors=1`, other 11 GREEN). Remaining: RED for gates (a)/(c) + marker
+      (D-3) + preflight (D-4). M2-refinement findings above (Stage-B frozen-22 confirmation,
+      firing order, `voice-unlisted` tension + resolution).
+- [ ] M3–M6 — as above.
 
 ## Decisions
 

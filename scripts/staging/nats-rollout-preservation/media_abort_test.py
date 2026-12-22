@@ -127,6 +127,56 @@ class MediaAbortTest(unittest.TestCase):
         with self.subTest(what='unenrolled_deployment'),self.assertRaises(Blocked):
             retirement.media_target_templates(s,a,p,n)
 
+    def test_target_baseline_admits_evolved_family_beyond_frozen_snapshots(self):
+        import source_authority
+        # Production collision (R1): the sha-pinned Oct-15 blocked doc carries the
+        # frozen-22 snapshots, while Stage B renders the evolved CI family with the
+        # captured successors (admin, gameintegration trusted; p3-principal-jwks
+        # foreign). The re-anchored gate verifies the rendered target's OWN declared
+        # inventory plus internal consistency -- not frozen-22 roster membership --
+        # so the evolved family is admitted. Pack integrity stays fail-closed via the
+        # receipt retained-file pins and the source-authority binding (a separate
+        # layer); image drift and pack/normalized divergence remain rejected.
+        foreign='nginx@sha256:'+'e'*64
+        frozen=retirement.CORE|{'voice-web','voice-developer-portal'}
+        family=retirement.CORE|{'voice-web','voice-developer-portal','voice-admin',
+            'voice-gameintegration','voice-p3-principal-jwks'}
+        source='b'*40
+        trusted={n:source_authority.REGISTRY+'/'+n+'@sha256:'+'c'*64 for n in source_authority.IMAGE_NAMES}
+        migrations=[{'kept':True}];active={'contract':{'kept':True}}
+        def image_for(name):
+            service=name.removeprefix('voice-')
+            if service in trusted:return trusted[service]
+            if name=='voice-p3-principal-jwks':return foreign
+            return 'hub@sha256:'+'d'*64
+        def spec_for(name):
+            return {'template':{'spec':{'containers':[
+                {'name':name.removeprefix('voice-'),'image':image_for(name)}]}}}
+        # snapshots = the frozen-22 roster exactly as the pinned blocked doc carries it.
+        snapshots={n:{'metadata':{'uid':n},'spec':spec_for(n)} for n in frozen}
+        # documents/normalized/target = the evolved family rendered by Stage B.
+        documents=[{'kind':'Deployment','metadata':{'name':n,'namespace':'voice-staging'},
+            'spec':spec_for(n)} for n in sorted(family) if n!=retirement.HUB]
+        used={r['metadata']['name']+'/'+c['name']:c['image'] for r in documents
+            for c in r['spec']['template']['spec']['containers']}
+        source_files={'deploy/staging/services.yaml':'e'*64}
+        target={'tag':source,'mode':'app-only','changed_services':[],'images':used,'source_hashes':source_files,
+            'template_hashes':{r['metadata']['name']:retirement.canonical(r['spec']['template']) for r in documents},
+            'manifest_sha256':retirement.canonical(documents),'migration_sha256':retirement.canonical(migrations)}
+        snapshot={'context':{'snapshots':snapshots},'migrations':migrations,'active_contract':active}
+        pack={'target':target,'manifests':documents,'migrations':migrations,'contract':active['contract']}
+        authority={'schema':'voice-source-authority-v1','repository':source_authority.REPO,'source_sha':source,
+            'workflow_id':source_authority.WORKFLOW,'run_id':123,'run_attempt':1,'tree_sha':'f'*40,
+            'source_files':source_files,'images':trusted,'lock_artifact_id':456,'lock_sha256':'a'*64,
+            'image_provenance':'independently resolved trusted CI tag','verified':True}
+        normalized=copy.deepcopy(documents)
+        result=retirement.media_target_templates(snapshot,authority,pack,normalized)
+        self.assertEqual(len(family),25)
+        self.assertEqual(set(result),family)
+        for succ in ('voice-admin','voice-gameintegration','voice-p3-principal-jwks'):
+            self.assertIn(succ,result)
+        self.assertEqual(result[retirement.HUB],snapshots[retirement.HUB]['spec']['template'])
+
     def test_complete_receipt_and_retained_bytes_are_required_for_idle_admission(self):
         def encoded(value):return json.dumps(value,sort_keys=True,separators=(',',':')).encode()
         with tempfile.TemporaryDirectory() as td:
