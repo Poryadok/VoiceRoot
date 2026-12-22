@@ -115,16 +115,22 @@ class MediaAbortTest(unittest.TestCase):
         p['target']['manifest_sha256']=retirement.canonical(p['manifests'])
         with self.subTest(what='foreign_image_drift'),self.assertRaises(Blocked):
             retirement.media_target_templates(s,a,p,n)
-        # A rendered deployment that was never captured in the baseline snapshots
-        # must be rejected as unenrolled.
+        # R1: workload membership is anchored to the pack's OWN compiled inventory
+        # (pinned by the receipt's retained-file pins), not the frozen-22 roster, so a
+        # self-consistent pack that declares an extra successor is admissible at this
+        # layer (see test_target_baseline_admits_evolved_family_beyond_frozen_snapshots).
+        # The fail-closed guarantee that media_target_templates still owns for an
+        # undeclared workload is pack/normalized internal consistency: a deployment
+        # rendered into the normalized target but absent from the compiled pack was not
+        # declared by the authenticated CI source, so the divergence vetoes it. Pack-level
+        # tampering -- an extra deployment compiled into the pack itself -- is caught by
+        # the receipt retained-file pins (the retained=name negatives in
+        # test_complete_receipt_and_retained_bytes_are_required_for_idle_admission).
         s,a,p,n=build();extra='voice-unlisted'
         row={'kind':'Deployment','metadata':{'name':extra,'namespace':'voice-staging'},
             'spec':{'template':{'spec':{'containers':[{'name':'unlisted','image':'nginx@sha256:'+'8'*64}]}}}}
-        p['manifests'].append(row);n.append(copy.deepcopy(row))
-        p['target']['images'][extra+'/unlisted']='nginx@sha256:'+'8'*64
-        p['target']['template_hashes'][extra]=retirement.canonical(row['spec']['template'])
-        p['target']['manifest_sha256']=retirement.canonical(p['manifests'])
-        with self.subTest(what='unenrolled_deployment'),self.assertRaises(Blocked):
+        n.append(copy.deepcopy(row))  # normalized-only: NOT compiled into the pack
+        with self.subTest(what='undecompiled_deployment_rejected'),self.assertRaises(Blocked):
             retirement.media_target_templates(s,a,p,n)
 
     def test_target_baseline_admits_evolved_family_beyond_frozen_snapshots(self):

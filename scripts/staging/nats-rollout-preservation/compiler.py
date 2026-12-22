@@ -310,7 +310,16 @@ def compile_target(source,documents,registry,tag,mode,changed,images,contract,en
         inventory.add((kind,name))
         if mode=='images-only' and kind!='Deployment':raise Blocked('rollout_images_only_resource_invalid')
         if kind=='Deployment':
-            if name not in enrolled:raise Blocked('rollout_compile_unenrolled_deployment')
+            # R1 gate (a): the workload axis is anchored to the target's OWN declared
+            # inventory — the images the authenticated CI source pins — not to the stale
+            # `enrolled` roster the caller supplies (which reflects the frozen-22 baseline
+            # and rejects successors that did not exist then). The `images` parameter IS the
+            # non-circular declared-inventory anchor: every compiled container must be pinned
+            # in `images` (below) and used_images==images (:323), so an undeclared deployment
+            # still halts via rollout_compile_image_unpinned. `enrolled` remains a required
+            # contract parameter but is no longer the membership anchor.
+            declared={key.split('/')[0] for key in images}
+            if name not in declared:raise Blocked('rollout_compile_unenrolled_deployment')
             if name==source_plan.PRINCIPAL_PUBLISHER:source_plan.principal_publisher_shape(row)
             template=row['spec']['template']
             for container in template['spec'].get('initContainers',[])+template['spec']['containers']:

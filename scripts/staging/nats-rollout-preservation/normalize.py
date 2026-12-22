@@ -113,7 +113,13 @@ def normalize_target(kube,stage,documents,target,renderer_authority=None,*,gis_t
         uid=current.get('metadata',{}).get('uid','')
         if not guard.UUID.fullmatch(uid):raise Blocked('rollout_target_resource_identity_invalid')
         identities[(kind,name)]=uid
-        if kind=='Deployment' and (name not in stage.snapshots or uid!=stage.snapshots[name]['metadata']['uid']):
+        # R1 gate (c): bind the HISTORICAL uid only for rows that are frozen snapshots.
+        # A successor that did not exist in the baseline roster is admitted; its live uid
+        # is still recorded in `identities` and re-checked against the normalized row
+        # below, so normalization cannot mutate it. Workload membership for the evolved
+        # family is enforced at the pack-integrity layer (receipt retained-file pins +
+        # source-authority binding), not here.
+        if kind=='Deployment' and name in stage.snapshots and uid!=stage.snapshots[name]['metadata']['uid']:
             raise Blocked('rollout_target_deployment_unenrolled')
     normalized=[]
     for row in rows:

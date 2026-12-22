@@ -389,6 +389,68 @@ Stage-B build:
     must scrutinize, especially the claim that no fail-closed path is lost (only relocated to the
     receipt/source-authority pin).
 
+### M3 GREEN implementation (2026-12-22, code-verified — all REDs green, zero regression)
+
+**Gate (c) — `normalize.py:116` conditional historical uid-binding (DONE).** The membership test
+became `if kind=='Deployment' and name in stage.snapshots and uid!=stage.snapshots[name]['metadata']['uid']`.
+Successors (absent from frozen-22 `stage.snapshots`) are admitted; their live uid is still recorded
+in `identities` (`:115`) and re-checked against the normalized row (`:127`), so normalization cannot
+mutate a successor uid. Frozen rows keep the exact Oct-15 uid-binding guarantee. Membership for the
+evolved family moves to the pack-integrity layer (receipt `retained_files` pin + source-authority
+binding), same layering as gate (d). **Verified:** `normalize_test` `Ran 6 ... OK` — the new
+successor RED green, the critical frozen-row negative `test_uid_reuse_and_unenrolled_deployment_veto_before_dry_run`
+(a reused uid on a FROZEN row still Halts) green, all other normalize tests green.
+
+**Gate (a) — `compiler.py:312` images-derived declared inventory (DONE).** The Deployment branch
+re-anchored from `name not in enrolled` to `declared={key.split('/')[0] for key in images};
+name not in declared`. The `images` parameter IS the non-circular declared-inventory anchor: every
+compiled container must be pinned in `images` (`:316-321`) and `used_images==images` (`:323`), so an
+undeclared deployment still halts via `rollout_compile_image_unpinned`. Error code
+`rollout_compile_unenrolled_deployment` kept. `enrolled` remains a REQUIRED contract parameter
+(signature `:279`, required-set `:191`, main's call `:245`) but is now superseded — no longer the
+membership anchor. **Fail-closed preserved:** voice-game negative halts at `:318`
+(`rollout_compile_image_unpinned`), reserved `voice-nats-*` at `:308`, extra-pin negative at `:323`.
+**Verified:** `compiler_test` `Ran 8 ... errors=3` — new RED
+(`test_declared_family_compiles_despite_stale_enrolled_roster`) green, negatives green, only the 3
+pre-existing env-only errors (see below). Consumers verified: `frontend_createonly_contract_test`
+errors are the same pre-existing `rollout_compile_source_changed` at `:299` (BEFORE the `:322` change
+— cannot be mine); `gis_lifecycle_contract_test` pre-existing ImportError chain
+(`gis_lifecycle_contract_test:20 → gis_existing_update_test:8 → gis_prerequisite_test:15 →
+gis_dev_first_install`, module only in `scripts/dev/`, off PYTHONPATH — import-time, unrelated);
+`bridge_composition_test` `Ran 48 ... errors=8` all `FileNotFoundError '/fixture/qualified-binaries/kernel'`
+(pre-existing fixture issue, none reference compiler.py/unenrolled).
+
+**Gate (d) — `media_target_templates` successor-conditional binding + subset check (DONE).** Three
+edits: (1) `:1251` successor rejection removed, only `name==HUB:fail()` remains (HUB is a frozen
+retained constant seeded above, never part of the compiled pack); (2) `:1254` conditional `old`
+binding — frozen rows bind `snapshots[name]` (Oct-15 retained guarantee), successors bind `original`
+(the pack's OWN compiled manifest template, CI-compiled + receipt-pinned); (3) `:1265` membership
+`len/set==snapshots` → `if not set(snapshots)<=set(result) or used!=target['images']:fail()`. The
+subset check preserves the captured-cohort guarantee (a captured successor omitted from the rendered
+target still fails — `successor_missing_from_rendered_target` negative) while admitting the evolved
+family (snapshots ⊆ result). **`:1228` deliberately LEFT AS-IS (deferred correctness):**
+`set(authority['images'])!=set(IMAGE_NAMES)` passes in the RED fixture and in production
+(`source_authority._lock:373` enforces `set(images)==IMAGE_NAMES`), so it is NOT the unblock;
+re-anchoring it risks frozen negatives and is recorded for review / the M11 constant-table, not done.
+**`voice-unlisted` negative rewritten:** a self-consistent pack with an extra successor is now
+admitted at this layer (by design — the RED proves it); the negative now adds `voice-unlisted` to
+normalized ONLY (not the pack) and asserts rejection via `:1247` pack/normalized key divergence; the
+comment points to receipt retained-file pins (covered by the `retained=name` negatives in
+`test_complete_receipt_and_retained_bytes_are_required_for_idle_admission`) as the pack-tampering owner.
+**Verified:** `media_abort_test` `Ran 12 ... OK` — RED green, updated voice-unlisted negative green,
+all frozen negatives green. `media_reconciliation_test` `Ran 4` (the `verify_media_abort_terminal` →
+`media_target_templates:1401` consumer path) green.
+
+**Oracle — M1 "impact NONE" confirmed (DONE).** `baseline-manifest/oracle_test.py` `Ran 16 ... OK`.
+It drives `media_abort_templates` (the ORIGINAL-abort branch, literal-22 at `:1312`), a DIFFERENT
+function from `media_target_templates` that R1 re-anchors; the modified module still imports cleanly
+and the frozen verdicts are reproduced. R1 touches no oracle-driven entry point.
+
+**M3 COMPLETE.** All three workload-axis gates re-anchored; every RED green; every frozen fail-closed
+negative green; oracle green. Consumer modules show only pre-existing env-failure classes (source-read
+`:299`, import-time module-missing, fixture FileNotFoundError) — none attributable to the re-anchor.
+Next is M4 (D-3 capture marker + D-4 preflight replicas, RED→GREEN together).
+
 ## Milestones
 
 - [x] **M0** — This ExecPlan written from scratch (c11) and committed in the worktree;
@@ -404,8 +466,11 @@ Stage-B build:
       RED at `normalize.py:117`; gate (a) `compiler_test::test_declared_family_compiles_despite_stale_enrolled_roster`
       RED at `compiler.py:313`. All confirmed in canonical docker; zero regression — the compiler_test
       baseline carries 3 pre-existing env-only errors, see §M2 refinement.)
-- [ ] **M3** — GREEN: minimal implementation of the closure + (a)/(c) re-anchor; tests
+- [x] **M3** — GREEN: minimal implementation of the closure + (a)/(c) re-anchor; tests
       pass; differential oracle reproduces frozen verdicts on historical inputs.
+      (DONE: gate (c) conditional uid-binding, gate (a) images-derived declared inventory,
+      gate (d) successor-conditional `old` binding + captured-cohort subset check. All REDs
+      green, all frozen negatives green, oracle 16/16 OK. See §M3.)
 - [ ] **M4** — RED→GREEN: capture-marker (D-3) + preflight-replicas (D-4) conflicts.
 - [ ] **M5** — Regression: full preservation suite ERROR/FAIL line-set subset-diff
       worktree-vs-master is a subset of the recorded baseline (zero regression); README
@@ -452,23 +517,41 @@ Stage-B build:
       `rollout_compile_source_changed` errors from the mounted real source tree; green on CI).
       Findings in §M2 refinement (Stage-B frozen-22 confirmation, firing order, `voice-unlisted`
       tension + resolution, the non-circular `images` anchor for gate (a)).
-- [ ] M3–M6 — as above.
+- [x] M3 — DONE: all three workload-axis gates re-anchored + GREEN in canonical docker.
+      Gate (c) `normalize.py:116` conditional historical uid-binding (`normalize_test` Ran 6 OK,
+      frozen-row uid negative preserved); gate (a) `compiler.py:312` images-derived declared
+      inventory (`compiler_test` Ran 8, only 3 pre-existing env errors); gate (d)
+      `media_target_templates` successor-conditional `old` binding + captured-cohort subset check
+      (`media_abort_test` Ran 12 OK, `media_reconciliation_test` green); oracle 16/16 OK.
+      `:1228` deferred (not the unblock); `voice-unlisted` negative rewritten to pack/normalized
+      divergence. Consumer env-failure classes recorded for M5 subset-diff. Findings in §M3.
+- [ ] M4–M6 — as above.
 
 ## Decisions
 
 - Route = R1 (c11 owner authorization). Admission-set (c1/c2) and design note `89045a02`
   are superseded and NOT reused.
-- D-1 (refined by M1): the load-bearing collision is `media_target_templates:1251`/`:1265`
-  (fresh 24-pack vs sha-pinned Oct-15 frozen-22 `snapshots`), re-anchored to the pack's OWN
-  declared inventory + internal consistency. `:1228` (authority vs live `IMAGE_NAMES`) PASSES
-  for the fresh 24-family but is anachronistic — re-anchored for correctness, not the unblock.
-  Historical pins (`MEDIA_ABORT_CHECKPOINT`, `MEDIA_TARGET_BLOCKED=790a980a`,
-  `MEDIA_TARGET_PROGRESS=96965ef7`, receipt fields) stay. Live baseline correctness belongs to
-  the manifest drift-verifier. R1 does NOT touch `media_abort_templates:1301` (original-abort
-  branch) → M5 oracle unaffected.
-- D-2: gates (a) `compiler.py:313` / (c) `normalize.py:116-117` read the declared workload
-  inventory (data-driven, reviewed, fail-closed), not `stage.snapshots`. Wiring (manifest
-  `workloads` vs target `template_hashes`/`images`) = M2/M3 + review decision.
+- D-1 (refined by M1, IMPLEMENTED by M3): the load-bearing collision is `media_target_templates:1251`/`:1265`
+  (fresh 24-pack vs sha-pinned Oct-15 frozen-22 `snapshots`). M3 re-anchored membership to the pack's
+  OWN declared inventory + internal consistency: `:1251` successor rejection removed (only HUB kept),
+  `:1254` conditional `old` binding (frozen rows → `snapshots[name]`, successors → pack's `original`),
+  `:1265` `len/set==snapshots` → captured-cohort subset `set(snapshots)<=set(result)` + `used==target['images']`.
+  `:1228` (authority vs live `IMAGE_NAMES`) DEFERRED — it PASSES in the RED fixture and production
+  (`source_authority._lock:373` enforces `set(images)==IMAGE_NAMES`), is NOT the unblock, and
+  re-anchoring it risks frozen negatives; recorded for review / M11 constant-table. Historical pins
+  (`MEDIA_ABORT_CHECKPOINT`, `MEDIA_TARGET_BLOCKED=790a980a`, `MEDIA_TARGET_PROGRESS=96965ef7`, receipt
+  fields) stay. Live baseline correctness belongs to the manifest drift-verifier. R1 does NOT touch
+  `media_abort_templates:1301` (original-abort branch) → M5 oracle unaffected (16/16 OK). The
+  `voice-unlisted` unit negative moved from frozen-22 membership to pack/normalized divergence (`:1247`);
+  pack-tampering ownership recorded at the receipt `retained_files` pins.
+- D-2 (IMPLEMENTED by M3): gate (c) `normalize.py:116` conditional historical uid-binding —
+  `name in stage.snapshots and uid!=snapshots[name].uid` halts; successors admitted, live uid recorded
+  in `identities` + re-checked at `:127`; frozen-row uid guarantee preserved (negative green). Gate (a)
+  `compiler.py:312` images-derived declared inventory `declared={key.split('/')[0] for key in images}`;
+  `enrolled` kept as a required-but-superseded contract param. Undeclared deployment still halts via
+  `rollout_compile_image_unpinned` (`:318`); reserved `voice-nats-*` (`:308`) and extra-pin (`:323`)
+  negatives preserved. Membership enforcement for the evolved family moves to the pack-integrity layer
+  (receipt `retained_files` pin + source-authority binding), same layering as gate (d).
 - D-3: capture marker `runtime_stage.py:107-108` defers only for the exact frozen ceremony
   shape (Path A analogue), fail-closed on drift.
 - D-4: preflight replicas `stage_runtime.py:167-168` are lifecycle data (`ceremony_replicas`),
@@ -492,3 +575,16 @@ Stage-B build:
 - Follow-up: the monitor-branch bare `FileNotFoundError` (c28 §1) should be converted to a
   clean `controller.Blocked` — tracked separately, NOT smuggled into this PR unless review
   requires it.
+- **M5 regression baseline (recorded from M3, for the subset-diff).** Pre-existing env-only failure
+  classes in the canonical local docker (`voice-staging-py312-yaml`, `--network none`, mounted
+  `D:\Git\Voice-stg-r1-closure:/work`), NONE attributable to R1:
+  1. `rollout_compile_source_changed` at `compiler.py:299` — `compiler_test` 3 errors (both canonical
+     modes + mixed-images test); same class in `frontend_createonly_contract_test`. Root cause:
+     `source_plan_test.SOURCE = parents[3]` = repo root = mounted `/work`; Docker Desktop Windows→Linux
+     short-reads vs the `:299` fstat-size stability check. Green on CI native Linux.
+  2. `gis_lifecycle_contract_test` ImportError chain — `:20 → gis_existing_update_test:8 →
+     gis_prerequisite_test:15 → import gis_dev_first_install` (module only in `scripts/dev/`, off
+     PYTHONPATH). Import-time, unrelated to any R1 edit.
+  3. `bridge_composition_test` 8× `FileNotFoundError '/fixture/qualified-binaries/kernel'` — missing
+     fixture in this docker config; none reference compiler.py/unenrolled.
+  M5's subset-diff must carry these as the recorded baseline (zero NEW errors/failures = zero regression).

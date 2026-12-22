@@ -1248,10 +1248,26 @@ def media_target_templates(snapshot,authority,pack,normalized):
         result={HUB:copy.deepcopy(snapshots[HUB]['spec']['template'])};used={}
         for (kind,name),row in actual_rows.items():
             if kind!='Deployment':continue
-            if name not in snapshots or name==HUB:fail()
+            # R1 gate (d): HUB is a frozen retained constant seeded above and never part
+            # of the compiled pack, so reject it if it appears in the rendered inventory.
+            # Workload membership is NO LONGER bound to the frozen-22 snapshot roster: the
+            # pack's own compiled inventory (source_rows, pinned by the receipt's
+            # retained-file pins) is the declared workload axis, so a successor that did
+            # not exist in the baseline is admissible. Fail-closed is preserved by the
+            # pack/normalized key equality above and the captured-cohort subset check below.
+            if name==HUB:fail()
             original=source_rows[(kind,name)]['spec']['template'];template=row['spec']['template']
             if target['template_hashes'].get(name)!=canonical(original):fail()
-            old={c['name']:c['image'] for c in snapshots[name]['spec']['template']['spec'].get('initContainers',[])+snapshots[name]['spec']['template']['spec']['containers']}
+            # R1 gate (d): bind the historical `old` image for rows frozen in the baseline
+            # snapshots -- this preserves the Oct-15 retained-image guarantee for the
+            # frozen cohort. A successor absent from the snapshots binds to the pack's OWN
+            # compiled manifest template (`original`): the CI-compiled, receipt-pinned bytes
+            # are the only available authority for a workload that did not exist in the
+            # baseline. Pack tampering itself is caught by the receipt retained-file pins.
+            if name in snapshots:
+                old={c['name']:c['image'] for c in snapshots[name]['spec']['template']['spec'].get('initContainers',[])+snapshots[name]['spec']['template']['spec']['containers']}
+            else:
+                old={c['name']:c['image'] for c in original['spec'].get('initContainers',[])+original['spec']['containers']}
             expected={c['name']:c['image'] for c in original['spec'].get('initContainers',[])+original['spec']['containers']}
             actual={c['name']:c['image'] for c in template['spec'].get('initContainers',[])+template['spec']['containers']}
             if actual!=expected:fail()
@@ -1262,7 +1278,14 @@ def media_target_templates(snapshot,authority,pack,normalized):
                 used[name+'/'+container]=image
             if service in authority['images'] and authority['images'][service] not in actual.values():fail()
             result[name]=template
-        if len(result)!=len(snapshots) or set(result)!=set(snapshots) or used!=target['images']:fail()
+        # R1 gate (d): the closure must retain EVERY workload captured in the baseline
+        # snapshots -- a captured successor omitted from the rendered target fails the
+        # subset check -- and the compiled image set must equal the pack's declared target
+        # images. The result is no longer required to equal the frozen-22 roster exactly:
+        # the pack's own compiled inventory (receipt-pinned) is the workload axis, so the
+        # evolved family beyond the frozen snapshots is admissible. Pack tampering is
+        # caught by the receipt retained-file pins (a separate integrity layer).
+        if not set(snapshots)<=set(result) or used!=target['images']:fail()
         return result
     except (KeyError,TypeError,AttributeError):fail()
 
