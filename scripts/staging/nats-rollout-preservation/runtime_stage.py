@@ -17,6 +17,24 @@ from controller import Blocked
 from apply import digest
 from source_plan import PRINCIPAL_PUBLISHER
 
+# R1 D-3 capture-marker anchor (runbook §4, EXECPLAN_stg_baseline_m11_ceremony_20261218.md):
+# the October media-abort HALT froze this generation marker. The M11 baseline-manifest
+# capture route defers its coarse live-operation marker gate to the precise downstream
+# identity/storage checks ONLY for this exact frozen shape (uid + full 5-key data dict);
+# any drift, extra key, other operation or other route keeps the coarse gate. Mirrors the
+# Path A installer amendment (installer.BASELINE_MANIFEST_FROZEN_MARKER_*); pinning the
+# literal is the custody point, and capture_marker_gate_test.py pins consistency with the
+# retirement module and the installer anchor.
+FROZEN_CAPTURE_MARKER_UID='cbafb90c-6974-4642-86d6-09b2eef1c843'
+FROZEN_CAPTURE_MARKER_DATA={'dataPVC':'voice-nats-jsdata-d20261014a83c5bdb','generation':'r20260930a4','knownRolloutOperation':'0e2be62a3326','phase':'rollout-capturing','previousGeneration':'r20260930a3'}
+
+
+def _frozen_capture_marker(marker):
+    # Exact runbook §4 frozen media-abort shape: uid + full 5-key data dict equality.
+    # Any drift, extra key or other operation returns False, keeping the coarse gate.
+    return (marker.get('metadata',{}).get('uid')==FROZEN_CAPTURE_MARKER_UID
+            and marker.get('data')==FROZEN_CAPTURE_MARKER_DATA)
+
 
 def terminated_hub(before,after):
     """Current kubelet termination of the exact retained original container."""
@@ -101,11 +119,22 @@ def running_image_pins(deployments,rows,*,include_hub=False):
 
 class RolloutStage(Staging):
     @classmethod
-    def capture(cls,kube,operation,save,extra_deployments=(),*,gis_binding=None):
+    def capture(cls,kube,operation,save,extra_deployments=(),*,gis_binding=None,route=None):
         namespace=kube.get('namespace',guard.NS);marker=kube.get('configmap',MARKER)
         data=marker['data']
         if data.get('phase')!='active' or any(k in data for k in ('knownBaselineOperation','knownRolloutOperation')):
-            raise Blocked('rollout_active_marker_required')
+            # R1 D-3 amendment (runbook §4): the frozen media-abort marker is the expected
+            # pre-ceremony state for the M11 baseline-manifest capture route, so defer ONLY
+            # for that exact shape (uid + full 5-key data dict) to the downstream identity/
+            # storage checks; every other marker/route keeps the coarse refusal. Mirrors the
+            # Path A installer amendment (_upgrade_idle_transition).
+            # CAVEAT (deferred to M11, M6 round-1 Finding 3): this deferral bypasses the coarse
+            # phase gate HERE only. Staging.preflight (called below) still requires
+            # phase=='active', which the frozen 'rollout-capturing' marker fails, so a WIRED
+            # M11 route must also amend the preflight phase gate — out of R1 scope. The route
+            # is dormant: no production caller passes route= yet.
+            if not (route=='idle-baseline-manifest-v1' and _frozen_capture_marker(marker)):
+                raise Blocked('rollout_active_marker_required')
         extras=set(extra_deployments)-{HUB,'voice-gateway',*('voice-'+s for s in LEAVES)}
         if gis_binding is not None:
             if 'voice-gameintegration' not in extras:raise Blocked('gis_existing_capture_scope_invalid')

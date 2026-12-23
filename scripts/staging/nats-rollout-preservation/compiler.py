@@ -310,7 +310,19 @@ def compile_target(source,documents,registry,tag,mode,changed,images,contract,en
         inventory.add((kind,name))
         if mode=='images-only' and kind!='Deployment':raise Blocked('rollout_images_only_resource_invalid')
         if kind=='Deployment':
-            if name not in enrolled:raise Blocked('rollout_compile_unenrolled_deployment')
+            # R1 gate (a): the workload axis is anchored to the target's OWN declared
+            # inventory — the `images` pins the caller supplies — not to the stale `enrolled`
+            # roster (which reflects the frozen-22 baseline and rejects successors that did
+            # not exist then). `images` is the non-circular declared-inventory anchor for THIS
+            # function; its authenticity is bound DOWNSTREAM (source-authority binding +
+            # receipt retained-file pins), not verified here. Two distinct fail-closed
+            # branches: a deployment whose NAME is absent from `declared` halts below via
+            # rollout_compile_unenrolled_deployment; a DECLARED deployment whose container
+            # key is missing/malformed in `images` halts via rollout_compile_image_unpinned
+            # (the pin loop), and used_images==images (:335) binds the full image set.
+            # `enrolled` remains a required contract parameter but is no longer the anchor.
+            declared={key.split('/')[0] for key in images}
+            if name not in declared:raise Blocked('rollout_compile_unenrolled_deployment')
             if name==source_plan.PRINCIPAL_PUBLISHER:source_plan.principal_publisher_shape(row)
             template=row['spec']['template']
             for container in template['spec'].get('initContainers',[])+template['spec']['containers']:

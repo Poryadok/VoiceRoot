@@ -150,7 +150,7 @@ nats-rollout-preservation/transaction.py
 nats-rollout-preservation/v8_upgrade.py
 nats-rollout-preservation/workflow_entry.py
 '''.split())
-BASELINE_MANIFEST_TARGET_PROJECTION='875ff3cbd1f334432defdd04cb66268b2b36e0af7336c1a1be52579a40d3e9f1'
+BASELINE_MANIFEST_TARGET_PROJECTION='ee66fd342048d6e0e04f0cbfd2d4ae69c34616d5ae7954358997cd1d1b36fc41'
 # Runbook §4 anchor (EXECPLAN_stg_baseline_m11_ceremony_20261218.md): the October media-abort HALT
 # froze this generation marker. The baseline-manifest route defers its coarse live-operation marker
 # gate to the precise retirement-closure gate ONLY for this exact frozen shape (uid + full 5-key data

@@ -14,6 +14,9 @@ CLIENT_CODES=frozenset(('bridge_client_arguments_invalid','bridge_workflow_run_c
     'bridge_workflow_source_changed','bridge_client_directory_invalid','bridge_client_response_invalid',
     'bridge_root_request_blocked','bridge_response_timeout_operation_requires_status','bridge_output_invalid'))
 CODES=CODES|CLIENT_CODES|frozenset(('rollout_nonnats_live_object_identity_changed',))
+# R1 D-4: the new fail-closed ceremony-replica validation code (stage_runtime.preflight);
+# registered so deployment_report/safe_error render it instead of 'unknown'/'blocked_unclassified'.
+CODES=CODES|frozenset(('staging_ceremony_replicas_invalid',))
 CODES=CODES|frozenset(('provisional_dispatch_required','provisional_binding_invalid',
     'provisional_released_parent_required','provisional_active_release_changed',
     'provisional_released_marker_changed','provisional_runtime_changed',
