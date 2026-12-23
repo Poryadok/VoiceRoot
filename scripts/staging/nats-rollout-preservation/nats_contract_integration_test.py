@@ -388,6 +388,7 @@ class FixtureIsolationTest(unittest.TestCase):
                     integration.build_fixture_records(bundle)
             story = next(args for args in commands if args[-1] == './cmd/owned-story-probe')
             self.assertIn('-ldflags=-s -w', story)
+            self.assertIn('-trimpath', story)
 
     def test_capture_is_production_bundle_and_drivers_are_separate(self):
         with tempfile.TemporaryDirectory() as directory:
