@@ -518,7 +518,9 @@ func post(check bool) {
     fixture.call(['go','build','-o',str(bundle/'helper'),str(bundle/'helper.go')],cwd=module,env=env,timeout=600)
     fixture.call(['go','build','-o',str(bundle/'kernel'),'.'],cwd=module,env=env,timeout=600)
     fixture.call(['go','build','-o',str(bundle/'bootstrap-renewer'),'./cmd/nats-jwt-issuer'],cwd=source/'src/backend/pkg',env=env,timeout=600)
-    fixture.call(['go','build','-ldflags=-s -w','-o',str(bundle/'story-current4-probe'),'./cmd/owned-story-probe'],cwd=source/'src/backend/story',env=env,timeout=600)
+    # -trimpath keeps the probe deterministic and host-independent so embedded
+    # build paths cannot push it over the 16 MiB bound checked below.
+    fixture.call(['go','build','-trimpath','-ldflags=-s -w','-o',str(bundle/'story-current4-probe'),'./cmd/owned-story-probe'],cwd=source/'src/backend/story',env=env,timeout=600)
     # root_cli binds every capture member with a 16 MiB maximum.
     for name in ('kernel','bootstrap-renewer','story-current4-probe'):
         if (bundle/name).stat().st_size > 16 << 20:
