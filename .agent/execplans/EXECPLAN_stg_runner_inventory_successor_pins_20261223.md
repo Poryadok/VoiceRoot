@@ -1,15 +1,47 @@
 # ExecPlan: STG Runner Inventory — successor image pins + declared inventory in `stage-b-runner.py`
 
-Status: M0-M4 DONE. M1 RED / M2 GREEN / M3 subset-diff (68 tests OK, zero
-regressions) / M4 adversarial review (SHIP, no MAJOR; MINOR #2 test-gap FIXED +
-re-verified 8/8 successor + 53 + 7 = 68 OK). Driver-sha re-pin (D-5) DONE: 4
-references now point at the final runner sha `f1db539f…` (32172 B), 0 old-sha
-refs remain. Next: commit + push, then M5 (MAJOR PR + TT bookkeeping). M0-amendment
-below adds the driver-sha-pin custody discovery. This is the post-R1 phase plan,
-written from
-scratch after PR #1274 (R1 closure) MERGED as `2ea60040`. Card:
-`OPS-STG-STAGE-B-RUNNER-INVENTORY-V1` (related_to `OPS-STG-SUCCESSOR-ADMISSION-R1-V1`).
-Worktree `D:\Git\Voice-stg-runner-inventory`, branch `stg-runner-inventory` from
+Status: M0-M5 DONE and MERGED. PR #1274 (R1 closure) `2ea60040`, PR #1275
+(successor pins, runner `f1db539f…`) `6d2f201e8efa`, PR #1276 (fixture capture)
+`5951664e00ed`; `origin/master` = `5951664e00ed`. M11 ceremony runbook
+(`EXECPLAN_stg_baseline_m11_ceremony_20261218.md`): Step 0 bundle delivered
+(`CEREMONY_BUNDLE_SHA256=68f341f8…`); Step 1 BLOCKED at the retirement-closure
+gate (monitor-branch closure unsatisfiable; `operator-media-target-compiled.json`
+restore BANNED per TT c28) — root-caused, node intact. Unblock path = Stage B
+ceremony (marker release -> checkpoint re-point) -> M11 Step 1 re-run ->
+Phases 1-7 -> STAGING deploy resume.
+
+Authority resolution (2026-12-23, owner delegation): the owner's «работай» +
+temporary root grant + «раскатанный деплой» satisfy gate c11 #4 (owner-approved
+runbook); gates #1-#3 were met in-session (R1 #1274 reviewed+merged, CI-green
+run `51247862725` @ `2ea60040`, head_branch=master). The ceremony is therefore
+executed euid-0 by the agent, fail-closed: verify at every step, HALT + honest
+TT record on anything unexpected, never waive, no blind retries.
+
+13-file stage-b-code refresh DONE (2026-12-23): binding `ff04a6f7…` ->
+`350d654235cd799ecbda3eeb49157613143ad7508d9a5c07a9bcb39de3322439`. Verdict
+REFRESH_DONE (zero errors) + independent read-only POST_REFRESH_OK. Tool:
+`scripts/staging/stage-b-ceremony/stage-b-code-refresh3.py` (committed with this
+status update); carrier sha256 `c4bd7eb2…` (165642 B); the 13 old files + old
+manifest archived as `.superseded-<sha>`; 87-entry inventory preserved;
+`source_plan` `c8cda369` / `nonnats` `4ad55bcd` untouched; post-verify via
+inline custody walk over all 87 entries + real `root_cli.code_binding`.
+Justification (not ad-hoc): runner `prepare()` cross-checks EVERY bound file
+against the freshly captured R1/master source (`stage-b-runner.py:207-209`) and
+`wire(code)` EXECUTES these modules (`:407`), so T-era bytes would fail the R1
+gate; all 13 differ node-manifest-vs-master and are byte-identical R1-vs-master.
+
+Next (Stage B prerequisites): GHCR token retrieval (TT card
+`OPS-STG-REVIEWED-BASELINE-SUCCESSOR-V1`) + placement at node `/tmp/stage-b-token`
+(rotate/revoke after); rebuild `stage-b-transfer-runner.sh` to embed repo runner
+`f1db539f…` (currently embeds stale `2b9d2895…`); admission `BIND_CAPTURE` ->
+`350d6542…`; prepare/apply drivers `--source-sha=2ea600401dcc --ci-run=51247862725
+--binding=350d6542…`; archive stale `operator-media-target-build` dir; settle
+invocation environment (root ssh). Then Stage B admission/prepare/apply ->
+marker release -> M11 Step 1 -> Phases 1-7 -> STAGING deploy resume.
+
+Card: `OPS-STG-STAGE-B-RUNNER-INVENTORY-V1` (related_to
+`OPS-STG-SUCCESSOR-ADMISSION-R1-V1`). Worktree
+`D:\Git\Voice-stg-runner-inventory`, branch `stg-runner-inventory` from
 `origin/master` `2ea60040`.
 
 ## Purpose
