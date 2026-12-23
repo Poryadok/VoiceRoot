@@ -422,3 +422,56 @@ test file changed).
   deliberately untouched.
 - `voice-admin` is a baseline-manifest successor but NOT a compiler blocker
   (absent from `services.yaml`); no runner change needed for it.
+
+## Cycle-2 run 51382124450 — infra flakes + rerun decision (2026-12-23T17:1xZ)
+
+FORCE_FULL run 51382124450 (head `d3b677d0`, push, attempt 1) reached 136
+success / 7 skipped with THREE non-green jobs, all root-caused as infra
+(flake/capacity), NOT product:
+
+- `flutter-ios` = **cancelled**. Check-run 158754800935 annotations: "The job
+  was not acquired by Runner of type hosted even after multiple attempts" +
+  "Due to capacity constraints, jobs targeting macOS arm64 runners may
+  experience longer queue times." steps=[] (never acquired a runner). macOS
+  arm64 capacity.
+- `backend-go-integration (voice)` = **failure** at "Go integration test
+  (voice)". Log `jwks_recovery_test.go:326: production startup exited before
+  authenticated recovery: exit status 1 ... voice principal JWKS startup:
+  listen tcp 127.0.0.1:36905: bind: address already in use`. Ephemeral-port
+  bind race in the JWKS cold-cache restart test; timing-sensitive hosted flake.
+- `ci-gate` = **failure** at "Verify required jobs ran" — leaf propagator that
+  consumed JOB_FLUTTER_IOS=cancelled + the voice failure (ci.yml:2665).
+
+githubstatus.com = "All Systems Operational" (no active macOS incident).
+
+**24/24 catalog images verified present at `d3b677d0`** (Accept-header probe
+from node: present=24 missing=0 error=0), incl. the 4 that were 404 at R1
+(auth/web/developer-portal/admin). Image base complete.
+
+`staging-stack-lock` / `staging-images-promote` / `full-validation-aggregation`
+had not materialized: promote→stack-lock waits on full-validation-aggregation,
+which (full_validation=='true', evidenced by local-ci-parity running) waits on
+the last in-progress job local-ci-parity (timeout 90m). Precedent master run
+51322479822 (5951664e) confirms staging-stack-lock renders **success** even when
+promote/aggregation are skipped -> the lock artifact will be produced.
+
+`_ci` (source_authority.py:166-177) fails on ANY completed job whose conclusion
+is not success/skipped except `deploy-staging / deploy` failure; cancelled
+flutter-ios + failed voice + failed ci-gate make attempt 1 terminal-ineligible.
+
+DECISION (rerun-on-flake, ci.md:301-304; M11 precedent run 50369037959
+attempt 2): after 51382124450 reaches terminal state, `gh run rerun --failed`
+-> attempt 2 (same run id -> CIRUN pin unchanged; `_ci` reads
+`run['run_attempt']`). Verified on the M11 precedent that attempt-2 jobs carry
+`run_attempt=2` (GitHub attributes the whole job set to the new attempt), so
+`_ci`'s `job.run_attempt == attempt` check is rerun-compatible. Attempt 2 must
+turn flutter-ios (macOS acquisition) + voice (port-bind) green; ci-gate then
+propagates green. Residual risks: macOS arm64 capacity may recur; aggregation
+color unknown until it runs (full_validation==true on this head; if the
+full-validation gate itself is red that is a distinct, non-rerun-fixable
+blocker to re-evaluate).
+
+Next: one-shot watch 51382124450 to terminal -> confirm aggregation color +
+staging-stack-lock artifact -> `gh run rerun --failed` -> watch attempt 2 ->
+verify eligibility (ci-gate + staging-stack-lock success, 24 images, lock
+parses) -> Stage-B prepare/apply -> M11 -> deploy.
