@@ -32,7 +32,7 @@ is never read or modified by the assistant.
 | File | Role |
 |------|------|
 | `baseline-ceremony-pack-T-20261210.md` | HALT verdict + gate anatomy (historical, verbatim) |
-| `stage-b-runner.py` | Node-resident Stage-B runner (sha256 `2b9d28954d1a1f52e7819333e7f5d872c04cfad46a692c0f445706762b657b71`, 28216 B; node copy same size/date, hash unverifiable without root) |
+| `stage-b-runner.py` | Node-resident Stage-B runner (sha256 `f1db539f6c7dc64bc0b305df90e07ee3ca60e7d2c2f1161a22401b73c86aea25`, 32172 B). This revision adds `successor_image_pins` (card OPS-STG-STAGE-B-RUNNER-INVENTORY-V1): the two successor digests the captured `services.yaml` renders but the frozen-22 snapshots never supplied, derived offline from source-authority-bound content (no hardcoded digest). The node copy is still the prior `2b9d2895…` runner (28216 B) until the owner Stage-B ceremony supersedes it via the admission flow; the live node hash is unverifiable without root. |
 | `stage-b-transfer-runner.sh` | Mechanism that transferred the runner to the node |
 | `stage-b-admission.sh` | Stage-B admission stage driver |
 | `stage-b-prepare-run2-T.sh` / `stage-b-apply-run2-T.sh` | Latest (T-based) prepare/apply stage drivers |

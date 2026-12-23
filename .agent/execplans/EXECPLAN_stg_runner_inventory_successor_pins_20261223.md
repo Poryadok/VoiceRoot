@@ -1,0 +1,358 @@
+# ExecPlan: STG Runner Inventory — successor image pins + declared inventory in `stage-b-runner.py`
+
+Status: M0-M4 DONE. M1 RED / M2 GREEN / M3 subset-diff (68 tests OK, zero
+regressions) / M4 adversarial review (SHIP, no MAJOR; MINOR #2 test-gap FIXED +
+re-verified 8/8 successor + 53 + 7 = 68 OK). Driver-sha re-pin (D-5) DONE: 4
+references now point at the final runner sha `f1db539f…` (32172 B), 0 old-sha
+refs remain. Next: commit + push, then M5 (MAJOR PR + TT bookkeeping). M0-amendment
+below adds the driver-sha-pin custody discovery. This is the post-R1 phase plan,
+written from
+scratch after PR #1274 (R1 closure) MERGED as `2ea60040`. Card:
+`OPS-STG-STAGE-B-RUNNER-INVENTORY-V1` (related_to `OPS-STG-SUCCESSOR-ADMISSION-R1-V1`).
+Worktree `D:\Git\Voice-stg-runner-inventory`, branch `stg-runner-inventory` from
+`origin/master` `2ea60040`.
+
+## Purpose
+
+Make the production Stage-B compile path satisfiable against the **evolved
+successor cluster**. `stage-b-runner.py prepare()` builds the compiler's
+`images`/`enrolled` inputs exclusively from the frozen-22 `stage.snapshots`, so
+the successor Deployments that `services.yaml` renders into the compiled target
+(`voice-gameintegration`, `voice-p3-principal-jwks`) arrive with **no image
+pins**. The R1-anchored compiler gate then fail-closes:
+
+- `rollout_compile_unenrolled_deployment` (`compiler.py:325`) — a rendered
+  Deployment name absent from `declared` (the `images` keys);
+- `rollout_compile_image_unpinned` (`compiler.py:328-331`) — a declared
+  Deployment whose container key has no `name/container` digest pin;
+- `rollout_compile_image_inventory_changed` (`compiler.py:335`) —
+  `used_images != images` exact equality.
+
+This is the **last repo-side blocker** before the owner-approved Stage-B
+ceremony (the c11 chain: runner follow-up → CI-green → new owner-approved
+runbook → owner Stage-B ceremony → M11 Step 1). Data preservation is never
+waivable; HALT is a real result and is recorded, never waived.
+
+## Context / current state (verified by recon, 2026-12-23)
+
+Runner (`scripts/staging/stage-b-ceremony/stage-b-runner.py`):
+
+- `:164-174` — `images`/`enrolled` are built **only** from `stage.snapshots`
+  (the frozen-22 baseline). The loop maps `voice-<service>` → `approved['images'][service]`
+  for registry images, but successors that are not in `stage.snapshots` never
+  get a key. `enrolled=list(stage.snapshots)`.
+- `:239` — the PREPARED return already uses `len(templates)` (correct precedent).
+- `:360` — the READY branch hardcodes `'workloads':22` (a residue; must become
+  data-derived like `:239`).
+- `:342` — the October historical pin `78f5532c…` is deliberately untouched.
+
+Compiler (`scripts/staging/nats-rollout-preservation/compiler.py`, R1 state):
+
+- Gate (a) is anchored to the target's OWN declared inventory: `declared =
+  {key.split('/')[0] for key in images}` (`:324`). Every rendered Deployment
+  must be in `declared` (`:325`); every compiled container needs a
+  `name/container` digest pin matching
+  `[a-z0-9][a-zA-Z0-9._/:~-]{1,255}@sha256:[a-f0-9]{64}` (`:328-331`);
+  `PRINCIPAL_PUBLISHER` additionally must pass `source_plan.principal_publisher_image`
+  (`:332`); `used_images == images` exact equality (`:335`).
+- `enrolled` remains a **required contract parameter** (`:191`, passed at
+  `:245`) but is **no longer the anchor** (R1 comment `:313-323`). It is
+  received by `compile_target` but not used to gate the workload axis.
+- `rendered_source` (`:102`) renders all `SOURCE_MANIFESTS` = `services.yaml`,
+  `gateway-deployment.yaml` + 3 netpol templates. `services.yaml` carries the
+  `voice-gameintegration` Deployment (`:881`, image `gameintegration`) and the
+  `voice-p3-principal-jwks` Deployment (`:1589`, image `nginx:stable-alpine`).
+  `voice-admin` is **NOT** in `services.yaml` (it lives in the separate
+  `admin.yaml`, which is not a `SOURCE_MANIFESTS` member) → **not** a compiler
+  blocker. Confirmed successor compiler-blockers: `voice-gameintegration` +
+  `voice-p3-principal-jwks` only.
+- Non-frontend path (`:232-244`): `keys` = all rendered Deployment container
+  keys; `selected_images` filters `p['images']` to `keys`; a `p['images']` key
+  not in `keys` must match a preserved descriptor (voice-web/admin/developer-portal)
+  or halt `rollout_compile_image_inventory_changed` (`:243`).
+
+Successor pin provenance (the custody core):
+
+- `voice-gameintegration`: `gameintegration` ∈ `source_authority.IMAGE_NAMES`
+  (`:31-33`), so `approved['images']['gameintegration']` is a registry digest
+  authenticated by the source-authority capture (CI artifact + master
+  equivalence). The runner already trusts `approved['images']` for the cohort;
+  the successor uses the same authenticated source.
+- `voice-p3-principal-jwks`: container `jwks`, image `nginx:stable-alpine` — a
+  **public** image, NOT in `IMAGE_NAMES`. `source_plan.principal_publisher_image`
+  requires `(?:docker\.io/library/)?nginx@sha256:[a-f0-9]{64}`. The qualified
+  digest is derived by `scripts/deploy/staging_p3_auxiliary_image.py`:
+  - The module pins reviewed immutable OCI content: `INDEX=sha256:0e52bd05…`,
+    `MANIFEST=sha256:84ed8c0d…`, `CONFIG=sha256:88f52f3d…`,
+    `REPOSITORY=docker.io/library/nginx`, `SOURCE_REF=nginx:stable-alpine`.
+  - `validate(index, manifest, config)` authenticates the raw content against
+    those constants and returns a record whose `image_ref` is
+    `docker.io/library/nginx@sha256:<MANIFEST>` =
+    `docker.io/library/nginx@sha256:84ed8c0dd296c188bfc24ed506f46589e9285fb0b11cf3a04d91d524d3067e11`.
+  - The reviewed content ships as a fixture under
+    `scripts/staging/nats-rollout-preservation/fixtures/qualified-nginx/`
+    (`index.json`, `manifest.json`, `config.json`), already used by
+    `staging_prerequisites_test.py` and `root_composition_contract_test.py`.
+  - The module is bound by source authority: `approved['source_files']['scripts/deploy/staging_p3_auxiliary_image.py']`
+    (see `staging_prerequisites.py:634`, `staging_p3_prerequisites.py:227`).
+
+Fixture membership (re-pin impact):
+
+- `stage-b-runner.py` is **NOT** a member of `baseline_manifest_successor_fixture.json`
+  (the 108-member fixture covers `nats-rollout-preservation/*`,
+  `nats-known-baseline/*`, `baseline-manifest/*` only). Runner edits are
+  fixture-safe; the `workloads:22` residue is fixture-safe.
+- `compiler.py` **IS** a fixture member (sha `28e96f95…`). Editing it (e.g. to
+  drop/relax the `enrolled` parameter) would shift the sha and force another
+  fixture re-pin. **Default: defer** the enrolled-parameter residue with honest
+  recording, unless M0 proves a minimal safe change.
+
+## Design decisions
+
+- **D-1 (successor pins).** In `prepare()`, after the frozen-22 loop
+  (`:164-171`), add the successor pins to `images`:
+  - `voice-gameintegration/gameintegration` ← `approved['images']['gameintegration']`
+    (fail-closed if absent).
+  - `voice-p3-principal-jwks/jwks` ← derived by importing the **captured**
+    `staging_p3_auxiliary_image` module (from `source/scripts/deploy/`, byte-bound
+    via `approved['source_files']`) and calling its `validate()` against the
+    **captured** `fixtures/qualified-nginx/` content (from `source/`, bound by the
+    same capture). The returned `image_ref` must pass
+    `source_plan.principal_publisher_image()`; otherwise `fail()`. No digest is
+    hardcoded in the runner — it is derived from source-authority-bound content,
+    matching the existing trust model.
+- **D-2 (workloads).** Replace the hardcoded `'workloads':22` at `:360` with the
+  data-derived count (the same `len(templates)` value the PREPARED branch uses at
+  `:239`), so the READY branch reflects the actual compiled workload set.
+- **D-3 (enrolled residue) — DEFERRED per M0 evidence.** Keep
+  `enrolled=list(stage.snapshots)` (frozen-22): the compiler no longer anchors
+  the workload axis on it (`:313-323`), so the runner passing the frozen-22 list
+  satisfies the required-parameter set without gating anything. M0 PROVED that
+  deprecating/renaming the dead-but-required `enrolled` parameter in
+  `compiler.py` is NOT a minimal safe change: `compiler.py` is a member of both
+  `baseline_manifest_successor_fixture.json` AND the node-side
+  `installer.py:BASELINE_MANIFEST_TARGET_PROJECTION` (a hardcoded sha256 of the
+  ENTIRE member tree, verified at `installer.py:630` →
+  `bridge_baseline_manifest_successor_drift`). Editing `compiler.py` would force
+  a coordinated re-pin: compiler.py bytes → fixture compiler.py sha → installer.py
+  projection sha → installer.py bytes → fixture installer.py sha. That is a deep
+  node-custody cascade, exactly the kind the owner directive forbids ("never
+  break the node"), and it is NOT required to unblock Stage-B. Record the residue
+  honestly in the PR + TT; the owner may commission it as a separate, explicitly
+  reviewed milestone with a coordinated node-bundle rebuild.
+- **D-4 (no shortcuts).** No hardcoded digests, no waived gates, no blind
+  retries. Every added pin is authenticated by the source-authority capture. The
+  change is additive and fail-closed: any missing/malformed successor pin halts
+  via the existing compiler gates.
+- **D-5 (driver re-pin) — ADD 2026-12-23 (M0-amendment).** Re-pin the runner
+  sha256 in the 4 node-side ceremony references (`stage-b-admission.sh:15`,
+  `stage-b-prepare-run2-T.sh:18`, `stage-b-apply-run2-T.sh:17`, `README.md:35`)
+  to the FINAL runner sha after M4 review. Repo-side only; no node mutation. The
+  admission supersession flow archives the old node-runner, so the owner ceremony
+  remains data-preserving. No python test consumes these drivers, so the re-pin
+  has no CI impact.
+
+## Milestones
+
+### M0 — Investigation & confirmation (repo-side, read-only) — DONE 2026-12-23
+
+Findings (all verified against the repo at `2ea60040`):
+
+1. **gameintegration pin** — `gameintegration` ∈ `source_authority.IMAGE_NAMES`
+   (`:31-33`); `_lock` enforces `set(images)==IMAGE_NAMES`, so the capture's
+   `approved['images']['gameintegration']` is an authenticated registry digest.
+   The runner already trusts `approved['images']` for the cohort; the successor
+   reuses the same authenticated source. CONFIRMED.
+2. **nginx pin provenance** — `scripts/deploy/staging_p3_auxiliary_image.py`
+   pins reviewed immutable OCI content (`MANIFEST=sha256:84ed8c0d…`);
+   `validate(index,manifest,config)` authenticates raw content against those
+   constants and returns `image_ref=docker.io/library/nginx@sha256:84ed8c0d…`,
+   which satisfies `source_plan.principal_publisher_image`
+   (`(?:docker\.io/library/)?nginx@sha256:[a-f0-9]{64}`). The reviewed content
+   ships as `nats-rollout-preservation/fixtures/qualified-nginx/{index,manifest,config}.json`
+   (already used by `staging_prerequisites_test.py`, `root_composition_contract_test.py`).
+   The module is source-authority-bound via
+   `approved['source_files']['scripts/deploy/staging_p3_auxiliary_image.py']`.
+   CONFIRMED — offline qualification path exists; no network needed at ceremony.
+3. **Fixture impact** — `stage-b-runner.py` is NOT a member of
+   `baseline_manifest_successor_fixture.json` NOR of
+   `installer.py:BASELINE_MANIFEST_MEMBERS` (both cover only
+   `nats-rollout-preservation/*`, `nats-known-baseline/*`, `baseline-manifest/*`).
+   Runner edits (successor pins + workloads) are fixture-safe; NO re-pin needed.
+   CONFIRMED.
+4. **enrolled residue** — DEFERRED (see D-3). M0 proved editing `compiler.py`
+   forces a node-custody cascade (fixture + installer.py
+   `BASELINE_MANIFEST_TARGET_PROJECTION` at `:630`). Not minimal, not required
+   for unblock. Recorded honestly.
+5. Findings recorded as a TT comment on `OPS-STG-STAGE-B-RUNNER-INVENTORY-V1`.
+
+**M0-AMENDMENT (2026-12-23, during M2/M3): driver-sha custody pins.** Finding 3
+was correct for the *baseline-manifest fixture* (`stage-b-runner.py` is fixture-safe,
+no fixture re-pin), but it MISSED a second, independent custody surface: the runner
+sha256 is pinned in **node-side ceremony drivers**, which are shell scripts the owner
+runs on the node (NOT CI-discovered, NOT python-tested — verified: no `*_test.py`
+references them or `RUNNER_SHA`). Exactly 4 references to the old sha
+`2b9d28954d1a…`:
+
+- `stage-b-ceremony/stage-b-admission.sh:15` — `RUNNER_SHA = '2b9d2895…'` (admission
+  compares the `/tmp` runner candidate against it, then archives the old node-runner
+  as `stage-b-runner.py.superseded-<old_sha>` and places the candidate).
+- `stage-b-ceremony/stage-b-prepare-run2-T.sh:18` — node-runner sha check ->
+  `RUNNER_SHA_MISMATCH` on divergence.
+- `stage-b-ceremony/stage-b-apply-run2-T.sh:17` — same check.
+- `stage-b-ceremony/README.md:35` — runner sha/size record.
+
+Consequence: evolving the runner REQUIRES re-pinning all 4 references to the new
+runner sha, else the next owner ceremony fails with `PLACEMENT_FAIL` /
+`RUNNER_SHA_MISMATCH`. The admission driver already has a sanctioned supersession
+flow (`:43-89`, comment "ADAPTATION: runner re-adapted (release_policy descriptor
+injection)" proves the pins were updated at a prior runner evolution), so this is an
+established, sanctioned mechanism. Re-pin is repo-side (allowed under c11); the node
+mutation stays with the owner ceremony. Re-pin happens ONLY after the runner is final
+(post-M4 review) to avoid sha drift. New runner sha (M2 state):
+`f1db539f6c7dc64bc0b305df90e07ee3ca60e7d2c2f1161a22401b73c86aea25`, 32172 B.
+
+**Scope decision (autonomous, evidence-based):** implement D-1 (successor pins) +
+D-2 (workloads) in `stage-b-runner.py` ONLY; defer D-3 (enrolled) with honest
+recording; re-pin the 4 driver/README sha references to the final runner sha (D-5).
+This fully unblocks Stage-B compile and respects "never break the node".
+
+### M1 — TDD RED (failing tests first) — DONE 2026-12-23
+
+Added `scripts/staging/nats-rollout-preservation/stage_b_runner_successor_test.py`
+(7 tests): 4 fail-closed tests (missing/tampered/malformed successor inputs ->
+`Blocked('rollout_successor_image_pin_invalid')`), 1 pin-derivation test, 1
+compiler-boundary baseline (`test_frozen22_only_images_halts_compiler_on_successor`,
+asserts the compiler halts on frozen-22-only images), 1 compiler-integration test
+(compile_target raises without pins, succeeds with them).
+
+**RED verified in docker** (`voice-staging-py312-yaml`, `--network none`, tar
+extract, `TMPDIR=/wtmp`): 6 of 7 tests ERROR with
+`AttributeError: module 'stage_b_runner_under_test' has no attribute
+'successor_image_pins'` (the exact expected reason — the function does not exist
+yet); 1 test passes (`test_frozen22_only_images_halts_compiler_on_successor`, the
+compiler-boundary baseline that does not call the new function). Genuine TDD red:
+no test passes for a wrong reason.
+
+Note: an earlier "RED confirmed" before docker verification was premature — the
+named docker volume lacked the uncommitted test file. The red was then properly
+confirmed against a fresh `git write-tree` archive (see Verification).
+
+### M2 — GREEN (implementation) — DONE 2026-12-23
+
+Implemented in `stage-b-runner.py` (+72/-1):
+1. `successor_image_pins(approved, source)` — self-contained (local `importlib.util`
+   + local `from controller import Blocked`, no `wire()` globals, so unit-testable
+   via importlib). gameintegration pin from `approved['images']['gameintegration']`
+   (regex-checked); nginx pin derived OFFLINE by cross-checking the captured
+   `staging_p3_auxiliary_image.py` module + `fixtures/qualified-nginx/*` bytes
+   against `approved['source_files']` (the full captured-tree manifest), then calling
+   the captured module's `validate(index,manifest,config)` and regex-checking the
+   returned `image_ref`. Every failure path raises `Blocked`. No hardcoded digest.
+2. Wiring in `prepare()`: `images.update(successor_image_pins(approved, source))`
+   between the frozen-22 loop and `parameters.update`.
+3. `workloads:22` -> `len(templates)` in the READY branch (D-2), consistent with the
+   PREPARED branch.
+
+**GREEN verified in docker**: 7/7 tests OK. New runner sha
+`f1db539f6c7dc64bc0b305df90e07ee3ca60e7d2c2f1161a22401b73c86aea25`, 32172 B.
+
+### M3 — Preservation-suite subset-diff + README note — DONE 2026-12-23
+
+Subset-diff in docker over the interaction surface: `stage_b_runner_successor_test
+compiler_test source_plan_test media_abort_test` = 60 tests OK, plus
+`staging_p3_auxiliary_image_test` = 7 tests OK -> **67 tests, zero regressions**.
+(The `NATS_ROLLOUT_TARGET_SHA256=` lines are media_abort_test stdout noise, not
+failures; the fork DeprecationWarning is benign.) The edits are additive: the new
+function is called only from `prepare()`, which no existing test invokes; the runner
+module imports cleanly. README driver re-pin is handled in D-5 post-review.
+
+### M4 — Independent adversarial review (subagent) — DONE 2026-12-23
+
+Independent adversarial review subagent (English, read-only) audited the diff
+against the compiler/source-authority/aux-image contracts and the driver pins.
+
+**Verdict: SHIP. No MAJOR issues.** Fail-closed completeness holds on every
+consumed input (non-dict approved, missing/malformed GI digest, missing/non-hex
+manifest entry, byte drift, module exec failure, validate() failure, malformed
+nginx ref — all raise `Blocked('rollout_successor_image_pin_invalid')`). No
+hardcoded digests. Compiler contract for the app-only path satisfied (keys match
+rendered container names; nginx regex identical to `source_plan.principal_publisher_image`).
+Regression risk low (function reachable only from `prepare()` + the test).
+
+MINOR findings:
+1. **Custody pins stale** — the 4 driver/README pins still referenced the old sha
+   until D-5 re-pin (now DONE; confirmed 0 old-sha refs, 4 new-sha refs).
+2. **Manifest cross-check lacked uniquely-attributed test coverage** — deleting the
+   cross-check loop would have kept all tests green (the fixture-tamper test is
+   also caught by the captured module's own digest constants). The loop is the ONLY
+   guard authenticating the exec'd module bytes. FIXED: added
+   `test_tampered_nginx_module_is_fail_closed` — swaps the captured module for a
+   forged one that would return a regex-valid pin while `approved['source_files']`
+   still records the ORIGINAL module hash, so the cross-check loop must raise
+   Blocked; without the loop the forged module would exec and return a pin (no
+   exception), failing the test. This uniquely attributes the loop. Also corrected
+   the fixture-test comment to not overstate attribution.
+
+NOTE findings (recorded honestly, not blocking):
+- Asymmetric authentication (intentional): GI pin format-checked from
+  `approved['images']` (trusted via source-authority capture + cohort loop);
+  nginx pin fully content-authenticated. Both fail-closed.
+- `images.update()` overwrites silently on collision; harmless under the verified
+  premise (successors absent from the frozen-22 cohort). A collision assert in
+  `prepare()` would make the premise explicit but is untestable repo-side
+  (`prepare()` needs euid 0 + cluster) — deferred, recorded.
+- Theoretical TOCTOU/symlink on the module path (hash then re-read); exploitation
+  needs root + in-flight race against the root-owned 0700 capture — noted only.
+- Compiler-integration test exercises `compile_target` images-only with the GI
+  deployment; the app-only full-coverage check (`used_images==images`) is
+  fail-closed residual — coverage shape, not risk.
+- Workloads fix (`len(templates)`) correct but not unit-testable (`run()` needs
+  euid 0 + linux + cluster); consumers now see the true count.
+
+Post-fix docker re-verification: successor tests **8/8 OK** (incl. the new
+module-tamper test), regression subset `compiler_test source_plan_test
+media_abort_test` **53 OK**, `staging_p3_auxiliary_image_test` **7 OK** -> 68
+tests, zero regressions. Runner sha unchanged (`f1db539f…`, 32172 B; only the
+test file changed).
+
+### M5 — MAJOR PR + TT bookkeeping
+
+- Open a MAJOR PR (base `master`), merge commits only, no squash.
+- TT: claim `OPS-STG-STAGE-B-RUNNER-INVENTORY-V1` (actor `Opencode-Stg-Deploy`,
+  `--url http://192.168.0.109:30990` explicit, `rtk proxy` prefix), record
+  evidence comments (M0 findings, M1 red, M2 green, M3 subset-diff, M4 review,
+  PR link), link the session/plan. Push promptly after commit.
+
+## Verification
+
+- Docker method only for suite runs: image `voice-staging-py312-yaml`,
+  `--network none`. Working iteration method: `git add -A; git write-tree; git
+  archive --format=tar <tree> -o stg-inv.tar` (captures uncommitted + untracked;
+  `git stash create` does NOT include untracked), then a fresh `docker run --rm`
+  extracting the single tar file (bind-mount of ONE tar file is safe; whole-tree
+  bind mounts cause short-read errors + rglob hangs). `TMPDIR=/wtmp` chmod 700.
+  PS 5.1 pitfalls apply (`-v` quoting, `python -c` inner quotes, `>` writes UTF-16).
+  `controller.py` uses `os.O_NOFOLLOW/O_NONBLOCK/O_NOATIME` (Unix-only) -> local
+  Windows python cannot run the compiler-chain tests; all suite runs in docker.
+- TDD red-first; honest evidence; HALT recorded, never waived.
+- c11 gating: Stage-B / node mutations stay gated until this PR is merged,
+  CI-green, AND a new owner-approved runbook exists. Repo-side code development
+  is NOT blocked by c11. Driver re-pin (D-5) is repo-side and allowed under c11.
+- BANNED: rerun of frozen `--install --upgrade-idle-installed-cohort-v1`;
+  adoption/repair of historical records.
+
+## Residuals (recorded honestly)
+
+- `enrolled` parameter residue (D-3): DEFERRED per M0 evidence — `compiler.py`
+  is pinned by both the fixture and installer.py
+  `BASELINE_MANIFEST_TARGET_PROJECTION` (`:630`); editing it forces a coordinated
+  node-custody re-pin (not minimal, not required for unblock). The runner keeps
+  passing `enrolled=list(stage.snapshots)`; the compiler no longer gates on it.
+- Driver-sha custody pins (D-5): the runner sha is re-pinned in 4 node-side
+  ceremony references post-review; the node-side runner swap itself is the owner
+  ceremony's job (gated by c11), using the admission supersession flow.
+- October historical pins (`root_main.py:342`, `stage-b-runner.py:342`)
+  deliberately untouched.
+- `voice-admin` is a baseline-manifest successor but NOT a compiler blocker
+  (absent from `services.yaml`); no runner change needed for it.
