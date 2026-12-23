@@ -475,3 +475,77 @@ Next: one-shot watch 51382124450 to terminal -> confirm aggregation color +
 staging-stack-lock artifact -> `gh run rerun --failed` -> watch attempt 2 ->
 verify eligibility (ci-gate + staging-stack-lock success, 24 images, lock
 parses) -> Stage-B prepare/apply -> M11 -> deploy.
+
+## Cycle-2 HALT — structural aggregation blocker, eligibility unreachable (2026-12-23T18:1xZ)
+
+The re-evaluation the rerun decision above owed («if the full-validation gate
+itself is red that is a distinct, non-rerun-fixable blocker») is DONE and the
+gate IS red — by design, not a flake. Verified four independent ways:
+
+- Local audit at `d3b677d0` (`go_integration_source_audit.audit(root,
+  go_integration_required.json, go_integration_exceptions.json)`):
+  `{'source_cases': 1091, 'unresolved': 3}`; `git diff --stat d3b677d0 HEAD --
+  scripts/ci src/backend` EMPTY (build inputs byte-identical, so the audit at
+  the pinned head equals the audit here).
+- `full_validation_gate.py:53-57` rejects `audit['unresolved'] != 0` STRICTLY
+  and `:74-78` requires every REQUIRED_JOB `result=='success'`. ci.md:299:
+  «aggregation remains red by design at `unresolved=3` … do not "fix" by
+  relaxing the gate or faking dispositions». ci.md:339 records the inventory
+  leg firing with ALL needs GREEN (dispatch 46804301627 job 143241410430,
+  verbatim `integration source inventory incomplete (unresolved=3)` with NO
+  `jobs did not succeed` clause) — the leg is independent of job colors.
+- `full_validation==true` on this head is CONFIRMED, not assumed: the push run
+  is in scope for `local-ci-parity` only via `needs.changes.outputs.full_validation
+  == 'true'` (ci.yml:4634-4637), and local-ci-parity is running; the
+  full-request marker commit sets `steps.fullrequest.outputs.requested`
+  (ci.yml:96). So `full-validation-aggregation` runs (never skipped) and fails.
+- TT card `CI-LEGAL-CAPTURE-UNBLOCK-V1` (authoritative capture-legality
+  ledger): route-A dedicated NSI proof-step for `TestAccountBanLargeCohort50`
+  EXECUTED and FAILED (Ban phase 8.196532192s vs the hardcoded 5s admission
+  band, receipt c7) -> disposition flip ILLEGAL, entry stays unresolved; the
+  other two entries are milestone-gated (role interactive-cutover
+  BE010-ROLE-QUALIFIED-AUTHORITY; realtime participant guard BE-005/BE-137).
+  c19 (2026-12-04): «still ZERO legal all-green full-graph master push …
+  capture legality stays blocked behind real product milestones.»
+
+Consequence: `_ci` (source_authority.py:166-177) requires EVERY completed job
+success/skipped (sole exception `deploy-staging / deploy` failure); a red
+aggregation is not excepted -> `_ci` is unreachable on 51382124450 and on any
+recent master run -> `capture_equivalent_master_source` (which hardcodes
+`provisional_staging=False`, :572-573) fails closed -> the Stage-B
+prepare/apply -> M11 -> deploy chain is BLOCKED at its first gate. The
+rerun-on-flake decision above is MOOT for eligibility: attempt 2 can green
+flutter-ios (macOS acquisition) + voice (port-bind) + ci-gate, but cannot
+change the deterministic aggregation inventory leg.
+
+Run state at recording: 51382124450 attempt 1 reached TERMINAL at
+2026-12-23T18:15:41Z — 138 success / 9 skipped / 2 cancelled / 3 failure.
+Terminal colors (empirical, one-shot check): full-validation-aggregation =
+FAILURE (predicted design-red confirmed; inventory leg independent of job
+colors), staging-stack-lock = SUCCESS (artifact leg produced as predicted),
+staging-images-promote = SKIPPED (needs aggregation success, ci.yml:1787-1792),
+deploy-staging = SKIPPED, local-ci-parity = CANCELLED (90m timeout on
+`make build-all-ci`), flutter-ios = CANCELLED, voice = FAILURE, ci-gate =
+FAILURE. The stack-lock artifact is reachable, but `_ci` eligibility stays
+unreachable: the red aggregation is not the excepted job, so capture fails
+closed regardless of the other legs.
+
+VERDICT: HALT — recorded, never waived. No gate relaxation, no fake
+dispositions, no media-target restore, no frozen-cohort rerun, no unilateral
+start of the milestone fixes (all BANNED per ci.md:299/331 and the card
+acceptance «fabricated or imitated green evidence is a hard fail»). STG stays
+in honest HOLD; resource claim 4fec503c-… held with blocked-state evidence;
+node zero-mutation (drivers + token staged in /tmp, nothing consumed; build dir
+absent). Token hygiene: /tmp/stage-b-token remains unconsumed, re-place recipe
+preserved; rotate/revoke only after a real rollout.
+
+Owner decision owed (ci.md:331; card CI-LEGAL-CAPTURE-UNBLOCK-V1 acceptance):
+- (a) Close the three inventory dispositions through REAL product milestones —
+  BE010-ROLE-QUALIFIED-AUTHORITY (role interactive operation-publication
+  cutover), BE-005/BE-137 (realtime participant SQL hard-delete guard), and the
+  TestAccountBanLargeCohort50 band/cohort redesign (route-A proof-step already
+  measured FAIL 8.196s vs 5s; a lease weakening is BANNED) — then merge, new
+  marker commit -> new FORCE_FULL run -> re-pin T/CIRUN/BIND -> re-run this
+  ceremony. This is a SEPARATE milestone (cards CI-LEGAL-CAPTURE-UNBLOCK-V1 /
+  OPS-STG-LAN-CAPTURE-GREEN-PUSH-V1); do not start it unilaterally.
+- (b) Keep STG in HOLD (paused replicas=0, zero mutation, claim held).
