@@ -1,6 +1,7 @@
 # ExecPlan: STG Runner Inventory — successor image pins + declared inventory in `stage-b-runner.py`
 
-Status: PLANNED (about to start M0). This is the post-R1 phase plan, written from
+Status: M0 DONE (investigation complete, evidence-based scope decision recorded
+below). Next: M1 (TDD RED). This is the post-R1 phase plan, written from
 scratch after PR #1274 (R1 closure) MERGED as `2ea60040`. Card:
 `OPS-STG-STAGE-B-RUNNER-INVENTORY-V1` (related_to `OPS-STG-SUCCESSOR-ADMISSION-R1-V1`).
 Worktree `D:\Git\Voice-stg-runner-inventory`, branch `stg-runner-inventory` from
@@ -118,11 +119,22 @@ Fixture membership (re-pin impact):
 - **D-2 (workloads).** Replace the hardcoded `'workloads':22` at `:360` with the
   data-derived count (the same `len(templates)` value the PREPARED branch uses at
   `:239`), so the READY branch reflects the actual compiled workload set.
-- **D-3 (enrolled residue).** Keep `enrolled=list(stage.snapshots)` (frozen-22):
-  the compiler no longer anchors the workload axis on it, and `compiler.py` is a
-  fixture member. Record the residue honestly in the PR + TT evidence; do NOT
-  edit `compiler.py` unless M0 proves a minimal safe change that does not force a
-  fixture re-pin.
+- **D-3 (enrolled residue) — DEFERRED per M0 evidence.** Keep
+  `enrolled=list(stage.snapshots)` (frozen-22): the compiler no longer anchors
+  the workload axis on it (`:313-323`), so the runner passing the frozen-22 list
+  satisfies the required-parameter set without gating anything. M0 PROVED that
+  deprecating/renaming the dead-but-required `enrolled` parameter in
+  `compiler.py` is NOT a minimal safe change: `compiler.py` is a member of both
+  `baseline_manifest_successor_fixture.json` AND the node-side
+  `installer.py:BASELINE_MANIFEST_TARGET_PROJECTION` (a hardcoded sha256 of the
+  ENTIRE member tree, verified at `installer.py:630` →
+  `bridge_baseline_manifest_successor_drift`). Editing `compiler.py` would force
+  a coordinated re-pin: compiler.py bytes → fixture compiler.py sha → installer.py
+  projection sha → installer.py bytes → fixture installer.py sha. That is a deep
+  node-custody cascade, exactly the kind the owner directive forbids ("never
+  break the node"), and it is NOT required to unblock Stage-B. Record the residue
+  honestly in the PR + TT; the owner may commission it as a separate, explicitly
+  reviewed milestone with a coordinated node-bundle rebuild.
 - **D-4 (no shortcuts).** No hardcoded digests, no waived gates, no blind
   retries. Every added pin is authenticated by the source-authority capture. The
   change is additive and fail-closed: any missing/malformed successor pin halts
@@ -130,18 +142,41 @@ Fixture membership (re-pin impact):
 
 ## Milestones
 
-### M0 — Investigation & confirmation (repo-side, read-only)
+### M0 — Investigation & confirmation (repo-side, read-only) — DONE 2026-12-23
 
-1. Confirm `approved['images']['gameintegration']` exists for the captured source
-   (IMAGE_NAMES membership + `_lock` set-equality).
-2. Confirm the captured `source/` tree contains
-   `scripts/staging/nats-rollout-preservation/fixtures/qualified-nginx/{index,manifest,config}.json`
-   and that `staging_p3_auxiliary_image.validate(index, manifest, config)` passes
-   against them, yielding the expected `image_ref`.
-3. Confirm no OTHER fixture members are affected by the runner edit (the fixture
-   does not list `stage-b-runner.py`).
-4. Decide the enrolled-parameter residue (default: defer, per D-3).
-5. Record findings as a comment on the TT card.
+Findings (all verified against the repo at `2ea60040`):
+
+1. **gameintegration pin** — `gameintegration` ∈ `source_authority.IMAGE_NAMES`
+   (`:31-33`); `_lock` enforces `set(images)==IMAGE_NAMES`, so the capture's
+   `approved['images']['gameintegration']` is an authenticated registry digest.
+   The runner already trusts `approved['images']` for the cohort; the successor
+   reuses the same authenticated source. CONFIRMED.
+2. **nginx pin provenance** — `scripts/deploy/staging_p3_auxiliary_image.py`
+   pins reviewed immutable OCI content (`MANIFEST=sha256:84ed8c0d…`);
+   `validate(index,manifest,config)` authenticates raw content against those
+   constants and returns `image_ref=docker.io/library/nginx@sha256:84ed8c0d…`,
+   which satisfies `source_plan.principal_publisher_image`
+   (`(?:docker\.io/library/)?nginx@sha256:[a-f0-9]{64}`). The reviewed content
+   ships as `nats-rollout-preservation/fixtures/qualified-nginx/{index,manifest,config}.json`
+   (already used by `staging_prerequisites_test.py`, `root_composition_contract_test.py`).
+   The module is source-authority-bound via
+   `approved['source_files']['scripts/deploy/staging_p3_auxiliary_image.py']`.
+   CONFIRMED — offline qualification path exists; no network needed at ceremony.
+3. **Fixture impact** — `stage-b-runner.py` is NOT a member of
+   `baseline_manifest_successor_fixture.json` NOR of
+   `installer.py:BASELINE_MANIFEST_MEMBERS` (both cover only
+   `nats-rollout-preservation/*`, `nats-known-baseline/*`, `baseline-manifest/*`).
+   Runner edits (successor pins + workloads) are fixture-safe; NO re-pin needed.
+   CONFIRMED.
+4. **enrolled residue** — DEFERRED (see D-3). M0 proved editing `compiler.py`
+   forces a node-custody cascade (fixture + installer.py
+   `BASELINE_MANIFEST_TARGET_PROJECTION` at `:630`). Not minimal, not required
+   for unblock. Recorded honestly.
+5. Findings recorded as a TT comment on `OPS-STG-STAGE-B-RUNNER-INVENTORY-V1`.
+
+**Scope decision (autonomous, evidence-based):** implement D-1 (successor pins) +
+D-2 (workloads) in `stage-b-runner.py` ONLY; defer D-3 (enrolled) with honest
+recording. This fully unblocks Stage-B compile and respects "never break the node".
 
 ### M1 — TDD RED (failing tests first)
 
@@ -200,8 +235,11 @@ implementation.
 
 ## Residuals (recorded honestly)
 
-- `enrolled` parameter residue (D-3): deferred; `compiler.py` is a fixture
-  member, editing it forces a re-pin.
+- `enrolled` parameter residue (D-3): DEFERRED per M0 evidence — `compiler.py`
+  is pinned by both the fixture and installer.py
+  `BASELINE_MANIFEST_TARGET_PROJECTION` (`:630`); editing it forces a coordinated
+  node-custody re-pin (not minimal, not required for unblock). The runner keeps
+  passing `enrolled=list(stage.snapshots)`; the compiler no longer gates on it.
 - October historical pins (`root_main.py:342`, `stage-b-runner.py:342`)
   deliberately untouched.
 - `voice-admin` is a baseline-manifest successor but NOT a compiler blocker
