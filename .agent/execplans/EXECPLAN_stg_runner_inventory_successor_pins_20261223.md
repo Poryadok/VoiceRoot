@@ -30,14 +30,48 @@ against the freshly captured R1/master source (`stage-b-runner.py:207-209`) and
 `wire(code)` EXECUTES these modules (`:407`), so T-era bytes would fail the R1
 gate; all 13 differ node-manifest-vs-master and are byte-identical R1-vs-master.
 
-Next (Stage B prerequisites): GHCR token retrieval (TT card
-`OPS-STG-REVIEWED-BASELINE-SUCCESSOR-V1`) + placement at node `/tmp/stage-b-token`
-(rotate/revoke after); rebuild `stage-b-transfer-runner.sh` to embed repo runner
-`f1db539f…` (currently embeds stale `2b9d2895…`); admission `BIND_CAPTURE` ->
-`350d6542…`; prepare/apply drivers `--source-sha=2ea600401dcc --ci-run=51247862725
---binding=350d6542…`; archive stale `operator-media-target-build` dir; settle
-invocation environment (root ssh). Then Stage B admission/prepare/apply ->
-marker release -> M11 Step 1 -> Phases 1-7 -> STAGING deploy resume.
+Stage-B prerequisites DONE (2026-12-23): token retrieved + placed; runner
+`f1db539f…` transferred; drivers rebuilt for direct-root invocation; admission
+ADMITTED (rc=0, pin-independent). **R1 PINS SUPERSEDED** — see below.
+
+## R1 impossibility + cycle-2 re-baseline (2026-12-23, TT c43)
+
+Definitive 24-image probe at R1 (`2ea60040`, Accept-header probe from node):
+present=20 (19 Go services + renderer), missing=4 (`auth`, `web`,
+`developer-portal`, `admin`), error=0.
+
+Root cause (ci.yml on master): the push steps for admin (2256-2259), web
+(2120-2125), auth, developer-portal are gated on `event=='push' &&
+ref=='master'` AND `run_*`/`dev_web_publish`; `resolve-staging-matrix.sh:234-239`
+sets those false on normal master pushes, so CI never published the 4 images —
+yet `render-stack-lock.sh` declares all 24 and `source_authority._lock`
+requires `set(images)==IMAGE_NAMES`. `staging-images-dispatch-publish`
+(1714-1785) rejects flutter (1756-1757) and all four push steps require a push
+event, so `workflow_dispatch profile=full` does NOT publish them either.
+=> R1 cannot be completed: `web` (flutter) cannot be published retroactively
+by any approved mechanism.
+
+Decision (autonomous, within c39 delegation): source-owned full-application-
+request cycle-2 marker pushed directly to master (precedent: cycle-1
+`b60a5963`). Commit `d3b677d0939194e3636f4893e376236cccbf15f5` (parent
+`5951664e`, blob `9b3037a6`): `.github/ci/full-application-build-request.json`
+= request_id `48c905fe98fc4ef19346715e4087c4ae`, cycle 2. Push
+`5951664e..d3b677d -> master` (rc=0; protection allows direct push). The marker
+touches none of the 4 equivalence-bound paths (`src/backend`, `ci.yml`,
+`backend-docker-context.txt`, `staging-image-catalog.json`) → CAP binding
+`350d6542…` unchanged. FORCE_FULL (resolve-staging-matrix.sh:244-245) publishes
+all 24 + `staging-stack-lock` artifact; `deploy-staging` excluded for such
+pushes (ci.yml:4812). CI run `51382124450` on `d3b677d0`.
+
+New ceremony pins: `T=d3b677d0939194e3636f4893e376236cccbf15f5`,
+`CIRUN=51382124450`, `BIND=350d6542…` unchanged; runner `f1db539f…` unchanged;
+admission already ADMITTED (pin-independent).
+
+Next: verify run `51382124450` (ci-gate + staging-stack-lock success, artifact
+present, 24 images resolve at `d3b677d0`) -> re-pin prepare/apply drivers ->
+token re-place -> prepare -> token re-place -> apply within 3600s -> receipt +
+terminal checkpoint -> M11 Step 1 -> Phases 1-7 -> STAGING deploy resume ->
+rotate GHCR token.
 
 Card: `OPS-STG-STAGE-B-RUNNER-INVENTORY-V1` (related_to
 `OPS-STG-SUCCESSOR-ADMISSION-R1-V1`). Worktree

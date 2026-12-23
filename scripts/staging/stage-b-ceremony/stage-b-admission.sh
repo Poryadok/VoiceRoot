@@ -1,8 +1,12 @@
 set -u
+# R1 adaptation (2026-12-23): the alpine chroot /host container no longer exists,
+# so this driver now runs DIRECTLY as host root via ssh. /host prefixes stripped
+# and chroot removed; the Python body already used host paths and is unchanged
+# except BIND_CAPTURE (re-pointed to the post-refresh stage-b-code binding).
 echo '=== PLACEMENT PROBE ==='
-ls -la /host/tmp/stage-b-runner.py /host/var/lib/voice-nats-preservation/stage-b-runner.py 2>&1
-sha256sum /host/tmp/stage-b-runner.py /host/var/lib/voice-nats-preservation/stage-b-runner.py 2>/dev/null
-chroot /host /usr/bin/python3.13 - <<'PY'
+ls -la /tmp/stage-b-runner.py /var/lib/voice-nats-preservation/stage-b-runner.py 2>&1
+sha256sum /tmp/stage-b-runner.py /var/lib/voice-nats-preservation/stage-b-runner.py 2>/dev/null
+/usr/bin/python3.13 - <<'PY'
 """Stage-B admission: place runner (root-owned), py_compile, then READ-ONLY
 admission checks mirroring initial() file-level gates. No cluster mutation."""
 import fcntl, hashlib, inspect, json, os, py_compile, stat, sys, traceback
@@ -21,7 +25,7 @@ P_SNAPSHOT  = '157ae4eb5f7b78ded15a2caf5e9eea27f335e3d72a38be0c173f69297a632c56'
 P_PROG      = '96965ef71b1f0e787caa20646e9023d804e4736184fd3dd1a84bddc43973c3a9'
 P_BLOCKED   = '790a980a0f53a031ca1688f7e9f7535661d9b2fb66fc3efe16feda332d5f2fbd'
 P_ACL       = 'c654efe8952603ee85c75f368960528517dea3f39d29b598102186105c5a1e87'
-BIND_CAPTURE   = 'b2f68ca5a33502305ed156248a6cebae9c92d1d89dc9ee188905b760dd14e4a2'
+BIND_CAPTURE   = '350d654235cd799ecbda3eeb49157613143ad7508d9a5c07a9bcb39de3322439'
 BIND_INSTALLED = '78f5532cfc06766e5482caf402a6a0d30c7d47255f1fc441a43149132859546b'
 BIND_BASE      = '1295ba61d4603a18790c33cfb9b12ae5e3d337c799d9853bd0fca3a80cc00c20'
 
@@ -41,7 +45,7 @@ def chk(name, ok, detail=None):
         out['errors'].append(name)
 
 # ---- 0. placement (idempotent) ----
-src = Path('/tmp/stage-b-runner.py')  # inside chroot /host: host /tmp == /tmp
+src = Path('/tmp/stage-b-runner.py')  # direct host root: /tmp is the host /tmp
 dst = ROOT / 'stage-b-runner.py'
 try:
     placed = dst.exists() and sha_file(dst) == RUNNER_SHA
