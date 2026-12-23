@@ -124,6 +124,75 @@ def initial(base,installed,code,binding):
     return original,blocked,stage
 
 
+def successor_image_pins(approved,source):
+    """Digest pins for the successor Deployments the captured services.yaml renders
+    into the Stage-B compiled target but the frozen-22 ``stage.snapshots`` never
+    supplied (card OPS-STG-STAGE-B-RUNNER-INVENTORY-V1).
+
+    The R1 compiler anchors the workload axis on the caller-supplied ``images``
+    inventory (``declared`` = the images keys), so a rendered successor Deployment
+    with no pin halts at ``rollout_compile_unenrolled_deployment``. This supplies
+    the two successor pins the captured source renders:
+
+      voice-gameintegration/gameintegration  <- approved['images']['gameintegration']
+      voice-p3-principal-jwks/jwks           <- the captured nginx qualification
+
+    Both pins are authenticated by the source-authority capture; no digest is
+    hardcoded here. The gameintegration digest is the IMAGE_NAMES-locked registry
+    digest the cohort loop already trusts. The nginx digest is derived by the
+    CAPTURED ``staging_p3_auxiliary_image.validate()`` against the CAPTURED
+    qualified-nginx fixture, after cross-checking the module and fixture bytes
+    against ``approved['source_files']`` (the full captured-tree manifest). Any
+    missing, drifted, or malformed input raises ``controller.Blocked``
+    (``rollout_successor_image_pin_invalid``) -- fail-closed, never waived.
+
+    Self-contained: local imports only (no ``wire()`` globals), so it is unit
+    testable by loading this module via importlib without running ``wire()``.
+    """
+    import importlib.util
+    from controller import Blocked
+
+    def fail():
+        raise Blocked('rollout_successor_image_pin_invalid')
+
+    source=Path(source)
+    if not isinstance(approved,dict):fail()
+    approved_images=approved.get('images');approved_files=approved.get('source_files')
+    if not isinstance(approved_images,dict) or not isinstance(approved_files,dict):fail()
+
+    # gameintegration: the authenticated registry digest the cohort loop trusts.
+    gameintegration=approved_images.get('gameintegration')
+    if not isinstance(gameintegration,str) or not re.fullmatch(
+            r'[a-z0-9][a-zA-Z0-9._/:~-]{1,255}@sha256:[a-f0-9]{64}',gameintegration):fail()
+
+    # nginx auxiliary qualifier module + the reviewed qualified-nginx fixture.
+    # Cross-check the captured bytes against the full captured-tree manifest, then
+    # derive the digest through the captured module (source-authority bound).
+    module_rel='scripts/deploy/staging_p3_auxiliary_image.py'
+    fixture_rels=('scripts/staging/nats-rollout-preservation/fixtures/qualified-nginx/index.json',
+                  'scripts/staging/nats-rollout-preservation/fixtures/qualified-nginx/manifest.json',
+                  'scripts/staging/nats-rollout-preservation/fixtures/qualified-nginx/config.json')
+    captured={}
+    for relative in (module_rel,)+fixture_rels:
+        expected=approved_files.get(relative);path=source/relative
+        if not isinstance(expected,str) or not re.fullmatch(r'[a-f0-9]{64}',expected) or not path.is_file():fail()
+        data=path.read_bytes()
+        if hashlib.sha256(data).hexdigest()!=expected:fail()
+        captured[relative]=data
+
+    spec=importlib.util.spec_from_file_location('stage_b_successor_nginx_qualifier',source/module_rel)
+    if spec is None or spec.loader is None:fail()
+    module=importlib.util.module_from_spec(spec)
+    try:spec.loader.exec_module(module)
+    except Exception:fail()
+    try:record=module.validate(captured[fixture_rels[0]],captured[fixture_rels[1]],captured[fixture_rels[2]])
+    except Exception:fail()
+    nginx=record.get('image_ref') if isinstance(record,dict) else None
+    if not isinstance(nginx,str) or not re.fullmatch(r'(?:docker\.io/library/)?nginx@sha256:[a-f0-9]{64}',nginx):fail()
+
+    return {'voice-gameintegration/gameintegration':gameintegration,'voice-p3-principal-jwks/jwks':nginx}
+
+
 def prepare(args,base,installed,code,binding,stage,blocked):
     import source_authority,compiler,nonnats_plan
     from normalize import normalize_target
@@ -169,6 +238,7 @@ def prepare(args,base,installed,code,binding,stage,blocked):
             image=c['image']
             if image.split('@')[0]==source_authority.REGISTRY+'/'+service:image=approved['images'][service]
             images[name+'/'+c['name']]=image
+    images.update(successor_image_pins(approved, source))
     parameters.update(registry=source_authority.REGISTRY,tag=args.source_sha,mode='app-only',changed_services=[],images=images,
         contract=blocked['active_contract']['contract'],enrolled=list(stage.snapshots),
         generation=stage.expected['generation'],dataPVC=stage.final_claim['metadata']['name'])
@@ -357,7 +427,7 @@ def run(args):
         nonnats_plan.revalidate(stage.kube,prepared['preflight'])
         for key,row in prepared['before'].items():
             if stage.kube.get(*key.split('/',1))!=row:fail()
-        if not args.apply:return {'status':'READY','source_sha':args.source_sha,'workloads':22,'deployment_pass':False}
+        if not args.apply:return {'status':'READY','source_sha':args.source_sha,'workloads':len(templates),'deployment_pass':False}
         token=read_token()
         # ADAPTATION: re-verify equivalence against the CURRENT master at apply time;
         # HEAD-equality no longer holds because master legitimately advanced past source_sha.

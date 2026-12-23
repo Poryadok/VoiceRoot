@@ -12,7 +12,7 @@ ROOT = Path('/var/lib/voice-nats-preservation')
 CAP = ROOT / 'stage-b-code'
 base = ROOT / 'rollout-0e2be62a3326'
 installed = ROOT / 'installed'
-RUNNER_SHA = '2b9d28954d1a1f52e7819333e7f5d872c04cfad46a692c0f445706762b657b71'
+RUNNER_SHA = 'f1db539f6c7dc64bc0b305df90e07ee3ca60e7d2c2f1161a22401b73c86aea25'
 
 P_CKPT_TERM = 'bfa1426b858a4cb9c367dc7ec81a3418b194a75985542899b6e932d2056f86c2'
 P_ACTIVE    = 'e9d46f0aa438cc5142fb48a363aa0286d3ff71e09736c431665133a36fa54fbf'

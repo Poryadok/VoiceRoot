@@ -14,7 +14,7 @@ echo "-- prepared docs (expect present):"; ls -la "$B"/operator-media-target-pre
 echo "-- progress/verified/receipt (expect absent):"; ls "$B"/operator-media-target-progress.json "$B"/operator-media-target-verified.json "$B"/operator-media-target-receipt.json 2>&1
 '
 echo '=== RUNNER SHA GATE ==='
-chroot /host /usr/bin/python3.13 -c 'import hashlib,sys; h=hashlib.sha256(open("/var/lib/voice-nats-preservation/stage-b-runner.py","rb").read()).hexdigest(); print("runner_sha="+h); sys.exit(0 if h=="2b9d28954d1a1f52e7819333e7f5d872c04cfad46a692c0f445706762b657b71" else 1)' || { echo RUNNER_SHA_MISMATCH; exit 1; }
+chroot /host /usr/bin/python3.13 -c 'import hashlib,sys; h=hashlib.sha256(open("/var/lib/voice-nats-preservation/stage-b-runner.py","rb").read()).hexdigest(); print("runner_sha="+h); sys.exit(0 if h=="f1db539f6c7dc64bc0b305df90e07ee3ca60e7d2c2f1161a22401b73c86aea25" else 1)' || { echo RUNNER_SHA_MISMATCH; exit 1; }
 echo '=== APPLY (long: image pulls + 22 deployments ready) ==='
 chroot /host /usr/bin/python3.13 /var/lib/voice-nats-preservation/stage-b-runner.py \
   --code /var/lib/voice-nats-preservation/stage-b-code \
