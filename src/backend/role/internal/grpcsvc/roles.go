@@ -287,7 +287,7 @@ func nativeRoleMutationError(ctx context.Context, err error) error {
 	if errors.Is(err, store.ErrOrdinaryBindingRequired) {
 		return status.Error(codes.FailedPrecondition, "ordinary_membership_binding_required")
 	}
-	if errors.Is(err, store.ErrSpaceFrozen) || errors.Is(err, store.ErrSpaceRetired) || errors.Is(err,store.ErrScopeUnavailable) {
+	if errors.Is(err, store.ErrSpaceFrozen) || errors.Is(err, store.ErrSpaceRetired) || errors.Is(err, store.ErrScopeUnavailable) {
 		return status.Error(codes.Unavailable, err.Error())
 	}
 	return status.Error(codes.Internal, err.Error())

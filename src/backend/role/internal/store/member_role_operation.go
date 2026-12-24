@@ -13,8 +13,8 @@ import (
 )
 
 var (
-	ErrRoleOperationConflict    = errors.New("role operation identity already bound to another mutation")
-	ErrOrdinaryBindingRequired  = errors.New("target has no eligible ordinary membership binding")
+	ErrRoleOperationConflict   = errors.New("role operation identity already bound to another mutation")
+	ErrOrdinaryBindingRequired = errors.New("target has no eligible ordinary membership binding")
 )
 
 // MemberRoleOperation is a receiver-owned durable interactive Role mutation.
