@@ -285,6 +285,7 @@ def make_plan(matched, matrix, head_ref='', widen_unknown=True):
         selected('messaging-threadlist-integration', enabled='messaging' in integration)
         selected('space-autovacuum-integration', enabled='space' in integration)
         selected('space-native-installer-integration', enabled='space' in integration)
+        selected('space-realtime-participant-integration', enabled='space' in integration)
         selected('chat-lifecycle-integration', enabled='chat' in integration)
         selected('chat-auth-java-integration', broad + ('auth', 'protos', 'pkg', 'chat_auth_java_inputs'), enabled='chat' in integration or matrix['run_pkg'])
         selected('realtime-lifecycle-integration', enabled='realtime' in integration)

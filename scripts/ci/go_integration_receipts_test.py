@@ -150,7 +150,7 @@ class GoIntegrationReceiptTests(unittest.TestCase):
         audit_module = importlib.util.module_from_spec(audit_spec)
         audit_spec.loader.exec_module(audit_module)
         required = json.loads((ROOT / 'scripts/ci/go_integration_required.json').read_text(encoding='utf-8'))
-        self.assertEqual(audit_module.audit(ROOT, required, exceptions)['unresolved'], 3)
+        self.assertEqual(audit_module.audit(ROOT, required, exceptions)['unresolved'], 2)
         jobs = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8'))['jobs']
         job = jobs['space-native-installer-integration']
         self.assertGreaterEqual(job['timeout-minutes'], 60)
@@ -650,6 +650,17 @@ class GoIntegrationReceiptTests(unittest.TestCase):
         source = (ROOT / 'src/backend/chat/internal/store/realtime_lifecycle_integration_test.go').read_text(encoding='utf-8')
         self.assertIn('//go:build realtimep3integration', source)
         self.assertRegex(source, rf'(?m)^func {name}\(t \*testing\.T\)')
+
+    def test_space_realtime_participant_inventory_requires_tagged_hard_delete_proof(self):
+        inventory = json.loads((ROOT / 'scripts/ci/space_realtime_participant_required.json').read_text(encoding='utf-8'))
+        name = 'TestRealtimeParticipantElevenSQLCannotHardDeleteWithTen'
+        self.assertEqual(inventory['space'], [['voice/backend/space/internal/store', name]])
+        source = (ROOT / 'src/backend/space/internal/store/realtime_participant_integration_test.go').read_text(encoding='utf-8')
+        self.assertIn('//go:build realtimep3integration', source)
+        self.assertRegex(source, rf'(?m)^func {name}\(t \*testing\.T\)')
+        exceptions = json.loads((ROOT / 'scripts/ci/go_integration_exceptions.json').read_text(encoding='utf-8'))
+        entry = next(item for item in exceptions if item['test'] == name)
+        self.assertEqual((entry['status'], entry['reason']), ('dedicated', 'space-realtime-participant-integration'))
 
     def test_space_autovacuum_inventory_requires_real_worker_proof(self):
         inventory = json.loads((ROOT / 'scripts/ci/space_autovacuum_required.json').read_text(encoding='utf-8'))

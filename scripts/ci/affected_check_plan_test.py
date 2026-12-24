@@ -874,6 +874,32 @@ class AffectedCheckPlanTests(unittest.TestCase):
         self.assertNotIn('chat-lifecycle-integration', planner.make_plan(
             planner.match_filters(rules, ['src/backend/chat/main.go']), matrix)['checks'])
 
+    def test_space_realtime_participant_proof_follows_affected_integration(self):
+        import yaml
+        workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8'))
+        job = workflow['jobs']['space-realtime-participant-integration']
+        self.assertIn("contains(fromJSON(needs.changes.outputs.integration_go_services), 'space')", job['if'])
+        self.assertIn('space-realtime-participant-integration', workflow['jobs']['ci-gate']['needs'])
+        test = next(step for step in job['steps'] if step.get('name') == 'Run Space realtime participant hard-delete guard proof')
+        self.assertIn('-tags=realtimep3integration', test['run'])
+        self.assertIn('space_realtime_participant_required.json', test['run'])
+        self.assertIn('--reject-skips', test['run'])
+        self.assertIn('job.services.postgres.ports', test['env']['REALTIME_P3_TEST_DATABASE_URL'])
+        rules = planner.load_filters(ROOT / '.github/ci/path-filters.yml')
+        matrix = {'go_services': ['space'], 'docker_go_services': [],
+                  'integration_go_services': ['space'], 'run_go': True, 'run_pkg': True}
+        selected = planner.make_plan(planner.match_filters(rules, ['src/backend/space/main.go']), matrix)
+        self.assertIn('space-realtime-participant-integration', selected['checks'])
+        identity = {'base': 'a' * 40, 'head': 'b' * 40, 'candidate': 'c' * 40}
+        selected.update(schema='voice-affected-check-plan-v1', identity=identity)
+        needs = {name: {'result': 'success'} for name in selected['checks']}
+        for outcome in ('skipped', 'failure', 'cancelled'):
+            needs['space-realtime-participant-integration']['result'] = outcome
+            self.assertIn('space-realtime-participant-integration', planner.verify_gate(selected, needs, identity))
+        matrix['integration_go_services'] = []
+        self.assertNotIn('space-realtime-participant-integration', planner.make_plan(
+            planner.match_filters(rules, ['src/backend/space/main.go']), matrix)['checks'])
+
     def test_space_autovacuum_proof_follows_affected_integration(self):
         import yaml
         workflow = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8'))
@@ -1257,6 +1283,7 @@ class AffectedCheckPlanTests(unittest.TestCase):
                     expected_extra.add('role-space-receipt-integration')
                 if 'space' in plan['components']['go_integration']:
                     expected_extra.add('space-native-installer-integration')
+                    expected_extra.add('space-realtime-participant-integration')
                 if 't31-critical' in proposed:
                     expected_extra.add('t31-critical')
                 if 'local-docker-isolation' in proposed:
