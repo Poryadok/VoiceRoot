@@ -224,18 +224,6 @@ func (s *SpaceStore) captureLifecyclePurgeMutation(ctx context.Context, space uu
 	return token, nil
 }
 
-func (s *SpaceStore) readEffectiveMemberSources(ctx context.Context, space, profile uuid.UUID, sampled time.Time) (effectiveSources, error) {
-	ordinary, err := readOrdinaryMemberAuthority(ctx, s.tx, space, profile)
-	if err != nil {
-		return effectiveSources{}, ErrEffectiveEpisodeUnavailable
-	}
-	community, err := readCommunityMemberAuthority(ctx, s.tx, space, profile, sampled)
-	if err != nil {
-		return effectiveSources{}, ErrEffectiveEpisodeUnavailable
-	}
-	return effectiveSourcesFromAuthorities(sampled, ordinary, community)
-}
-
 func effectiveSourcesFromAuthorities(sampled time.Time, ordinary *spacev1.MemberAdmissionOrdinaryAuthority, community *spacev1.MemberAdmissionCommunityAuthority) (effectiveSources, error) {
 	var sources effectiveSources
 	if ordinary.GetState() == spacev1.MemberAdmissionSourceState_MEMBER_ADMISSION_SOURCE_STATE_ACTIVE {

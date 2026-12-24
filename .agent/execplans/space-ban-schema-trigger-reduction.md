@@ -578,3 +578,107 @@ The full-validation-aggregation red is deterministically structural (full_valida
   1. **Option 1 — migration 000052** (ban-table-only additive, catalog-neutral): full schema-level per-chunk progress storage without reconstruction; requires the Ban fixtures to traverse the native51 installer re-seal to v52 (~14 version-gate files, new provisioning in all three proof scripts). Recorded earlier in Risks And Follow-Ups; re-confirmed here as a candidate only.
   2. **`unresolved=3` integration source-inventory debt** = pre-existing MASTER-LEVEL blocker for full-validation-aggregation: three milestone-gated entries in `scripts/ci/go_integration_exceptions.json` (`TestNativeAssignmentNeedsQualifiedOperationPublication`, `TestRealtimeParticipantElevenSQLCannotHardDeleteWithTen`, `TestAccountBanLargeCohort50`; ci.md:340) fail the gate even at every-need-GREEN (ci.md:339). Any future full master dispatch hits it regardless of job results. Separate CI debt lane; not created as a card.
   3. **Full-validation aggregation identity-guard structural signature** (a full-profile workflow_dispatch at a non-master ref fails closed at `full_validation_gate.py:44-51`; aggregation receipts are only producible at master): registered in docs/todo/ci.md by the follow-up docs PR so future lanes do not re-litigate it.
+
+## WS-3 addendum (2026-12-24) — large307 cohort band redesign, branch `stg-ws3-ban-band-cohort-redesign`
+
+### Mission and canon
+
+Make `TestAccountBanLargeCohort50` (307-entry cohort) pass deterministically inside the
+hardcoded 5s class-3 observation leases, or document why that is impossible and pivot.
+The 5s leases are class-3 canon and were NOT weakened, raised, configured, or bypassed
+anywhere in this lane: `effective_member_mutation.go` (both 5s capture-observation
+checks), `community_roster.go:301`, `lifecycleprincipal/admission_call.go:82`. Proof:
+`git diff` on `effective_member_mutation.go` is a SINGLE pure-deletion hunk at :224-236
+(dead single-row reader); both 5s lines verified byte-identical by content comparison
+against `HEAD` (shift −12 from the deletion above them); `community_roster.go` and
+`admission_call.go` are untouched (`git diff --quiet` exit 0).
+
+### Root-cause profile (measured 2026-12-24, local PG16 container, fresh-fixture runs)
+
+- The wall is `initialize`: `space_native_membership_initialize` (migration-44 :404-439)
+  makes ~309 `catalog()` calls; at ~17ms warm each that is ≈5.25s ≈ 95% of initialize
+  work — over the 5s `verify_completion` band BY ITSELF. The `sources()` phase is
+  negligible per call (~34µs) but the per-profile Go loop cost ~0.8s total on 306 profiles.
+- The failure wall is LOAD-DEPENDENT across observed runs (all FAIL, no local green):
+  initialize phase elapsed 5.046s → Go cutover band fails (`CUTOVER-FAIL band`,
+  `native_membership_readiness.go` Go-side 5s check); 5.704s → SQL-side budget fails
+  (`membership completion exceeded finite decision budget (SQLSTATE 55000)`); 6.011s
+  under Docker I/O contention (sources phase alone inflated to 1m25.9s). Both walls —
+  the SQL band and the Go cutover band — are ~5s walls that 307's initialize cannot
+  clear with margin on this host.
+- CONSEQUENCE: local green is arithmetically impossible without guard weakening. The
+  only "fixes" that would pass locally are (a) weakening/raising the 5s band (forbidden,
+  class-3 canon) or (b) memoizing the catalog seal check per transaction (see below —
+  inadmissible without an owner decision).
+
+### Guard-memoization redesign — INADMISSIBLE, deferred to owner
+
+Per-transaction seal memoization (evaluate `catalog()` once per transaction and reuse
+the seal for the remaining profiles) was designed and REJECTED as a deliverable: it
+weakens the enforcement model (the guard exists to verify per-member catalog state at
+observation time), breaks the closed-world pins the audit canon relies on, and needs an
+owner decision on guard weakening that was not granted. Exceptions flip stays ILLEGAL
+without a real hosted PASS receipt (route-A precedent below). Recorded here as an owner
+decision owed, NOT implemented.
+
+### Chosen deliverable (Option B pivot)
+
+1. **Batch the Go-side cutover sources loop** (`native_membership_readiness.go`):
+   per-profile `readEffectiveMemberSources` replaced by the existing
+   `readEffectiveMemberSourcesBatch` — a semantically identical drop-in (shared
+   `ordinaryAuthorityFromRow`/`communityAuthorityFromRow`/`effectiveSourcesFromAuthorities`;
+   only extra strictness is duplicate-qualification detection). Measured sources phase:
+   **865.3ms → 83.5ms (−0.78s)**, ~306×2 per-profile queries collapsed into batched
+   snapshot queries. The Go 5s band below still measures the whole cutover — untouched.
+2. **Deleted the now-dead single-row `readEffectiveMemberSources`** from
+   `effective_member_mutation.go`: repo-root `.golangci.yml` enables `unused` and CI
+   lints per module (`ci.yml:1209`), so dead code would fail lint. Its helpers
+   (`readOrdinaryMemberAuthority`, `readCommunityMemberAuthority`) remain used elsewhere.
+3. **Dedicated large307 NSI proof step** (route-A precedent, PR #1225 shape):
+   `scripts/ci/space_large50_proof.sh` (owns `space_large50` DB, OID-checked cleanup
+   trap, goto 34 → base SQL → fixture receipt → 44 → 45 → transition45 receipt → 50 →
+   transition50 receipt → consumer, 5m timeout, `--reject-skips`) +
+   `space_large50_fixture_required.json` + `space_large50_consumer_required.json` +
+   ci.yml step `Run Space large307 legacy cohort and native Ban proof` (`if: always()`)
+   + 3 evidence-upload paths (`space-large50-*-events.jsonl`, `space-large50-*-receipt.json`,
+   `space-large50-cleanup.txt`). ci.yml digest re-pinned `2ceefe39…`→`da5a2a22…` in BOTH
+   pin consumers (`local_ci_matrix_inventory.py` WORKFLOW_SHA256, `local_ci_routing.py`
+   SAFETY_SURFACE). `go_integration_receipts_test.py` gained the matching `cohort_steps`
+   entry (flip-independent wiring audit).
+4. **`go_integration_exceptions.json` UNTOUCHED**: `TestAccountBanLargeCohort50` stays
+   `unresolved`, count stays 3. Audit-safe by construction: `go_integration_source_audit.py`
+   requires a DEDICATED mapping only for `dedicated` entries (:179); the `unresolved`
+   count is derived solely from exceptions (:215), independent of ci.yml steps. No
+   DEDICATED mapping added, no `gap_cases` entry (gap_cases requires `dedicated` status),
+   receipts-test unresolved assertion stays 3.
+
+### Deferrals with rationale
+
+- **Chunk size K=35 NOT changed**: the 307 ban-chunk phase derives to ~3.1-3.6s against
+  the 3.5s per-chunk bar — borderline, and changing K without measurement risks oracle
+  drift. The new proof step's hosted chunk timings are the measurement vehicle for any
+  future K decision.
+- **Option 1 (migration 000052)** stays a follow-up candidate only ("a separate, larger
+  effort" — Risks And Follow-Ups above).
+- **Hosted speed unknown**: the hosted-runner `catalog()` cost may differ from local;
+  whether 307's initialize clears the band ON THE HOSTED RUNNER is exactly what the new
+  NSI step will prove or disprove with receipts.
+
+### Hosted-evidence plan and route-A precedent
+
+PR #1225 executed the identical step shape on hosted CI and FAILED (consumer Ban phase
+8.196s vs the 5s band, pre-chunking) — its exceptions flip stayed ILLEGAL and the PR is
+UNMERGED. That is the governing precedent: the exceptions flip becomes legal ONLY on a
+real hosted PASS receipt from the new step's artifacts. This lane does not watch or
+poll CI; the PR run's `space-native-installer-integration` job artifacts
+(`space-large50-consumer-events.jsonl` + receipt) are the proof vehicle.
+
+### Local verification shards (this worktree, at the final tree)
+
+`go build ./...` + `go vet -tags=spacebanintegration ./internal/store` clean;
+`go_integration_receipts_test` 52 OK (incl. the new cohort_steps entry),
+`local_ci_matrix_inventory_test` 7 OK, `full_validation_gate_test` 15 OK,
+`compiled_source_build_test` 3 OK, `fast-gate-routing_test` 27 OK,
+`selected-acceptance-gate_test` 9 OK. `affected_check_plan_test` shows 10 errors that
+are ALL jq/bash subprocess environment failures (jq not installed on this host) —
+pre-existing, zero assertion errors, not caused by these changes.
