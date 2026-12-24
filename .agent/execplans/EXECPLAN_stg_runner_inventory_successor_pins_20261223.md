@@ -549,3 +549,76 @@ Owner decision owed (ci.md:331; card CI-LEGAL-CAPTURE-UNBLOCK-V1 acceptance):
   ceremony. This is a SEPARATE milestone (cards CI-LEGAL-CAPTURE-UNBLOCK-V1 /
   OPS-STG-LAN-CAPTURE-GREEN-PUSH-V1); do not start it unilaterally.
 - (b) Keep STG in HOLD (paused replicas=0, zero mutation, claim held).
+
+## Addendum 2026-12-24: owner decision (a) APPROVED - fleet execution + integration plan
+
+Owner decision (a) APPROVED (TT admission-card comment c46): close the 3
+unresolved inventory dispositions through REAL product milestones, then new
+marker push -> FORCE_FULL run -> re-pin T/CIRUN/BIND -> re-run M11 ceremony ->
+properly rolled-out STAGING deploy on 192.168.0.109. Data preservation never
+waivable; HALT is a real result, recorded never waived.
+
+### Fleet (parallel writers, separate worktrees off origin/master d3b677d0)
+Sequential integration merge order: WS-4 -> WS-1 -> WS-3 -> WS-2 (WS-2 last,
+only concurrent ci.yml editor). Resolution mechanics: each of the 3 entries
+flips unresolved -> dedicated with reason exactly equal to a new
+DEDICATED[(service,package,test)] job-name entry in the audit script, backed
+by an EXECUTED PASS receipt from a real CI job; the wired job's own
+go_integration_matrix.py produce --reject-skips machinery enforces execution.
+
+- WS-1 role qualified-core cutover (BE010-ROLE-QUALIFIED-AUTHORITY, claimed):
+  wire interactive AssignRole into the qualified operation-publication core
+  (roles.go:142/:193 Unavailable gap); oracle
+  TestNativeAssignmentNeedsQualifiedOperationPublication must pass. Wiring:
+  ci.yml:2981 -run regex += the oracle test; role_space_receipt_required.json
+  += entry; DEDICATED += role mapping; exceptions line 14 flip; receipts_test
+  :262-273 excludes->includes rewrite.
+- WS-2 realtime participant CI job (BE-A2-REALTIME-P3-PARTICIPANT, claimed):
+  canonical wiring - job if: PR path + full_validation=='true' + service
+  'space'; add to aggregation needs AND full_validation_gate.py REQUIRED_JOBS
+  (same commit; full_validation_gate_test.py:89-90 set equality) AND ci-gate
+  needs; tagged test via go test -json + produce --reject-skips + required
+  inventory; DEDICATED += space mapping; exceptions line 57 flip; new
+  receipts pin mirroring chat-auth-java.
+- WS-3 ban 307 band/cohort redesign (owner-approved route; tracked under
+  admission card c46): Ban phase target < ~4s WITHOUT weakening the hardcoded
+  5s class-3 observation lease; Route-A wiring re-applied from captured
+  template (9 files +97/-4; NSI anchors verified on current master).
+- WS-4 voice port-bind: DONE. Commit 298ebeb7b721 on stg-ws4-voice-portbind-fix,
+  PR #1277 open (coordinator finalized commit/push/PR after agent sessions
+  ended early). Root cause: jwks_recovery_test.go:326 bind-read-close-then-
+  relaunch TOCTOU; child died "listen tcp 127.0.0.1:36905: address already in
+  use" (run 51382124450, backend-go-integration (voice)). Fix: fresh per-launch
+  address reservation + bounded collision retry + occupied_jwks binds the
+  occupier FIRST (intent preserved). Evidence: gofmt clean, go vet 0, recovery
+  suite 8 subtests green (14.023s), -count=20 green (344.323s); Windows
+  testcontainers panics proven environmental (green on pristine base with the
+  change stashed). PR CI one-shot: workflow run 51468264596 SUCCESS; voice jobs
+  green; owned-enrollment fail = recorded master-baseline infra class
+  (ValueError: target8 Go image identity mismatch, c38/c24 precedent).
+
+### Integration plan (locked in stg_integration_checklist.md)
+1. stg-integration-cycle3 branch off origin/master (created 2026-12-24).
+2. Merge WS branches in order; resolve ci.yml/DEDICATED/exceptions conflicts.
+3. Wiring commit: 3 exception flips + DEDICATED entries + job wiring +
+   receipts_test pins (unresolved 3->0, oracle rewrite, WS-2 pin) + ci.yml
+   sha256 re-record (local_ci_matrix_inventory.py WORKFLOW_SHA256 +
+   local_ci_routing.py SAFETY_SURFACE).
+4. Local verify: audit unresolved=0; receipts_test + full_validation_gate_test
+   + local_ci_matrix_inventory_test green; yaml parse ci.yml.
+5. Push, ONE PR to master, PR CI provides executed receipts, merge (merge commit).
+6. Marker commit on master: request_id 3fd65f52d22713207d2bf7995b9dce77,
+   cycle:2, marker file ONLY (not a binding path). Push -> FORCE_FULL run.
+7. One-shot watching (15-min timers, no watch loops); infra-flake-only red ->
+   gh run rerun --failed (attempt 2, CIRUN unchanged, sanctioned per ci.md:301-
+   304 + M11 precedent 50369037959); verify _ci eligibility per
+   source_authority.py:145-198.
+8. Re-pin T/CIRUN/BIND in node drivers -> Stage-B prepare/apply -> M11 ->
+   deploy -> rotate GHCR token + release claim 4fec503c ONLY after real rollout.
+
+### Node state verified intact (2026-12-24, read-only SSH)
+/tmp/stage-b-token 40B mode 600 unconsumed; R1 drivers staged on /tmp; workdir
+present; 82G free /var; load 0.39. Fresh marker request_id generated:
+3fd65f52d22713207d2bf7995b9dce77 (cycle:2; full_application_request.py:27 caps
+cycle at {1,2} - cycle=3 illegal without mechanism change, avoided).
+
