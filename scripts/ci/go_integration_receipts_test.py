@@ -165,6 +165,7 @@ class GoIntegrationReceiptTests(unittest.TestCase):
         cohort_steps = (
             ('Run Space native51 failed-capture retry pair proof', 'space_native51_retry_proof.sh', '/space_retry51?', 'space_retry51'),
             ('Run Space native51 Ban catalog-call accounting proof', 'space_native51_catalog_calls_proof.sh', '/space_catalog51?', 'space_catalog51'),
+            ('Run Space large307 legacy cohort and native Ban proof', 'space_large50_proof.sh', '/space_large50?', 'space_large50'),
         )
         for name, script_name, db_marker, prefix in cohort_steps:
             step = steps[name]

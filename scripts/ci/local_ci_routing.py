@@ -25,7 +25,7 @@ ROUTER_CASES = ('test_docs_exclusions_and_mixed_changes', 'test_leaf_ci_keeps_sc
                 'test_ci_only_changes_cannot_skip_script_matrix', 'test_current_diff_runs_for_all_prs_and_is_required')
 # Reviewed executable inputs: refuse changes until their isolation is re-audited.
 SAFETY_SURFACE = {
-    '.github/workflows/ci.yml': '2ceefe391e33e850367f7243d8ddb02cd9885af55f518b24406a52dcaea63a61',
+    '.github/workflows/ci.yml': 'da5a2a223f19e4281dc2dd1241c3fdcce5f20f86dd3b0727b2f30c086667921d',
     '.github/ci/verify-required-jobs_test.sh': 'ac4d3df4c75886f44d65568daab2a6e47f8924bfea3869d0a0d4cb10aacaccd1',
     '.github/ci/verify-required-jobs.sh': 'cfc33b0d750c3d8420d3eb91403e8726ef2f6c22c8cda3ca662632665e9d31df',
     '.github/ci/selected-acceptance-gate_test.py': 'c96351b1842cecd32ccdaa3e1af9ce55db4e99f251b0fb662204150c9930b21e',
