@@ -2979,7 +2979,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          go test -json -count=1 -timeout 20m -tags=role_space_native -run '^TestMemberAdmission(PositiveProtectedReceipt|Role25ProtectedReceipt)$' . > "$RUNNER_TEMP/role-space-receipt-events.jsonl"
+          go test -json -count=1 -timeout 20m -tags=role_space_native -run '^Test(MemberAdmission(PositiveProtectedReceipt|Role25ProtectedReceipt)|NativeAssignmentNeedsQualifiedOperationPublication)$' . > "$RUNNER_TEMP/role-space-receipt-events.jsonl"
           result=$?
           set -e
           python3 ../../../scripts/ci/go_integration_matrix.py produce \

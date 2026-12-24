@@ -21,6 +21,8 @@ DEDICATED = {
         'role-space-receipt-integration',
     ('role', 'voice/backend/role', 'TestMemberAdmissionRole25ProtectedReceipt'):
         'role-space-receipt-integration',
+    ('role', 'voice/backend/role', 'TestNativeAssignmentNeedsQualifiedOperationPublication'):
+        'role-space-receipt-integration',
     ('realtime', 'voice/backend/realtime', 'TestActualHubFanoutFreezeWaitsForEveryRecipientAndRejectsCapturedLateScope'):
         'realtime-lifecycle-integration',
     ('realtime', 'voice/backend/realtime', 'TestProtectedRealtimeActualPGReceiptsRequireMTLSExactPrincipalAndReplay'):

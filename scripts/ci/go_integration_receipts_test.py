@@ -150,7 +150,7 @@ class GoIntegrationReceiptTests(unittest.TestCase):
         audit_module = importlib.util.module_from_spec(audit_spec)
         audit_spec.loader.exec_module(audit_module)
         required = json.loads((ROOT / 'scripts/ci/go_integration_required.json').read_text(encoding='utf-8'))
-        self.assertEqual(audit_module.audit(ROOT, required, exceptions)['unresolved'], 2)
+        self.assertEqual(audit_module.audit(ROOT, required, exceptions)['unresolved'], 1)
         jobs = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8'))['jobs']
         job = jobs['space-native-installer-integration']
         self.assertGreaterEqual(job['timeout-minutes'], 60)
@@ -260,9 +260,11 @@ class GoIntegrationReceiptTests(unittest.TestCase):
             missing = [event for event in events if not (event.get('Test') == test and event['Action'] == 'pass')]
             self.assertIn((package, test), receipts.verify_required(missing, required, 0))
 
-    def test_role_space_receipt_inventory_excludes_unfinished_interactive_oracle(self):
+    def test_role_space_receipt_inventory_requires_interactive_oracle_receipt(self):
+        import yaml
         inventory = json.loads((ROOT / 'scripts/ci/role_space_receipt_required.json').read_text(encoding='utf-8'))
-        cases = ['TestMemberAdmissionPositiveProtectedReceipt', 'TestMemberAdmissionRole25ProtectedReceipt']
+        cases = ['TestMemberAdmissionPositiveProtectedReceipt', 'TestMemberAdmissionRole25ProtectedReceipt',
+                 'TestNativeAssignmentNeedsQualifiedOperationPublication']
         self.assertEqual(inventory['role'], [['voice/backend/role', name] for name in cases])
         source = (ROOT / 'src/backend/role/native_space_integration_test.go').read_text(encoding='utf-8')
         self.assertIn('//go:build role_space_native', source)
@@ -270,8 +272,12 @@ class GoIntegrationReceiptTests(unittest.TestCase):
             self.assertRegex(source, rf'(?m)^func {name}\(t \*testing\.T\)')
         exceptions = json.loads((ROOT / 'scripts/ci/go_integration_exceptions.json').read_text(encoding='utf-8'))
         interactive = next(x for x in exceptions if x['test'] == 'TestNativeAssignmentNeedsQualifiedOperationPublication')
-        self.assertEqual(interactive['status'], 'unresolved')
-        self.assertNotIn(['voice/backend/role', interactive['test']], inventory['role'])
+        self.assertEqual((interactive['status'], interactive['reason']),
+                         ('dedicated', 'role-space-receipt-integration'))
+        jobs = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8'))['jobs']
+        job = jobs['role-space-receipt-integration']
+        run_text = '\n'.join(str(step.get('run', '')) for step in job['steps'])
+        self.assertIn('NativeAssignmentNeedsQualifiedOperationPublication', run_text)
 
     def test_space_current_schema_cases_are_classified_by_their_required_receipt(self):
         inventory = json.loads((ROOT / 'scripts/ci/space_account_ban_guard_required.json').read_text(encoding='utf-8'))
