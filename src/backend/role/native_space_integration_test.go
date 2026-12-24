@@ -136,8 +136,10 @@ func TestMemberAdmissionRole25ProtectedReceipt(t *testing.T) {
 	runNativeMemberProtocol(t, false, "25")
 }
 
-// This is the deliberately still-red full interactive cutover oracle. The
-// receipt producer's passing test must not be relabeled as this completion.
+// The full interactive cutover oracle: the legacy three-field AssignRole must
+// invoke the assembled qualified durable core and publish qualified
+// provenance. The receipt producer's passing test is not this completion and
+// must not be relabeled as it.
 func TestNativeAssignmentNeedsQualifiedOperationPublication(t *testing.T) {
 	runNativeMemberProtocol(t, true)
 }
@@ -466,10 +468,16 @@ func runNativeMemberProtocol(t *testing.T, requireInteractive bool, versions ...
 		require.NoError(t, err, "a successful native assignment must create qualified source provenance rather than an unresolved raw tuple")
 		require.Len(t, memberResponse.GetRoleList().GetRoles(), 2)
 	} else {
-		require.Equal(t, codes.Unavailable, status.Code(err), "missing accepted operation core cannot ACK a raw legacy write")
+		// ROLE-LEGACY-SAME-CORE-v1: containment held only until the SAME
+		// qualified durable core was assembled. The receipt oracle now asserts
+		// the same qualified success as the interactive cutover branch.
+		require.NoError(t, err)
+		memberResponse, err = client.GetMemberRoles(nativeServiceContext(t, current, rolev1.RoleService_GetMemberRoles_FullMethodName, memberRequest), memberRequest)
+		require.NoError(t, err)
+		require.Len(t, memberResponse.GetRoleList().GetRoles(), 2)
 		inventory, err := roles.GetRawMemberRoleInventory(ctx, space, profile)
 		require.NoError(t, err)
-		require.Empty(t, inventory)
+		require.Empty(t, inventory, "qualified assignment publishes provenance, never an unresolved raw tuple")
 	}
 	// Both fixed Space decision branches consume actual native authority. Owner
 	// proof is its own Bootstrap evidence plus Space membership/ownership, never
