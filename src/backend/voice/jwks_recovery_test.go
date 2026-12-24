@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -42,6 +43,28 @@ import (
 	"voice/backend/voice/internal/spacemedia"
 	"voice/backend/voice/internal/store"
 )
+
+// reserveLoopbackAddr returns the address of a currently free loopback port.
+// The probe listener is closed before returning, so this is a reservation,
+// not a claim: on a busy host an unrelated process can take the address
+// before the intended consumer binds it. Consumers that must own the bind
+// (child processes, late publishers) reserve immediately before launching
+// and retry on port collision instead of failing the proof on host noise.
+func reserveLoopbackAddr(t *testing.T) string {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	addr := listener.Addr().String()
+	require.NoError(t, listener.Close())
+	return addr
+}
+
+// portCollisionText reports whether child output or a bind error describes
+// the host already serving the requested port (Linux and Windows wordings).
+func portCollisionText(text string) bool {
+	return strings.Contains(text, "address already in use") ||
+		strings.Contains(text, "Only one usage of each socket address")
+}
 
 type recoverySpaceAuthority struct {
 	spacev1.UnimplementedSpaceServiceServer
@@ -75,11 +98,9 @@ func TestNonemptyAdmissionRecoveryNeedsPublishedVoiceJWKS(t *testing.T) {
 	coordinator.OnReadiness = ready.Store
 	cfg, caPath, clientCert, clientKey, spaceCert, spaceKey, roots := recoveryTLS(t)
 	// Reserve a known currently absent endpoint; the first reconciliation models
-	// the legacy root's former publisher-after-recovery ordering.
-	reserved, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	cfg.ListenAddr = reserved.Addr().String()
-	require.NoError(t, reserved.Close())
+	// the legacy root's former publisher-after-recovery ordering. The publisher
+	// below retries the bind because this reservation can be stolen in between.
+	cfg.ListenAddr = reserveLoopbackAddr(t)
 	issuer, err := principal.NewIssuer(principal.IssuerConfig{Issuer: "voice", KeyID: cfg.KeyID, PrivateKey: cfg.SigningKey})
 	require.NoError(t, err)
 	authority := &recoverySpaceAuthority{}
@@ -110,8 +131,20 @@ func TestNonemptyAdmissionRecoveryNeedsPublishedVoiceJWKS(t *testing.T) {
 		require.False(t, ready.Load())
 		require.Zero(t, authority.calls.Load(), "no unauthenticated domain decision may run")
 	})
-	publisher, err := principaljwks.Start(cfg, nil)
-	require.NoError(t, err)
+	var publisher *principaljwks.Publisher
+	for attempt := 0; ; attempt++ {
+		publisher, err = principaljwks.Start(cfg, nil)
+		if err == nil {
+			break
+		}
+		if !portCollisionText(err.Error()) || attempt == 2 {
+			require.NoError(t, err)
+		}
+		// The reserved address was taken between reservation and bind: retry
+		// with a fresh reservation. The cold verifier created below reads
+		// cfg.ListenAddr, so it always points at the address actually bound.
+		cfg.ListenAddr = reserveLoopbackAddr(t)
+	}
 	defer func() { _ = publisher.Close() }()
 	withColdSpaceVerifier(func() {
 		require.NoError(t, coordinator.ReconcileAll(ctx))
@@ -190,15 +223,8 @@ func TestVoiceProcessRestartRecoversNonemptyAdmission(t *testing.T) {
 	prefix := uuid.NewString() + ":"
 	calls := store.NewRedisCallStore(rdb, prefix)
 	cfg, ca, clientCert, clientKey, serverCert, serverKey, roots := recoveryTLS(t)
-	reserve := func() string {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		require.NoError(t, err)
-		addr := l.Addr().String()
-		require.NoError(t, l.Close())
-		return addr
-	}
-	cfg.ListenAddr = reserve()
-	healthAddr := reserve()
+	cfg.ListenAddr = reserveLoopbackAddr(t)
+	healthAddr := reserveLoopbackAddr(t)
 	writeKey := func(name string, key *rsa.PrivateKey) string {
 		path := filepath.Join(t.TempDir(), name)
 		require.NoError(t, os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}), 0600))
@@ -241,6 +267,17 @@ func TestVoiceProcessRestartRecoversNonemptyAdmission(t *testing.T) {
 		"S2S_JWKS_URLS_JSON":                    `{"gateway":"https://` + cfg.ListenAddr + `/internal/v1/principal/jwks.json"}`,
 		"VOICE_SPACE_COMMUNICATION_TLS_CA_FILE": ca, "VOICE_SPACE_COMMUNICATION_CLIENT_CERT_FILE": clientCert,
 		"VOICE_SPACE_COMMUNICATION_CLIENT_KEY_FILE": clientKey,
+	}
+	// freshRecoveryAddresses reserves new loopback addresses for the next child
+	// launch and points every child configuration at them. Addresses released
+	// back to the host can be taken by unrelated concurrent processes before
+	// the child binds them, so each launch reserves immediately before start.
+	freshRecoveryAddresses := func() {
+		cfg.ListenAddr = reserveLoopbackAddr(t)
+		healthAddr = reserveLoopbackAddr(t)
+		env["VOICE_PRINCIPAL_JWKS_LISTEN_ADDR"] = cfg.ListenAddr
+		env["LISTEN_ADDR"] = healthAddr
+		env["S2S_JWKS_URLS_JSON"] = `{"gateway":"https://` + cfg.ListenAddr + `/internal/v1/principal/jwks.json"}`
 	}
 	client := &http.Client{Timeout: time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots}}}
 	t.Cleanup(func() { client.CloseIdleConnections() })
@@ -290,7 +327,7 @@ func TestVoiceProcessRestartRecoversNonemptyAdmission(t *testing.T) {
 		t.Helper()
 		endpoint := cfg.ListenAddr
 		if badJWKS {
-			endpoint = reserve()
+			endpoint = reserveLoopbackAddr(t)
 		}
 		runtime, err := socialprincipal.New(ctx, socialprincipal.Config{Target: "space", Capability: "space-voice-communication",
 			JWKSURLs:     map[string]string{"voice": "https://" + endpoint + "/internal/v1/principal/jwks.json"},
@@ -311,21 +348,43 @@ func TestVoiceProcessRestartRecoversNonemptyAdmission(t *testing.T) {
 	var firstPID int
 	for _, name := range []string{"first_process", "restart_with_cold_space_cache"} {
 		t.Run(name, func(t *testing.T) {
-			authority, closeSpace := space(t, false, false)
+			// A reserved address stolen between reservation and the child's
+			// bind exits the child before recovery; that is host port noise,
+			// not a recovery failure. Relaunch with fresh addresses a bounded
+			// number of times before reporting the startup error.
+			var authority *recoveryProcessSpace
+			var command *exec.Cmd
+			var done <-chan error
+			var output string
+			var closeSpace func()
+			started := false
+			for attempt := 1; ; attempt++ {
+				freshRecoveryAddresses()
+				authority, closeSpace = space(t, false, false)
+				command, done, output = start(t, nil)
+				select {
+				case <-authority.entered:
+					started = true
+				case err := <-done:
+					body, _ := os.ReadFile(output)
+					closeSpace()
+					if attempt < 3 && portCollisionText(string(body)) {
+						continue
+					}
+					t.Fatalf("production startup exited before authenticated recovery: %v %s", err, body)
+				case <-time.After(15 * time.Second):
+					closeSpace()
+					t.Fatal("production recovery did not reach protected Space")
+				}
+				if started {
+					break
+				}
+			}
 			defer closeSpace()
-			command, done, output := start(t, nil)
 			if firstPID == 0 {
 				firstPID = command.Process.Pid
 			} else {
 				require.NotEqual(t, firstPID, command.Process.Pid)
-			}
-			select {
-			case <-authority.entered:
-			case err := <-done:
-				body, _ := os.ReadFile(output)
-				t.Fatalf("production startup exited before authenticated recovery: %v %s", err, body)
-			case <-time.After(15 * time.Second):
-				t.Fatal("production recovery did not reach protected Space")
 			}
 			require.False(t, ready(), "readiness cannot open while full recovery awaits Space authority")
 			response, err := client.Get("https://" + cfg.ListenAddr + "/internal/v1/principal/jwks.json")
@@ -372,6 +431,10 @@ func TestVoiceProcessRestartRecoversNonemptyAdmission(t *testing.T) {
 			dependencies.failFloor.Store(failure == "auth_floor_unavailable")
 			dependencies.failGrants.Store(failure == "role_grants_unavailable")
 			t.Cleanup(func() { dependencies.failFloor.Store(false); dependencies.failGrants.Store(false) })
+			// Reserve this subtest's addresses immediately before the launch:
+			// an earlier reservation may already be taken by an unrelated host
+			// process, which would fail the child for the wrong reason.
+			freshRecoveryAddresses()
 			authority, closeSpace := space(t, failure == "space_authority_unavailable", failure == "cold_jwks_unavailable")
 			defer closeSpace()
 			close(authority.release)
@@ -380,9 +443,14 @@ func TestVoiceProcessRestartRecoversNonemptyAdmission(t *testing.T) {
 				overrides["VOICE_PRINCIPAL_JWKS_TLS_CERT_FILE"] = filepath.Join(t.TempDir(), "missing.crt")
 			}
 			if failure == "occupied_jwks" {
-				occupied, err := net.Listen("tcp", cfg.ListenAddr)
+				// Occupy deterministically: hold the occupying listener on a
+				// concrete address and hand exactly that address to the child,
+				// so startup fails because this test occupies the port, never
+				// because a reservation was stolen.
+				occupied, err := net.Listen("tcp", "127.0.0.1:0")
 				require.NoError(t, err)
 				defer occupied.Close()
+				overrides["VOICE_PRINCIPAL_JWKS_LISTEN_ADDR"] = occupied.Addr().String()
 			}
 			_, done, output := start(t, overrides)
 			deadline := time.NewTimer(15 * time.Second)
