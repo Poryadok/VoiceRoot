@@ -93,7 +93,7 @@ var selectedSQL = map[string]string{
 	"000043_join_public_operation_context.down.sql":  "3cc873288e0db5c538d6324d44f59c042948dc82b6dcdec24e2470742f07c403",
 	"000043_join_public_operation_context.up.sql":    "971b728eeb048d7cfb31bc8e23a25547dc22a47c185b4ac842931ac9743ddf8c",
 	"000044_native_membership_readiness.down.sql":    "d83b30afbe236384db7e0872658cf8fb55d2bb36106627a07126582053245b3b",
-	"000044_native_membership_readiness.up.sql":      "0dab50e0f42a7787ec904bf33d61c4e87d078d1860a9d4855f959716169560af",
+	"000044_native_membership_readiness.up.sql":      "fc2e3868572bdccacaffbea2282b8f2f281dfc963bc813cf7f6820c89edd0975",
 	"000045_join_legacy_selection_context.down.sql":  "40d5b4ef1f93be9ceab4f1216cb296c72ca7c9ced9845b4afd39cec1c9fd034c",
 	"000045_join_legacy_selection_context.up.sql":    "f424f4f8afbf5a2a0aeb0530a1987ada0db6046a76aad769f736f19dce39ff62",
 	"000050_account_ban_coverage.down.sql":           "c7661be49a646d7f76ef97e866ae12a1f88221344e738759b4a9f9f2cc64bcd8",

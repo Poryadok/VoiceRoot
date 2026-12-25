@@ -80,7 +80,7 @@ CREATE FUNCTION native_membership_guard.catalog() RETURNS bytea LANGUAGE sql STA
 $$;
 CREATE FUNCTION native_membership_guard.scope(s uuid) RETURNS void LANGUAGE plpgsql
  SET search_path=pg_catalog,public,native_membership_guard,pg_temp AS $$
-DECLARE key64 bigint;
+DECLARE key64 bigint; memo text;
 BEGIN
  IF s IS NULL OR s='00000000-0000-0000-0000-000000000000' OR current_setting('transaction_isolation')<>'read committed' THEN
   RAISE EXCEPTION 'membership guard requires scoped READ COMMITTED' USING ERRCODE='55000';
@@ -94,9 +94,29 @@ BEGIN
   AND granted AND mode='ExclusiveLock' AND objsubid=1 AND classid::bigint=((key64>>32)&4294967295) AND objid::bigint=(key64&4294967295)) THEN
   RAISE EXCEPTION 'membership guard requires same-backend Space fence' USING ERRCODE='55000';
  END IF;
- IF NOT EXISTS(SELECT 1 FROM native_membership_guard.epoch WHERE singleton AND epoch='94db7e08-e958-44fa-94b2-988410ab0044'
-  AND catalog_sha256=native_membership_guard.catalog()) THEN
-  RAISE EXCEPTION 'membership guard catalog is not exact' USING ERRCODE='55000';
+ -- Trigger-scoped memoization: a sealed frame is the commit-time re-validation
+ -- (commit_check->verify_completion(false)) and must observe the LIVE catalog, so
+ -- committed mid-transaction drift can never slip past the commit gate. Every other
+ -- (unsealed) caller in the same transaction reuses one memo, which only ever holds
+ -- the catalog captured for this transaction; the epoch seal still rejects any
+ -- captured value that is not exact, and the commit gate is always LIVE.
+ IF EXISTS(SELECT 1 FROM native_membership_guard.frames WHERE xid=txid_current() AND space_id=s AND pid=pg_backend_pid() AND completed_sequence=sequence) THEN
+  IF NOT EXISTS(SELECT 1 FROM native_membership_guard.epoch WHERE singleton AND epoch='94db7e08-e958-44fa-94b2-988410ab0044'
+   AND catalog_sha256=native_membership_guard.catalog()) THEN
+   RAISE EXCEPTION 'membership guard catalog is not exact' USING ERRCODE='55000';
+  END IF;
+ ELSE
+  memo:=current_setting('native_membership_guard.catalog_memo',true);
+  -- A transaction-local custom GUC resets to the empty string, not NULL, so
+  -- treat '' as unset; a genuine memo is always a non-empty hex digest.
+  IF COALESCE(memo,'')='' THEN
+   memo:=encode(native_membership_guard.catalog(),'hex');
+   PERFORM set_config('native_membership_guard.catalog_memo',memo,true);
+  END IF;
+  IF NOT EXISTS(SELECT 1 FROM native_membership_guard.epoch WHERE singleton AND epoch='94db7e08-e958-44fa-94b2-988410ab0044'
+   AND catalog_sha256=decode(memo,'hex')) THEN
+   RAISE EXCEPTION 'membership guard catalog is not exact' USING ERRCODE='55000';
+  END IF;
  END IF;
 END $$;
 

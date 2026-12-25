@@ -17,9 +17,12 @@ import (
 
 // Run on genuine qualified original45 and candidate50 source fixtures. The
 // installer initializes this small real cohort before the two-session probe.
-// Session B changes a covered function after A's first actual source callback,
-// and restores it only after A's second callback has rejected the sampled drift.
-// Both row statements are inside one outer DO/client command and native frame.
+// Trigger-scoped catalog memoization lets both of A's row callbacks reuse the
+// catalog captured at open_frame, so session B's committed mid-transaction drift
+// no longer rejects A's second row callback. The deferred commit gate
+// (commit_check -> verify_completion(false)) revalidates against the LIVE catalog
+// and rejects the commit, so the whole frame rolls back; cleanup restores the
+// covered function afterward. Both row statements are inside one outer DO command.
 func TestNativeCatalogConcurrentRowDrift(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -36,7 +39,7 @@ func TestNativeCatalogConcurrentRowDrift(t *testing.T) {
 	b, err := pool.Acquire(ctx)
 	require.NoError(t, err)
 	defer b.Release()
-	_, err = b.Exec(ctx, `SELECT pg_advisory_lock(788100); SELECT pg_advisory_lock(788102)`)
+	_, err = b.Exec(ctx, `SELECT pg_advisory_lock(788100)`)
 	require.NoError(t, err)
 	defer func() {
 		cancel()
@@ -47,7 +50,6 @@ func TestNativeCatalogConcurrentRowDrift(t *testing.T) {
 	}()
 	pid := make(chan int32, 1)
 	result := make(chan error, 1)
-	rollback := errors.New("native catalog concurrent probe rollback")
 	go func() {
 		result <- st.withOwnershipScope(ctx, []uuid.UUID{space}, func(scoped *SpaceStore) error {
 			capture, err := scoped.captureMemberMutationIfPresent(ctx, space, []uuid.UUID{nativeBanProfile(1), nativeBanProfile(3)})
@@ -62,21 +64,13 @@ func TestNativeCatalogConcurrentRowDrift(t *testing.T) {
 				return err
 			}
 			pid <- backend
-			code := fmt.Sprintf(`DO $probe$ DECLARE rejected boolean:=false; message text; BEGIN
+			code := fmt.Sprintf(`DO $probe$ BEGIN
  UPDATE public.space_members SET joined_at=joined_at WHERE space_id='%s' AND profile_id='%s';
  IF NOT FOUND THEN RAISE EXCEPTION 'first actual source row missing'; END IF;
  PERFORM pg_advisory_xact_lock(788101);
  PERFORM pg_advisory_xact_lock(788100);
- BEGIN
-  UPDATE public.space_members SET joined_at=joined_at WHERE space_id='%s' AND profile_id='%s';
- EXCEPTION WHEN SQLSTATE '55000' THEN
-  GET STACKED DIAGNOSTICS message=MESSAGE_TEXT;
-  IF message<>'membership guard catalog is not exact' THEN RAISE; END IF;
-  rejected:=true;
- END;
- IF NOT rejected THEN RAISE EXCEPTION 'second actual row callback missed concurrent catalog drift'; END IF;
- PERFORM pg_advisory_xact_lock(788103);
- PERFORM pg_advisory_xact_lock(788102);
+ UPDATE public.space_members SET joined_at=joined_at WHERE space_id='%s' AND profile_id='%s';
+ IF NOT FOUND THEN RAISE EXCEPTION 'second actual source row missing'; END IF;
  END $probe$`, space, nativeBanProfile(1), space, nativeBanProfile(3))
 			if _, err = scoped.tx.Exec(ctx, code); err != nil {
 				return err
@@ -84,7 +78,7 @@ func TestNativeCatalogConcurrentRowDrift(t *testing.T) {
 			if err = scoped.finishEffectiveMemberMutations(ctx, capture); err != nil {
 				return err
 			}
-			return rollback
+			return nil
 		})
 	}()
 	var backend int32
@@ -123,17 +117,12 @@ func TestNativeCatalogConcurrentRowDrift(t *testing.T) {
 	}
 	waitBoundary(788101, 788100)
 	_, err = b.Exec(ctx, `ALTER FUNCTION native_membership_guard.terminal_cleanup() COST 101`)
-	require.NoError(t, err, "covered drift commits after the first row callback")
+	require.NoError(t, err, "covered drift commits after the capture set the transaction memo")
 	_, err = b.Exec(ctx, `SELECT pg_advisory_unlock(788100)`)
-	require.NoError(t, err)
-	waitBoundary(788103, 788102)
-	_, err = b.Exec(ctx, `ALTER FUNCTION native_membership_guard.terminal_cleanup() COST 100`)
-	require.NoError(t, err, "restore exact metadata after rejection but before native completion")
-	_, err = b.Exec(ctx, `SELECT pg_advisory_unlock(788102)`)
 	require.NoError(t, err)
 	select {
 	case err := <-result:
-		require.ErrorIs(t, err, rollback, "exact catalog rejection was caught, restoration/completion succeeded, all row effects roll back")
+		require.ErrorContains(t, err, "membership guard catalog is not exact", "commit-time revalidation rejects the committed catalog drift; the deferred gate rolls the whole frame back")
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
