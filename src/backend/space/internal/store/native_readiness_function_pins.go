@@ -6,7 +6,7 @@ var nativeReadinessFunctionPins = []nativeReadinessFunctionPin{
 	{"public.guard_join_start_selection_immutable()", "26df627ea0cdb86344cc825cb035cf7bb9f0849c9591fbef7f80a94cf54cf756", "plpgsql", "trigger", "v", false, false, ""},
 	{"native_membership_guard.coverage()", "528978a551a23582a9b41a5a363fd8e6e2665bd3438c4cef80884a68e3804c89", "sql", "text[]", "i", false, false, ""},
 	{"native_membership_guard.catalog()", "e23a1862746fd405f888bee28110063250d59ee850e5cc0245080f9460f5ee33", "sql", "bytea", "s", false, false, "search_path=pg_catalog, public, native_membership_guard, pg_temp"},
-	{"native_membership_guard.scope(uuid)", "d49afc429a5b773b5b73b16d7861b2bcac6f26a416e11e78c15562b7bb7b76fc", "plpgsql", "void", "v", false, false, "search_path=pg_catalog, public, native_membership_guard, pg_temp"},
+	{"native_membership_guard.scope(uuid)", "65dcbb50944d12fb8b86b06d63b263a2d6205ed4a37e746de43fe1acf3b2fd8a", "plpgsql", "void", "v", false, false, "search_path=pg_catalog, public, native_membership_guard, pg_temp"},
 	{"native_membership_guard.cohort(uuid)", "42554f74414e54781419358590b4d242d91d69b288bba73163da23594068e8d9", "sql", "uuid", "s", false, true, "search_path=pg_catalog, public, native_membership_guard, pg_temp"},
 	{"native_membership_guard.sources(uuid,uuid,timestamptz)", "29d444732b60de9314fccfe03d43d9c4b1296841e6f09e57d1896274754205e4", "sql", "jsonb", "s", false, false, "search_path=pg_catalog, public, native_membership_guard, pg_temp"},
 	{"native_membership_guard.head_sources(jsonb,timestamptz)", "d7ed360c92c4d17e7c6b5c893e13e4b429924dc30380352c3dee1efe239921e9", "sql", "jsonb", "i", false, false, ""},

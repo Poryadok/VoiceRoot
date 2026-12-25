@@ -96,16 +96,19 @@ BEGIN
  END IF;
  -- Trigger-scoped memoization: a sealed frame is the commit-time re-validation
  -- (commit_check->verify_completion(false)) and must observe the LIVE catalog, so
- -- committed mid-transaction drift can never slip past the commit gate. Every other
- -- (unsealed) caller in the same transaction reuses one memo, which only ever holds
- -- the catalog captured for this transaction; the epoch seal still rejects any
- -- captured value that is not exact, and the commit gate is always LIVE.
+ -- committed mid-transaction drift can never slip past the commit gate. An open
+ -- (unsealed) capture frame reuses one memo, which only ever holds the catalog
+ -- captured for this transaction; the epoch seal still rejects any captured value
+ -- that is not exact. A scope() call with NO frame is standalone validation
+ -- (observer/direct) with no capture to memoize for: it observes the LIVE catalog
+ -- itself and never reuses an earlier memo, then refreshes the memo so a capture
+ -- opened later in this transaction reuses this exact value.
  IF EXISTS(SELECT 1 FROM native_membership_guard.frames WHERE xid=txid_current() AND space_id=s AND pid=pg_backend_pid() AND completed_sequence=sequence) THEN
   IF NOT EXISTS(SELECT 1 FROM native_membership_guard.epoch WHERE singleton AND epoch='94db7e08-e958-44fa-94b2-988410ab0044'
    AND catalog_sha256=native_membership_guard.catalog()) THEN
    RAISE EXCEPTION 'membership guard catalog is not exact' USING ERRCODE='55000';
   END IF;
- ELSE
+ ELSIF EXISTS(SELECT 1 FROM native_membership_guard.frames WHERE xid=txid_current() AND space_id=s AND pid=pg_backend_pid() AND completed_sequence<>sequence) THEN
   memo:=current_setting('native_membership_guard.catalog_memo',true);
   -- A transaction-local custom GUC resets to the empty string, not NULL, so
   -- treat '' as unset; a genuine memo is always a non-empty hex digest.
@@ -113,6 +116,13 @@ BEGIN
    memo:=encode(native_membership_guard.catalog(),'hex');
    PERFORM set_config('native_membership_guard.catalog_memo',memo,true);
   END IF;
+  IF NOT EXISTS(SELECT 1 FROM native_membership_guard.epoch WHERE singleton AND epoch='94db7e08-e958-44fa-94b2-988410ab0044'
+   AND catalog_sha256=decode(memo,'hex')) THEN
+   RAISE EXCEPTION 'membership guard catalog is not exact' USING ERRCODE='55000';
+  END IF;
+ ELSE
+  memo:=encode(native_membership_guard.catalog(),'hex');
+  PERFORM set_config('native_membership_guard.catalog_memo',memo,true);
   IF NOT EXISTS(SELECT 1 FROM native_membership_guard.epoch WHERE singleton AND epoch='94db7e08-e958-44fa-94b2-988410ab0044'
    AND catalog_sha256=decode(memo,'hex')) THEN
    RAISE EXCEPTION 'membership guard catalog is not exact' USING ERRCODE='55000';
