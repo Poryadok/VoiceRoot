@@ -29,6 +29,7 @@ REQUIRED_JOBS = (
     'role-space-receipt-integration', 'bot-membership-integration',
     'voice-ledger-integration', 'messaging-threadlist-integration',
     'space-autovacuum-integration', 'space-native-installer-integration',
+    'space-realtime-participant-integration',
     'chat-lifecycle-integration', 'realtime-lifecycle-integration',
     'backend-auth', 'backend-auth-image', 'developer-portal', 'web', 'admin',
     't31-critical', 'compose-e2e', 'a1-e2e', 'a1-flutter-profile-handoff',

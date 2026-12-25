@@ -2589,6 +2589,7 @@ jobs:
       - messaging-threadlist-integration
       - space-autovacuum-integration
       - space-native-installer-integration
+      - space-realtime-participant-integration
       - chat-lifecycle-integration
       - chat-auth-java-integration
       - realtime-lifecycle-integration
@@ -2978,7 +2979,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          go test -json -count=1 -timeout 20m -tags=role_space_native -run '^TestMemberAdmission(PositiveProtectedReceipt|Role25ProtectedReceipt)$' . > "$RUNNER_TEMP/role-space-receipt-events.jsonl"
+          go test -json -count=1 -timeout 20m -tags=role_space_native -run '^Test(MemberAdmission(PositiveProtectedReceipt|Role25ProtectedReceipt)|NativeAssignmentNeedsQualifiedOperationPublication)$' . > "$RUNNER_TEMP/role-space-receipt-events.jsonl"
           result=$?
           set -e
           python3 ../../../scripts/ci/go_integration_matrix.py produce \
@@ -3618,6 +3619,15 @@ jobs:
           SPACE_BAN_TEST_DATABASE_URL: postgres://voice:voice-native-installer-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/space_over100?sslmode=disable
           CANDIDATE_SHA: ${{ github.sha }}
         run: bash ../../../scripts/ci/space_over100_proof.sh
+      - name: Run Space large307 legacy cohort and native Ban proof
+        if: always()
+        working-directory: src/backend/space
+        env:
+          CGO_ENABLED: '0'
+          SPACE_NATIVE_ADMIN_URL: postgres://voice:voice-native-installer-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres?sslmode=disable
+          SPACE_BAN_TEST_DATABASE_URL: postgres://voice:voice-native-installer-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/space_large50?sslmode=disable
+          CANDIDATE_SHA: ${{ github.sha }}
+        run: bash ../../../scripts/ci/space_large50_proof.sh
       - name: Run Space native51 failed-capture retry pair proof
         working-directory: src/backend/space
         env:
@@ -3665,6 +3675,9 @@ jobs:
             ${{ runner.temp }}/space-over100-*-events.jsonl
             ${{ runner.temp }}/space-over100-*-receipt.json
             ${{ runner.temp }}/space-over100-cleanup.txt
+            ${{ runner.temp }}/space-large50-*-events.jsonl
+            ${{ runner.temp }}/space-large50-*-receipt.json
+            ${{ runner.temp }}/space-large50-cleanup.txt
             ${{ runner.temp }}/space-large34-events.jsonl
             ${{ runner.temp }}/space-large34-receipt.json
             ${{ runner.temp }}/space-large34-proof.json
@@ -3715,6 +3728,87 @@ jobs:
             ${{ runner.temp }}/space-catalog51-*-receipt.json
             ${{ runner.temp }}/space-catalog51-cleanup.txt
             ${{ runner.temp }}/space-track-functions.txt
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Verify Go module source inputs
+        if: always() && !cancelled()
+        run: python3 scripts/ci/check_go_modules_clean.py
+
+  space-realtime-participant-integration:
+    env:
+      GOFLAGS: -mod=readonly
+    needs: changes
+    if: >-
+      (github.event_name == 'pull_request' || ((github.event_name == 'workflow_dispatch' && inputs.profile == 'full') || needs.changes.outputs.full_validation == 'true')) &&
+      needs.changes.result == 'success' &&
+      contains(fromJSON(needs.changes.outputs.integration_go_services), 'space')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-bookworm
+        env:
+          POSTGRES_USER: voice
+          POSTGRES_PASSWORD: voice-realtime-participant-ci
+          POSTGRES_DB: postgres
+        ports:
+          - 5432
+        options: >-
+          --health-cmd "pg_isready -U voice -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Build source-bound Space installer
+        env:
+          CANDIDATE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="voice-ci-realtime-participant:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker build --build-arg SOURCE_REVISION="$CANDIDATE_SHA" \
+            -f src/backend/space/Dockerfile.native-migrate -t "$image" .
+          container="$(docker create "$image")"
+          trap 'docker rm -f "$container" >/dev/null 2>&1 || true' EXIT
+          docker cp "$container:/usr/local/bin/native-migrate" "$RUNNER_TEMP/native-migrate"
+          docker cp "$container:/usr/local/bin/migrate" "$RUNNER_TEMP/native-migrate-driver"
+          chmod 755 "$RUNNER_TEMP/native-migrate" "$RUNNER_TEMP/native-migrate-driver"
+      - name: Run Space realtime participant hard-delete guard proof
+        working-directory: src/backend/space
+        env:
+          CGO_ENABLED: '0'
+          SPACE_NATIVE_ADMIN_URL: postgres://voice:voice-realtime-participant-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/postgres?sslmode=disable
+          REALTIME_P3_TEST_DATABASE_URL: postgres://voice:voice-realtime-participant-ci@127.0.0.1:${{ job.services.postgres.ports[5432] }}/space_db?sslmode=disable
+          CANDIDATE_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/native-migrate" -mode provision \
+            -migrations-dir ../migrations/space_db -migrate "$RUNNER_TEMP/native-migrate-driver" \
+            > "$RUNNER_TEMP/space-realtime-participant-provision.jsonl"
+          set +e
+          go test -json -count=1 -timeout 5m -tags=realtimep3integration \
+            -run '^TestRealtimeParticipantElevenSQLCannotHardDeleteWithTen$' ./internal/store \
+            > "$RUNNER_TEMP/space-realtime-participant-events.jsonl"
+          result=$?
+          set -e
+          python3 ../../../scripts/ci/go_integration_matrix.py produce \
+            --inventory ../../../scripts/ci/space_realtime_participant_required.json --service space \
+            --candidate "$CANDIDATE_SHA" --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
+            --events "$RUNNER_TEMP/space-realtime-participant-events.jsonl" --exit-code "$result" \
+            --output "$RUNNER_TEMP/space-realtime-participant-receipt.json" --reject-skips
+      - name: Upload Space realtime participant evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: space-realtime-participant-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/space-realtime-participant-provision.jsonl
+            ${{ runner.temp }}/space-realtime-participant-events.jsonl
+            ${{ runner.temp }}/space-realtime-participant-receipt.json
           if-no-files-found: warn
           retention-days: 14
 
@@ -4748,6 +4842,7 @@ jobs:
       - messaging-threadlist-integration
       - space-autovacuum-integration
       - space-native-installer-integration
+      - space-realtime-participant-integration
       - chat-lifecycle-integration
       - chat-auth-java-integration
       - realtime-lifecycle-integration

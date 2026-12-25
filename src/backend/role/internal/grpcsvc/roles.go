@@ -2,14 +2,19 @@ package grpcsvc
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	"voice/backend/role/internal/authctx"
+	"voice/backend/role/internal/memberauthority"
 	"voice/backend/role/internal/store"
 	"voice/backend/role/permissions"
 
@@ -133,14 +138,6 @@ func (s *RoleGRPC) assignRole(ctx context.Context, req *rolev1.AssignRoleRequest
 	if s == nil || s.Store == nil {
 		return nil, status.Error(codes.FailedPrecondition, "role persistence not configured")
 	}
-	if native, err := s.Store.NativeMembershipRequired(ctx); err != nil {
-		return nil, ordinaryStoreError(err)
-	} else if native {
-		// ROLE-MUTATION-OPERATION-v1 c5: compatibility is an invocation of the
-		// SAME qualified durable core with a new receiver-owned operation ID.
-		// Until that core is assembled, never ACK an unresolved raw tuple.
-		return nil, status.Error(codes.Unavailable, "qualified Role mutation core not assembled")
-	}
 	actor, ok := authctx.ProfileID(ctx)
 	if !ok {
 		return nil, status.Error(codes.Unauthenticated, "missing profile")
@@ -174,7 +171,19 @@ func (s *RoleGRPC) assignRole(ctx context.Context, req *rolev1.AssignRoleRequest
 	if !can {
 		return nil, status.Error(codes.PermissionDenied, "cannot assign this role")
 	}
-	if err := s.Store.AssignMemberRole(ctx, spaceID, profileID, roleID, actor); err != nil {
+	native, err := s.Store.NativeMembershipRequired(ctx)
+	if err != nil {
+		return nil, ordinaryStoreError(err)
+	}
+	if native {
+		// ROLE-MUTATION-OPERATION-v1 c5 / ROLE-LEGACY-SAME-CORE-v1: the legacy
+		// three-field compatibility wire invokes the SAME qualified durable
+		// core with a receiver-owned operation ID. Never ACK an unresolved raw
+		// tuple while that core is available.
+		if err := s.assignNativeMemberRole(ctx, spaceID, profileID, roleID); err != nil {
+			return nil, nativeRoleMutationError(ctx, err)
+		}
+	} else if err := s.Store.AssignMemberRole(ctx, spaceID, profileID, roleID, actor); err != nil {
 		return nil, ordinaryStoreError(err)
 	}
 	if s.Events != nil {
@@ -186,11 +195,6 @@ func (s *RoleGRPC) assignRole(ctx context.Context, req *rolev1.AssignRoleRequest
 func (s *RoleGRPC) revokeRole(ctx context.Context, req *rolev1.RevokeRoleRequest) (*rolev1.RevokeRoleResponse, error) {
 	if s == nil || s.Store == nil {
 		return nil, status.Error(codes.FailedPrecondition, "role persistence not configured")
-	}
-	if native, err := s.Store.NativeMembershipRequired(ctx); err != nil {
-		return nil, ordinaryStoreError(err)
-	} else if native {
-		return nil, status.Error(codes.Unavailable, "qualified Role mutation core not assembled")
 	}
 	actor, ok := authctx.ProfileID(ctx)
 	if !ok {
@@ -225,13 +229,68 @@ func (s *RoleGRPC) revokeRole(ctx context.Context, req *rolev1.RevokeRoleRequest
 	if !can {
 		return nil, status.Error(codes.PermissionDenied, "cannot revoke this role")
 	}
-	if err := s.Store.RevokeMemberRole(ctx, spaceID, profileID, roleID); err != nil {
+	native, err := s.Store.NativeMembershipRequired(ctx)
+	if err != nil {
+		return nil, ordinaryStoreError(err)
+	}
+	if native {
+		// ROLE-LEGACY-SAME-CORE-v1: finite whole-role revoke through the SAME
+		// qualified durable core; the legacy wire keeps its empty success.
+		if err := s.revokeNativeMemberRole(ctx, spaceID, profileID, roleID); err != nil {
+			return nil, nativeRoleMutationError(ctx, err)
+		}
+	} else if err := s.Store.RevokeMemberRole(ctx, spaceID, profileID, roleID); err != nil {
 		return nil, ordinaryStoreError(err)
 	}
 	if s.Events != nil {
 		_ = s.Events.PublishRoleRevoked(ctx, spaceID.String(), profileID.String(), roleID.String())
 	}
 	return &rolev1.RevokeRoleResponse{}, nil
+}
+
+// assignNativeMemberRole and revokeNativeMemberRole supply the receiver-owned
+// operation identities the three-field wire cannot carry. The coordinator has
+// already collected the target's fresh protected observation; the store core
+// rechecks it under the Space lock and publishes typed provenance atomically
+// with the immutable audit request.
+func (s *RoleGRPC) assignNativeMemberRole(ctx context.Context, space, target, role uuid.UUID) error {
+	observation, ok := memberauthority.FromContext(ctx, space.String(), target.String())
+	if !ok || !observation.Available(time.Now()) {
+		return store.ErrScopeUnavailable
+	}
+	request, err := proto.Marshal(&rolev1.AssignRoleRequest{SpaceId: space.String(), ProfileId: target.String(), RoleId: role.String()})
+	if err != nil {
+		return fmt.Errorf("%w: %w", store.ErrScopeUnavailable, err)
+	}
+	return s.Store.AssignQualifiedMemberRole(ctx, store.MemberRoleOperation{SpaceID: space, ProfileID: target, RoleID: role, OperationID: uuid.New(), AuditEventID: uuid.New(), RequestBytes: request}, observation)
+}
+
+func (s *RoleGRPC) revokeNativeMemberRole(ctx context.Context, space, target, role uuid.UUID) error {
+	observation, ok := memberauthority.FromContext(ctx, space.String(), target.String())
+	if !ok || !observation.Available(time.Now()) {
+		return store.ErrScopeUnavailable
+	}
+	request, err := proto.Marshal(&rolev1.RevokeRoleRequest{SpaceId: space.String(), ProfileId: target.String(), RoleId: role.String()})
+	if err != nil {
+		return fmt.Errorf("%w: %w", store.ErrScopeUnavailable, err)
+	}
+	return s.Store.RevokeQualifiedMemberRole(ctx, store.MemberRoleOperation{SpaceID: space, ProfileID: target, RoleID: role, OperationID: uuid.New(), AuditEventID: uuid.New(), RequestBytes: request}, observation)
+}
+
+func nativeRoleMutationError(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return status.FromContextError(ctx.Err()).Err()
+	}
+	if errors.Is(err, store.ErrRoleOperationConflict) {
+		return status.Error(codes.AlreadyExists, "role_operation_conflict")
+	}
+	if errors.Is(err, store.ErrOrdinaryBindingRequired) {
+		return status.Error(codes.FailedPrecondition, "ordinary_membership_binding_required")
+	}
+	if errors.Is(err, store.ErrSpaceFrozen) || errors.Is(err, store.ErrSpaceRetired) || errors.Is(err, store.ErrScopeUnavailable) {
+		return status.Error(codes.Unavailable, err.Error())
+	}
+	return status.Error(codes.Internal, err.Error())
 }
 
 func (s *RoleGRPC) getMemberRoles(ctx context.Context, req *rolev1.GetMemberRolesRequest) (*rolev1.GetMemberRolesResponse, error) {

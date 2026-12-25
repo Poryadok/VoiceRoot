@@ -21,6 +21,8 @@ DEDICATED = {
         'role-space-receipt-integration',
     ('role', 'voice/backend/role', 'TestMemberAdmissionRole25ProtectedReceipt'):
         'role-space-receipt-integration',
+    ('role', 'voice/backend/role', 'TestNativeAssignmentNeedsQualifiedOperationPublication'):
+        'role-space-receipt-integration',
     ('realtime', 'voice/backend/realtime', 'TestActualHubFanoutFreezeWaitsForEveryRecipientAndRejectsCapturedLateScope'):
         'realtime-lifecycle-integration',
     ('realtime', 'voice/backend/realtime', 'TestProtectedRealtimeActualPGReceiptsRequireMTLSExactPrincipalAndReplay'):
@@ -117,6 +119,8 @@ DEDICATED = {
         'space-native-installer-integration',
     ('space', 'voice/backend/space/internal/store', 'TestNative51Over100BanOnlyCatalogCalls'):
         'space-native-installer-integration',
+    ('space', 'voice/backend/space/internal/store', 'TestRealtimeParticipantElevenSQLCannotHardDeleteWithTen'):
+        'space-realtime-participant-integration',
     ('space', 'voice/backend/space/internal/nativeinstaller', 'TestProductionLegacy24InspectReadOnlyWithActiveClient'):
         'space-native-installer-integration',
     ('space', 'voice/backend/space/internal/nativeinstaller', 'TestLegacy24LogicalRestoreCanonicalEquivalence'):
