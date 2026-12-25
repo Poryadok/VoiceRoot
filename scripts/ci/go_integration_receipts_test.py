@@ -150,7 +150,7 @@ class GoIntegrationReceiptTests(unittest.TestCase):
         audit_module = importlib.util.module_from_spec(audit_spec)
         audit_spec.loader.exec_module(audit_module)
         required = json.loads((ROOT / 'scripts/ci/go_integration_required.json').read_text(encoding='utf-8'))
-        self.assertEqual(audit_module.audit(ROOT, required, exceptions)['unresolved'], 1)
+        self.assertEqual(audit_module.audit(ROOT, required, exceptions)['unresolved'], 0)
         jobs = yaml.safe_load((ROOT / '.github/workflows/ci.yml').read_text(encoding='utf-8'))['jobs']
         job = jobs['space-native-installer-integration']
         self.assertGreaterEqual(job['timeout-minutes'], 60)
