@@ -237,10 +237,15 @@ func native51FullReadCalls(t *testing.T, ctx context.Context, owner *pgxpool.Poo
 
 // native51BanCatalogCalls is the measured catalog() invocation count of the
 // chunked Ban window on the fresh107 fixture at the calibrated chunk size.
-// The pin stays exact: catalog() still fires once per observed scope call —
-// chunking only adds mutation frames (each chunk opens and closes its own).
-// Recounted by measurement per the ExecPlan M2 resolution, never predicted.
-const native51BanCatalogCalls = 680
+// The pin stays exact: the delta counts real catalog() invocations observed
+// through pg_stat_user_functions during the Ban window — never an inferred
+// count or a substitute for full effects. With scope() memoization (PR 1282)
+// plus the three-way observer fix (PR 1285) the observed count for this
+// fixture is deterministic on the final code.
+// Recounted by measurement per the ExecPlan M2 resolution, never predicted:
+// CI run 51838191325 step 20 (space-native-installer-integration at commit
+// 89aa46b1) measured catalog_calls=25 on the final merged code.
+const native51BanCatalogCalls = 25
 
 // TestNative51Over100BanOnlyCatalogCalls uses a SEPARATE fresh107 fixture. The
 // original107/307/retry bodies are still run unchanged on other fresh fixtures.
