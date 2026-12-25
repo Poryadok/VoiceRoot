@@ -107,7 +107,9 @@ BEGIN
   END IF;
  ELSE
   memo:=current_setting('native_membership_guard.catalog_memo',true);
-  IF memo IS NULL THEN
+  -- A transaction-local custom GUC resets to the empty string, not NULL, so
+  -- treat '' as unset; a genuine memo is always a non-empty hex digest.
+  IF COALESCE(memo,'')='' THEN
    memo:=encode(native_membership_guard.catalog(),'hex');
    PERFORM set_config('native_membership_guard.catalog_memo',memo,true);
   END IF;
