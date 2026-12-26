@@ -183,6 +183,116 @@ class MediaAbortTest(unittest.TestCase):
             self.assertIn(succ,result)
         self.assertEqual(result[retirement.HUB],snapshots[retirement.HUB]['spec']['template'])
 
+    def test_target_baseline_admits_forward_additive_migration_drift(self):
+        import source_authority
+        # Blocker-2 re-anchor (migrations axis): the sha-pinned Oct-15 blocked doc
+        # carries a frozen migration plan; the current source compiles a
+        # forward-additive superset -- a new database, an added .up.sql file, and a
+        # rollback-only .down.sql edit -- with ZERO frozen .up.sql removed or
+        # modified. The re-anchored migrations gate must admit that drift while
+        # still rejecting any removed/modified forward-path (.up.sql / auth V*.sql)
+        # file or any dropped baseline database.
+        def mig(database, files):
+            return {'database': database, 'image': 'i@sha256:' + '0' * 64,
+                    'secret_key': database.upper() + '_DATABASE_URL',
+                    'files': dict(files),
+                    'hashes': {n: hashlib.sha256(t.encode()).hexdigest() for n, t in files.items()}}
+        frozen_chat = {'000001_init.up.sql': 'CREATE TABLE chat_a();',
+                       '000001_init.down.sql': 'DROP TABLE chat_a();'}
+        frozen_auth = {'V1__init.sql': 'CREATE TABLE auth_a();'}
+        frozen = [mig('chat', frozen_chat), mig('auth', frozen_auth)]
+        evolved_chat = dict(frozen_chat)
+        evolved_chat['000002_more.up.sql'] = 'CREATE TABLE chat_b();'         # additive
+        evolved_chat['000001_init.down.sql'] = 'DROP TABLE chat_a CASCADE;'   # rollback-only edit
+        evolved = [mig('chat', evolved_chat), mig('auth', frozen_auth),
+                   mig('realtime', {'000001_admission.up.sql': 'CREATE TABLE rt();'})]
+        names = retirement.CORE | {'voice-web', 'voice-admin'}
+        source = 'b' * 40
+        images = {name: source_authority.REGISTRY + '/' + name + '@sha256:' + 'c' * 64
+                  for name in source_authority.IMAGE_NAMES}
+        snapshots = {n: {'metadata': {'uid': n}, 'spec': {'template': {'spec': {'containers': [
+            {'name': n.removeprefix('voice-'), 'image': images.get(n.removeprefix('voice-'), 'hub@sha256:' + 'd' * 64)}]}}}}
+            for n in names}
+        active = {'contract': {'kept': True}}
+        documents = [{'kind': 'Deployment', 'metadata': {'name': n, 'namespace': 'voice-staging'}, 'spec': row['spec']}
+                     for n, row in snapshots.items() if n != retirement.HUB]
+        used = {r['metadata']['name'] + '/' + c['name']: c['image']
+                for r in documents for c in r['spec']['template']['spec']['containers']}
+        source_files = {'deploy/staging/services.yaml': 'e' * 64}
+        def build(pack_migrations):
+            target = {'tag': source, 'mode': 'app-only', 'changed_services': [], 'images': used,
+                      'source_hashes': source_files,
+                      'template_hashes': {r['metadata']['name']: retirement.canonical(r['spec']['template']) for r in documents},
+                      'manifest_sha256': retirement.canonical(documents),
+                      'migration_sha256': retirement.canonical(pack_migrations)}
+            snapshot = {'context': {'snapshots': snapshots}, 'migrations': frozen, 'active_contract': active}
+            pack = {'target': target, 'manifests': documents, 'migrations': pack_migrations,
+                    'contract': active['contract']}
+            authority = {'schema': 'voice-source-authority-v1', 'repository': source_authority.REPO,
+                         'source_sha': source, 'workflow_id': source_authority.WORKFLOW,
+                         'run_id': 123, 'run_attempt': 1, 'tree_sha': 'f' * 40,
+                         'source_files': source_files, 'images': images, 'lock_artifact_id': 456,
+                         'lock_sha256': 'a' * 64,
+                         'image_provenance': 'independently resolved trusted CI tag', 'verified': True}
+            return snapshot, authority, pack, copy.deepcopy(documents)
+        s, a, p, n = build(evolved)
+        result = retirement.media_target_templates(s, a, p, n)
+        self.assertEqual(set(result), names)
+        # A modified frozen forward-path (.up.sql) file must still be rejected.
+        bad_chat = dict(evolved_chat)
+        bad_chat['000001_init.up.sql'] = 'DROP TABLE chat_a;'
+        s, a, p, n = build([mig('chat', bad_chat), mig('auth', frozen_auth),
+                            mig('realtime', {'000001_admission.up.sql': 'CREATE TABLE rt();'})])
+        with self.assertRaises(Blocked):
+            retirement.media_target_templates(s, a, p, n)
+        # A removed frozen forward-path (.up.sql) file must still be rejected.
+        removed_chat = dict(evolved_chat)
+        removed_chat.pop('000001_init.up.sql')
+        s, a, p, n = build([mig('chat', removed_chat), mig('auth', frozen_auth),
+                            mig('realtime', {'000001_admission.up.sql': 'CREATE TABLE rt();'})])
+        with self.assertRaises(Blocked):
+            retirement.media_target_templates(s, a, p, n)
+        # A dropped baseline database must still be rejected.
+        s, a, p, n = build([mig('auth', frozen_auth),
+                            mig('realtime', {'000001_admission.up.sql': 'CREATE TABLE rt();'})])
+        with self.assertRaises(Blocked):
+            retirement.media_target_templates(s, a, p, n)
+
+    def test_forward_additive_helper_rejects_malformed_shapes(self):
+        # Hardening from the independent adversarial review (MINOR-1/MINOR-2):
+        # the re-anchored migrations axis must never be WEAKER than the strict
+        # equality it replaced. A non-list plan container, a duplicate database
+        # row (even when the last row is clean), or a malformed snapshot
+        # 'database' value must fail closed instead of vacuously admitting.
+        def row(database, files=None):
+            result = {'database': database}
+            if files is not None:
+                result['files'] = files
+            return result
+        files = {'000001_init.up.sql': 'A;'}
+        good = [row('chat', files), row('auth', {'V1__init.sql': 'B;'})]
+        self.assertTrue(retirement._migrations_forward_additive(good, good))
+        # Non-list snapshot containers iterate vacuously -- reject (old equality
+        # rejected the type mismatch; the re-anchor must not regress that).
+        self.assertFalse(retirement._migrations_forward_additive(good, {'chat': row('chat')}))
+        self.assertFalse(retirement._migrations_forward_additive(good, 'chat'))
+        # Non-list pack and non-list snapshot both reject.
+        self.assertFalse(retirement._migrations_forward_additive({'chat': row('chat')}, good))
+        self.assertFalse(retirement._migrations_forward_additive(good, 5))
+        # Duplicate database rows: reject even when the LAST row is clean
+        # (a last-wins dict would hide a tampered earlier row).
+        tampered = dict(files)
+        tampered['000001_init.up.sql'] = 'DROP;'
+        duplicate = [row('chat', tampered), row('chat', files)]
+        self.assertFalse(retirement._migrations_forward_additive(duplicate, good))
+        # A snapshot row attempting to declare a non-str database is malformed,
+        # not a placeholder: fail closed instead of skipping it.
+        self.assertFalse(retirement._migrations_forward_additive(good, good + [{'database': 123}]))
+        # Non-dict rows carry no database declaration and stay inert; real rows
+        # on both sides are still enforced (a junk row cannot mask a drop).
+        self.assertTrue(retirement._migrations_forward_additive(good + ['junk'], good + ['junk']))
+        self.assertFalse(retirement._migrations_forward_additive([row('chat', files), 'junk'], good))
+
     def test_complete_receipt_and_retained_bytes_are_required_for_idle_admission(self):
         def encoded(value):return json.dumps(value,sort_keys=True,separators=(',',':')).encode()
         with tempfile.TemporaryDirectory() as td:

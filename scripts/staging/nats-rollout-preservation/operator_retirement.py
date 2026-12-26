@@ -1214,6 +1214,56 @@ def media_target_failed(base):
     return state
 
 
+def _migrations_forward_additive(pack,snapshot):
+    """Migrations-axis re-anchor: the frozen plan may only grow forward-additively.
+
+    For every snapshot row that declares a 'database', the pack must carry that
+    database; when the snapshot row also declares a 'files' axis, every frozen
+    forward-path file -- anything NOT ending '.down.sql', i.e. '.up.sql' and
+    auth 'V*.sql' -- must be present byte-identical. Rollback-only '.down.sql'
+    edits, added files and new databases are admissible; a dropped database, a
+    dropped 'files' axis, or a removed/modified forward-path file fails. Rows
+    without a 'database' key (non-production placeholders) carry no migration
+    axis and are skipped; a 'database' row without a 'files' axis declares no
+    frozen forward-path bytes, so database presence is all that is checkable.
+    Production pack shape stays pinned by the receipt retained-file pins and the
+    migration_sha256 internal-consistency check. App-only admission never
+    executes migrations (migrations.require_preserving_admission blocks
+    full/app-only), so this axis guards the forward path, not runtime SQL.
+
+    Shape hardening (independent adversarial review MINOR-1/MINOR-2): the
+    re-anchor must never be weaker than the strict equality it replaced, so
+    non-list plan containers, duplicate pack database rows (a last-wins dict
+    would hide a tampered earlier row), and snapshot rows attempting a non-str
+    'database' value all fail closed; non-dict rows carry no declaration and
+    stay inert.
+    """
+    try:
+        if not isinstance(pack,list) or not isinstance(snapshot,list):return False
+        rows={}
+        for prow in pack:
+            if not isinstance(prow,dict):continue
+            database=prow.get('database')
+            if not isinstance(database,str):continue
+            if database in rows:return False
+            rows[database]=prow
+        for srow in snapshot:
+            if not isinstance(srow,dict):continue
+            if 'database' not in srow:continue
+            database=srow['database']
+            if not isinstance(database,str):return False
+            prow=rows.get(database)
+            if prow is None:return False
+            if 'files' not in srow:continue
+            sfiles=srow['files'];pfiles=prow.get('files')
+            if not isinstance(sfiles,dict) or not isinstance(pfiles,dict):return False
+            for name,text in sfiles.items():
+                if name.endswith('.down.sql'):continue
+                if name not in pfiles or pfiles[name]!=text:return False
+        return True
+    except (KeyError,TypeError,AttributeError):return False
+
+
 def media_target_templates(snapshot,authority,pack,normalized):
     """Bind the manual baseline to independently captured master CI and images."""
     import source_authority
@@ -1229,7 +1279,14 @@ def media_target_templates(snapshot,authority,pack,normalized):
             or target.get('tag')!=source or target.get('mode')!='app-only' or target.get('changed_services')!=[]
             or target.get('manifest_sha256')!=canonical(pack['manifests'])
             or target.get('migration_sha256')!=canonical(pack['migrations'])
-            or pack['migrations']!=snapshot['migrations'] or pack['contract']!=snapshot['active_contract']['contract']
+            # Migrations axis re-anchor (owner-approved option A): the frozen
+            # Oct-15 plan may grow forward-additively -- new databases, added
+            # files, rollback-only '.down.sql' edits -- while every frozen
+            # forward-path file ('.up.sql' / auth 'V*.sql') stays byte-identical
+            # and no baseline database is dropped. Pack tampering is still
+            # caught by the migration_sha256 pin above and the receipt
+            # retained-file pins.
+            or not _migrations_forward_additive(pack['migrations'],snapshot['migrations']) or pack['contract']!=snapshot['active_contract']['contract']
             or not target.get('source_hashes')
             or any(authority['source_files'].get(k)!=v for k,v in target['source_hashes'].items())):fail()
         for name,image in authority['images'].items():

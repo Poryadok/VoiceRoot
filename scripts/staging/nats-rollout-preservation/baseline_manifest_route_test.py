@@ -31,7 +31,7 @@ INSTALLER_MEMBER = 'nats-rollout-preservation/installer.py'
 
 # Reviewed pins (independent literals so a constant edit is caught).
 SIZE_GATE_NAME_HASH = '6e438f3c86b6e89861632f97d47092265a3c7a7ea161e344192420885887b114'
-TARGET_PROJECTION = 'ee66fd342048d6e0e04f0cbfd2d4ae69c34616d5ae7954358997cd1d1b36fc41'
+TARGET_PROJECTION = 'cec3fd424b693403e1b945109e8b05477e6f783df070fd5996263041244d1c87'
 MEMBER_COUNT = 108
 
 

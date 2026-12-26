@@ -132,15 +132,19 @@ def successor_image_pins(approved,source):
     The R1 compiler anchors the workload axis on the caller-supplied ``images``
     inventory (``declared`` = the images keys), so a rendered successor Deployment
     with no pin halts at ``rollout_compile_unenrolled_deployment``. This supplies
-    the two successor pins the captured source renders:
+    the successor pins the captured source renders:
 
       voice-gameintegration/gameintegration  <- approved['images']['gameintegration']
       voice-p3-principal-jwks/jwks           <- the captured nginx qualification
+      voice-admin/admin                      <- approved['images']['admin']
 
-    Both pins are authenticated by the source-authority capture; no digest is
-    hardcoded here. The gameintegration digest is the IMAGE_NAMES-locked registry
-    digest the cohort loop already trusts. The nginx digest is derived by the
-    CAPTURED ``staging_p3_auxiliary_image.validate()`` against the CAPTURED
+    All pins are authenticated by the source-authority capture; no digest is
+    hardcoded here. The gameintegration and admin digests are IMAGE_NAMES-locked
+    registry digests the cohort loop already trusts (admin: card
+    OPS-STG-SUCCESSOR-ADMISSION-R1-V1 blocker 1 -- voice-admin is rendered from
+    deploy/staging/admin.yaml via frontend_objects and is absent from the
+    frozen-22 snapshots). The nginx digest is derived by the CAPTURED
+    ``staging_p3_auxiliary_image.validate()`` against the CAPTURED
     qualified-nginx fixture, after cross-checking the module and fixture bytes
     against ``approved['source_files']`` (the full captured-tree manifest). Any
     missing, drifted, or malformed input raises ``controller.Blocked``
@@ -164,6 +168,12 @@ def successor_image_pins(approved,source):
     gameintegration=approved_images.get('gameintegration')
     if not isinstance(gameintegration,str) or not re.fullmatch(
             r'[a-z0-9][a-zA-Z0-9._/:~-]{1,255}@sha256:[a-f0-9]{64}',gameintegration):fail()
+
+    # admin: same IMAGE_NAMES-locked capture-authenticated registry digest; the
+    # live voice-admin workload renders its single container under 'admin'.
+    admin=approved_images.get('admin')
+    if not isinstance(admin,str) or not re.fullmatch(
+            r'[a-z0-9][a-zA-Z0-9._/:~-]{1,255}@sha256:[a-f0-9]{64}',admin):fail()
 
     # nginx auxiliary qualifier module + the reviewed qualified-nginx fixture.
     # Cross-check the captured bytes against the full captured-tree manifest, then
@@ -190,7 +200,8 @@ def successor_image_pins(approved,source):
     nginx=record.get('image_ref') if isinstance(record,dict) else None
     if not isinstance(nginx,str) or not re.fullmatch(r'(?:docker\.io/library/)?nginx@sha256:[a-f0-9]{64}',nginx):fail()
 
-    return {'voice-gameintegration/gameintegration':gameintegration,'voice-p3-principal-jwks/jwks':nginx}
+    return {'voice-gameintegration/gameintegration':gameintegration,'voice-p3-principal-jwks/jwks':nginx,
+            'voice-admin/admin':admin}
 
 
 def prepare(args,base,installed,code,binding,stage,blocked):
