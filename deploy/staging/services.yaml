@@ -716,6 +716,8 @@ spec:
             - {name: CHAT_DATABASE_URL, valueFrom: {secretKeyRef: {name: voice-app-secrets, key: CHAT_DATABASE_URL}}}
             - {name: SPACE_DATABASE_URL, valueFrom: {secretKeyRef: {name: voice-app-secrets, key: SPACE_DATABASE_URL}}}
             - {name: MESSAGING_GRPC_LISTEN, value: ":9090"}
+            # Staging has no role-mTLS provisioning; empty disables the all-or-none role client (space-chat role checks fail closed).
+            - {name: ROLE_GRPC_ADDR, value: ""}
           envFrom: [{configMapRef: {name: voice-app-config}}]
           readinessProbe: {httpGet: {path: /health, port: 8080}, periodSeconds: 5}
         - name: nats-leaf
@@ -955,8 +957,10 @@ spec:
         prometheus.io/port: "8080"
         prometheus.io/path: "/metrics"
     spec:
+      securityContext: {fsGroup: 65532}
       containers:
         - name: matchmaking
+          # Group-readable 0440 Secret projections require the nonroot fsGroup.
           image: __IMAGE_REGISTRY__/matchmaking:__IMAGE_TAG__
           ports: [{containerPort: 8080}, {containerPort: 9090}, {containerPort: 8443, name: principal-jwks}]
           env:
@@ -1239,6 +1243,8 @@ spec:
             - {name: REALTIME_SPACE_PRINCIPAL_REPLAY_REDIS_ADDR, valueFrom: {configMapKeyRef: {name: voice-app-config, key: REDIS_ADDR}}}
             - {name: REALTIME_SPACE_PRINCIPAL_REPLAY_REDIS_PASSWORD, valueFrom: {secretKeyRef: {name: voice-p3-principal-replay, key: password}}}
             - {name: REALTIME_REDIS_ADDR, valueFrom: {configMapKeyRef: {name: voice-app-config, key: REDIS_ADDR}}}
+            # Alpha profile contractually requires strict session-epoch enforcement.
+            - {name: REALTIME_SESSION_EPOCH_STRICT, value: "true"}
             - name: REALTIME_INSTANCE_ID
               value: realtime-1
             - {name: GAME_INTEGRATION_CONSENT_URL, value: "http://voice-gameintegration:8080"}
