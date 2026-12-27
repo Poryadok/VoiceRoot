@@ -206,8 +206,26 @@ func TestLoadFromEnvIsDisabledOnlyWhenNoPrincipalSettingExists(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("S2S_JWKS_URLS_JSON", `{"gateway":"https://gateway.example.test/.well-known/jwks.json"}`)
-	if _, enabled, err := LoadFromEnv(); err == nil || !enabled {
-		t.Fatalf("shared JWKS configuration alone must leave the optional listener enabled but fail closed, enabled %v err %v", enabled, err)
+	// Kubernetes deployments set only the shared S2S_JWKS_* consumer
+	// settings; those must not half-enable the dedicated Space principal
+	// listener, which additionally requires its own TLS identity and replay
+	// Redis. The listener stays disabled instead of failing startup.
+	if _, enabled, err := LoadFromEnv(); err != nil || enabled {
+		t.Fatalf("shared JWKS configuration alone must leave the listener disabled, enabled %v err %v", enabled, err)
+	}
+	// The dedicated listener settings still enable the listener when the
+	// shared JWKS trust settings are complete (the docker-compose wiring).
+	t.Setenv("MATCHMAKING_SPACE_PRINCIPAL_GRPC_LISTEN", ":9092")
+	t.Setenv("MATCHMAKING_SPACE_PRINCIPAL_TLS_CERT_FILE", "cert")
+	t.Setenv("MATCHMAKING_SPACE_PRINCIPAL_TLS_KEY_FILE", "key")
+	t.Setenv("MATCHMAKING_SPACE_PRINCIPAL_CLIENT_CA_FILE", "ca")
+	t.Setenv("MATCHMAKING_SPACE_PRINCIPAL_REPLAY_REDIS_ADDR", "redis:6379")
+	cfg, enabled, err := LoadFromEnv()
+	if err != nil || !enabled {
+		t.Fatalf("complete dedicated config must enable, enabled %v err %v", enabled, err)
+	}
+	if cfg.GatewayJWKSURL != "https://gateway.example.test/.well-known/jwks.json" {
+		t.Fatalf("dedicated config must consume shared JWKS trust, got %q", cfg.GatewayJWKSURL)
 	}
 }
 

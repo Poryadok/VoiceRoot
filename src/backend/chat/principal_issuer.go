@@ -66,6 +66,11 @@ func loadChatPrincipalIssuerFromEnv() (*principal.Issuer, chatPrincipalJWKS, err
 		if entry.IsDir() {
 			continue
 		}
+		// Kubernetes Secret projections expose atomic-writer artifacts
+		// (`..data`, `..timestamp`) beside the projected keys; skip them.
+		if strings.HasPrefix(entry.Name(), "..") {
+			continue
+		}
 		if !strings.EqualFold(filepath.Ext(entry.Name()), ".pem") {
 			return nil, chatPrincipalJWKS{}, fmt.Errorf("chat principal key %q must be PEM", entry.Name())
 		}
