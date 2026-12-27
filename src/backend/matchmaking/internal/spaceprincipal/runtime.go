@@ -44,11 +44,15 @@ type Config struct {
 }
 
 func LoadFromEnv() (Config, bool, error) {
+	// Only the dedicated listener settings enable the Space principal
+	// listener. The shared S2S_JWKS_* consumer settings supply JWKS trust
+	// once enabled; deployments that set only those shared settings (the
+	// Kubernetes manifests) keep the optional listener disabled instead of
+	// crashing on a configuration they never provisioned.
 	names := []string{
 		"MATCHMAKING_SPACE_PRINCIPAL_GRPC_LISTEN", "MATCHMAKING_SPACE_PRINCIPAL_TLS_CERT_FILE",
 		"MATCHMAKING_SPACE_PRINCIPAL_TLS_KEY_FILE", "MATCHMAKING_SPACE_PRINCIPAL_CLIENT_CA_FILE",
 		"MATCHMAKING_SPACE_PRINCIPAL_REPLAY_REDIS_ADDR", "MATCHMAKING_SPACE_PRINCIPAL_REPLAY_REDIS_PASSWORD",
-		"S2S_JWKS_URLS_JSON", "S2S_JWKS_CA_FILE", "S2S_JWKS_REFRESH_AFTER", "S2S_JWKS_HARD_EXPIRY", "S2S_UNKNOWN_KID_COOLDOWN",
 	}
 	enabled := false
 	for _, name := range names {
