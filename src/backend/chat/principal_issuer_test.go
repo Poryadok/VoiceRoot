@@ -46,6 +46,26 @@ func TestChatPrincipalIssuerLoadsRotationKeysAndSignsChatIdentity(t *testing.T) 
 	require.NoError(t, err)
 }
 
+func TestChatPrincipalIssuerConfig_LoadsKubernetesProjectedSecretLayout(t *testing.T) {
+	dir := t.TempDir()
+	dataDir := filepath.Join(dir, "..data-123")
+	require.NoError(t, os.Mkdir(dataDir, 0o700))
+	writeChatPrincipalKey(t, dataDir, "current")
+	writeChatPrincipalKey(t, dataDir, "next")
+	for _, kid := range []string{"current", "next"} {
+		require.NoError(t, os.Symlink(filepath.Join("..data-123", kid+".pem"), filepath.Join(dir, kid+".pem")))
+	}
+	// Kubernetes itself exposes `..data` as a service symlink beside the key links.
+	require.NoError(t, os.Symlink("..data-123", filepath.Join(dir, "..data")))
+	t.Setenv("CHAT_PRINCIPAL_SIGNING_KEYS_DIR", dir)
+	t.Setenv("CHAT_PRINCIPAL_ACTIVE_KID", "current")
+
+	issuer, jwks, err := loadChatPrincipalIssuerFromEnv()
+	require.NoError(t, err)
+	require.NotNil(t, issuer)
+	require.Len(t, jwks.Keys, 2)
+}
+
 func TestChatPrincipalIssuerRejectsPartialConfiguration(t *testing.T) {
 	t.Setenv("CHAT_PRINCIPAL_SIGNING_KEYS_DIR", t.TempDir())
 	t.Setenv("CHAT_PRINCIPAL_ACTIVE_KID", "")
