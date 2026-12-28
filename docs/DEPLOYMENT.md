@@ -1036,7 +1036,7 @@ environment's approved CA and secret-management process:
 |---|---|---|
 | `voice-matchmaking-principal-signing` | `current.pem`, `next.pem`, `active-kid` | Matchmaking issuer key pair and active key ID. |
 | `voice-matchmaking-principal-jwks-tls` | `tls.crt`, `tls.key` | Matchmaking HTTPS JWKS server identity; SAN `voice-matchmaking.voice-staging.svc`. |
-| `voice-matchmaking-principal-jwks-ca` | `ca.crt` | Public CA trust for Chat and Voice JWKS clients; this is a separate Secret from the gRPC media CA. |
+| `voice-matchmaking-principal-jwks-ca` | `ca.crt` | Public CA trust for Chat and Voice JWKS clients and for the Gateway's MatchSquad member mTLS server verification; this is a separate Secret from the gRPC media CA. |
 | `voice-matchmaking-client-tls` | `tls.crt`, `tls.key` | Matchmaking mTLS client identity for Chat and Voice. |
 | `voice-chat-match-squad-server-tls`, `voice-voice-match-squad-server-tls` | `tls.crt`, `tls.key` | Chat and Voice mTLS server identities. |
 | `voice-match-squad-replay`, `voice-match-squad-member-replay` | `password` | Dedicated Redis replay-store credentials. |
@@ -1045,8 +1045,13 @@ All Secret mounts are read-only. The JWKS URL is
 `https://voice-matchmaking.voice-staging.svc:8443/internal/v1/principal/jwks.json`;
 the certificate and CA must come from the staging trust profile and must not
 reuse DEV certificate or CA bytes. The HTTPS endpoint serves the public
-current/next key set only. gRPC client/server certificates remain separate
-and use the existing media mTLS CA. Matchmaking's publisher is all-or-none:
+current/next key set only. Media-plane gRPC client/server certificates remain
+separate and use the existing media mTLS CA. The Voice MatchSquad member
+listener (`:9095`) presents `voice-voice-match-squad-server-tls`, which the
+staging match-squad CA signs; the Gateway therefore verifies that server with
+`voice-matchmaking-principal-jwks-ca` (`ca.crt`) mounted read-only at
+`/etc/voice/match-squad/ca`, while it keeps presenting its media-plane client
+certificate to the member listener. Matchmaking's publisher is all-or-none:
 the key directory, active ID, listen address, and TLS certificate/key paths
 must all be present and valid, or the service fails closed at startup.
 

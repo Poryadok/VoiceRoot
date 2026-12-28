@@ -40,7 +40,13 @@ spec:
             - {name: GATEWAY_VOICE_USER_CLIENT_CERT_FILE, value: /etc/voice/media/client/tls.crt}
             - {name: GATEWAY_VOICE_USER_CLIENT_KEY_FILE, value: /etc/voice/media/client/tls.key}
             - {name: GATEWAY_MATCH_SQUAD_MEMBER_GRPC_ADDR, value: "voice-voice:9095"}
-            - {name: GATEWAY_MATCH_SQUAD_MEMBER_TLS_CA_FILE, value: /etc/voice/media/ca/ca.crt}
+            # The member listener server identity (voice-voice-match-squad-server-tls)
+            # is signed by the staging match-squad CA, not the media CA; verify it
+            # with the dedicated match-squad trust, mirroring the reviewed dev
+            # contract deploy/dev/match-squad-trust-overlay/voice-gateway.patch.yaml.
+            # The client certificate stays on the media plane (the member listener
+            # requires media-CA-signed clients).
+            - {name: GATEWAY_MATCH_SQUAD_MEMBER_TLS_CA_FILE, value: /etc/voice/match-squad/ca/ca.crt}
             - {name: GATEWAY_MATCH_SQUAD_MEMBER_TLS_SERVER_NAME, value: voice-voice}
             - {name: GATEWAY_MATCH_SQUAD_MEMBER_CLIENT_CERT_FILE, value: /etc/voice/media/client/tls.crt}
             - {name: GATEWAY_MATCH_SQUAD_MEMBER_CLIENT_KEY_FILE, value: /etc/voice/media/client/tls.key}
@@ -67,6 +73,7 @@ spec:
             - {name: media-signing, mountPath: /etc/voice/media/keys, readOnly: true}
             - {name: media-client, mountPath: /etc/voice/media/client, readOnly: true}
             - {name: media-ca, mountPath: /etc/voice/media/ca, readOnly: true}
+            - {name: match-squad-ca, mountPath: /etc/voice/match-squad/ca, readOnly: true}
           # Gateway waits for required User gRPC before binding HTTP; staging's
           # 120s dial deadline must fit before liveness probing begins.
           startupProbe:
@@ -94,6 +101,8 @@ spec:
           secret: {secretName: voice-gateway-media-client-tls, defaultMode: 0440, items: [{key: tls.crt, path: tls.crt}, {key: tls.key, path: tls.key}]}
         - name: media-ca
           secret: {secretName: voice-media-ca, defaultMode: 0440, items: [{key: ca.crt, path: ca.crt}]}
+        - name: match-squad-ca
+          secret: {secretName: voice-matchmaking-principal-jwks-ca, defaultMode: 0440, items: [{key: ca.crt, path: ca.crt}]}
 ---
 apiVersion: v1
 kind: Service
