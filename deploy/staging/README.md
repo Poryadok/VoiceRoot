@@ -56,6 +56,56 @@ export VOICE_STAGING_URL=https://<VOICE_GATEWAY_INGRESS_HOST>
 scripts/staging/smoke-staging.sh
 ```
 
+## Direct redeploy fast path (owner-approved)
+
+[`scripts/staging/direct-deploy.py`](../../scripts/staging/direct-deploy.py) re-pins an **already-provisioned** `voice-staging` stack to one CI-built git SHA by digest, without the CI ceremony. It was legitimized from the R9 recovery deploy of T''' `b1d8f7659d48` (2026-12-30; TT `OPS-STG-SUCCESSOR-ADMISSION-R1-V1` comments c74/c75 record the owner waiver of the CIRUN ceremony). **The regular path remains the [Staging deploy](../../.github/workflows/staging-deploy.yml) workflow / `render-and-apply.sh` with migrations** — this fast path is for data-preserving image redeploys of an existing stack only, never for first-time provisioning or schema changes.
+
+Hard requirements before running:
+
+1. Explicit owner approval for this exact deploy, recorded in the task tracker (TTenrec). The waiver is task-scoped, not standing.
+2. An STAGING resource claim per [OPERATIONS.md](../../docs/OPERATIONS.md) when the tracker requires it.
+3. No pending migrations: check `git diff <last-deployed-sha>..<new-sha> -- src/backend/migrations/ src/backend/auth/src/main/resources/db/migration/`; if non-empty, run `scripts/staging/apply-migrate-jobs.sh` first — this tool never migrates.
+
+### Usage
+
+Resolve digests on any machine with network (`gh` login optional; anonymous pull works for public packages):
+
+```bash
+python3 scripts/staging/direct-deploy.py --tag <40-hex-sha> --resolve-only --out digests.json
+```
+
+Copy the script, the catalog, and the digests to the staging node (SSH per [STAGING_SERVER.md](../../docs/STAGING_SERVER.md)) and run there, where k3s kubectl and the ClusterIP gateway check are available:
+
+```bash
+scp scripts/staging/direct-deploy.py scripts/ci/staging-image-catalog.json digests.json <node>:/tmp/
+ssh <node> 'python3.13 /tmp/direct-deploy.py --tag <40-hex-sha> \
+  --digests /tmp/digests.json --catalog /tmp/staging-image-catalog.json \
+  --kubectl "/usr/local/bin/k3s kubectl"'
+```
+
+Modes and options:
+
+- `--resolve-only` — GHCR manifest-HEAD digests for the 23 catalog images plus `nats-hub-config-renderer`; no cluster access.
+- default — full deploy: preflight → release-policy CM ensure → NATS hub resume (existing PVC only) → atomic image+policy patches → conditional scale-to-1 → verify. Idempotent; `DEPLOY_RESULT=SUCCESS|INCOMPLETE` summary; non-zero exit on any failure.
+- `--verify-only` — read-only check of the live cluster against a digest map (rollouts, pod-spec image vs pin, pod health, gateway `/health`).
+- `--digests PATH` — skip resolution; the map must cover every catalog service with `<registry>/<service>@sha256:...` refs.
+- `--registry` / `--kubectl` / `--catalog` / `--timeout` — defaults: `$VOICE_IMAGE_REGISTRY` or `ghcr.io/poryadok/voiceroot`; `$KUBECTL` or `kubectl`; the repo catalog relative to the script; `600s`.
+
+### Guarantees and limitations
+
+- **Data preservation:** never touches volumes/PVCs/NATS data or `/var/lib/voice-nats-preservation`; the NATS hub (`voice-nats-pvc-candidate`) is only resumed on its existing PVC, and the tool aborts if its endpoints never come up.
+- **No ConfigMap clobber:** the release-policy CM `voice-release-policy-<tag12>` is created immutable via `kubectl create` with refuse-clobber and readback verification; an existing CM with different bytes aborts the deploy.
+- **Fail-closed bindings:** the gateway match-squad CA secret must exist with `ca.crt` (preflight aborts otherwise); a release-policy owner (auth/notification/realtime/user) without its `release-policy` volume aborts before any mutation.
+- **Untouched surfaces:** `nats-leaf` sidecars (`docker.io/library/nats`) and `voice-federation` (not in the catalog) are never modified.
+- **Release-policy derivation caveat:** the CM policy is constructed canonically (`schema_version: 2`, profile `free-invite-alpha`, all capabilities disabled, baseline intents qualified, restricted intents disabled, `source_sha` = tag — the same construction as [`staging_descriptor`](../../scripts/staging/nats-rollout-preservation/staging_release_policy_prepare.py), pinned by [`direct_deploy_test.py`](../../scripts/staging/direct_deploy_test.py)). If product policy inputs ever change, this derivation drifts and the four owners fail closed at startup (`invalid or unbound release policy`); in that case stop and use the full ceremony ([`stage-b-ceremony`](../../scripts/staging/stage-b-ceremony/README.md)) instead.
+- **STAGING only:** namespace `voice-staging` is hardcoded.
+
+### Verification notes
+
+- Trust `pod.spec.containers[].image`, not `containerStatuses[].image` — the latter can lag a rollout.
+- One-shot `Succeeded`/`bootstrap` pods are excluded from health counts; infra restart baselines (~12–13 over ~74d) are not flaps — app pods with ≥5 restarts are reported for judgment.
+- The gateway `/health` check runs against the Service ClusterIP and is authoritative only from the cluster node; off-node runs report it as a warning.
+
 ## Files
 
 | File | Purpose |

@@ -516,6 +516,7 @@ ci-script-tests-runtime: voice-db-runtime-provisioning-fast-test a4-disposable-r
 	python3 "$(ROOT)/scripts/prod/verify_prod_images_test.py"
 	python3 "$(ROOT)/docker/postgres/compose-realtime-migrations_test.py"
 	python3 "$(ROOT)/scripts/staging/notification-presence-contract_test.py"
+	python3 "$(ROOT)/scripts/staging/direct_deploy_test.py"
 	$(BASH) "$(ROOT)/scripts/ci/prod-clickhouse-init_test.sh"
 	$(BASH) "$(ROOT)/scripts/ci/prod-smoke_test.sh"
 	$(BASH) "$(ROOT)/scripts/ci/prod-user-space-rollout_test.sh"

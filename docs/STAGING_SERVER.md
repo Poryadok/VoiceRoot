@@ -158,5 +158,6 @@ Dev имеет отдельный Let's Encrypt TLS Secret
 
 - Kubernetes namespace: **`voice-staging`** (как в репозитории).
 - Образ **gateway** из GHCR и теги — [DEPLOYMENT.md](DEPLOYMENT.md).
+- Прямой редеплой стенда без CI-церемонии (только с явным одобрением владельца и записью в трекере, данные не трогает): [deploy/staging/README.md — Direct redeploy fast path](../deploy/staging/README.md#direct-redeploy-fast-path-owner-approved), инструмент — [`scripts/staging/direct-deploy.py`](../scripts/staging/direct-deploy.py).
 - Публичные **FQDN** на этом стенде — [`deploy/staging/domains.defaults`](../deploy/staging/domains.defaults) (`voice`, `developers`, `app`, `admin`, `livekit` на `comrade.click`). В GitHub: Variables **`VOICE_*_INGRESS_HOST`**. DNS: в Cloudflare для зоны **comrade.click** — записи **A** на внешний IP ноды; **`livekit`** — предпочтительно **DNS only** (grey cloud) для WebRTC UDP.
 - Внешняя маршрутизация: **Traefik** (`ingressClassName: traefik`), манифест [`deploy/gateway/ingress.yaml`](../deploy/gateway/ingress.yaml), бэкенд — `Service` `voice-gateway`. Имя TLS Secret на origin — переменная **`VOICE_GATEWAY_TLS_SECRET`** (если используете HTTPS-Ingress); при только Flexible часто достаточно HTTP-маршрута. На проде — тот же шаблон, другой FQDN и переменные.
