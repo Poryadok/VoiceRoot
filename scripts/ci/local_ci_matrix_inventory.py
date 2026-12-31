@@ -10,10 +10,10 @@ import re
 import sys
 
 
-MAKEFILE_SHA256 = '2d0f3c92cd23b3634dd282b1c64cb5bf59e6f178fefd3469057d665c5f1a0892'
+MAKEFILE_SHA256 = '0db68aa494ab61621e6d8dcc1021b3d42b43fa7c376a3c94fcb3d0f04a7a80d0'
 WORKFLOW_SHA256 = '806159774cf958b2b3cc5e3d83119bb69b2851c3f1fc8dd80522b9f429107de3'
 SHARDS = ('policy', 'runtime', 'staging', 'proofs')
-SHARD_RECIPE_COUNTS = {'policy': 80, 'runtime': 23, 'staging': 34, 'proofs': 15}
+SHARD_RECIPE_COUNTS = {'policy': 80, 'runtime': 24, 'staging': 34, 'proofs': 15}
 GO_CACHE_TEST_SOURCES = (
     'scripts/ci/local_go_dependencies.py', 'scripts/ci/local_go_execution.py',
     'scripts/ci/local_go_verify.py', 'scripts/ci/go_integration_receipts.py',

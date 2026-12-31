@@ -77,9 +77,9 @@ INVENTORY_DATA_STORES_ENTRY = {'mode': '100644', 'type': 'blob',
                                'oid': 'c5b521a5919ce7f513b1ca3161c8dab4be657771'}
 # Reviewed process-restart test, restored only in detached historical fixtures.
 JWKS_FIXTURE_PATH = 'src/backend/voice/jwks_recovery_test.go'
-JWKS_FIXTURE_SOURCE = 'f2fa9d02c79983ca76d3b3a84088f66b265f027f'
+JWKS_FIXTURE_SOURCE = '298ebeb7b721d78f7ce5e0abfb610919a382f29c'
 JWKS_CURRENT_ENTRY = {'mode': '100644', 'type': 'blob',
-                      'oid': '40eddc5f7b9f5091fb56173d0a37078b3cdb1548'}
+                      'oid': '202cff6b28a7d28aaed93e90b719056576cf67bc'}
 JWKS_HISTORICAL_ENTRY = {'mode': '100644', 'type': 'blob',
                          'oid': '54c87f1450650038b561dd109c034bbc78b7b6ba'}
 CATALOG_VOICE_PATHS = frozenset(
