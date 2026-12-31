@@ -158,7 +158,7 @@ class DispatchTests(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         rows = matrix.build(root)['shards']['runtime']
         recipes = m.inventory(rows, shard='runtime')
-        self.assertEqual(len(recipes), 23)
+        self.assertEqual(len(recipes), 24)
         discovery = [item for item in recipes if item[0] == 'discover']
         self.assertEqual(len(discovery), 3)
         self.assertEqual(discovery[0][1], ('scripts/release', 'capability_manifest_test.py'))

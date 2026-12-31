@@ -567,7 +567,7 @@ def run(root, base, head, output, flutter, head_ref='', go_binary='go', buf_bina
                 source = plan['source']
                 shards = [(name, local_ci_matrix_inventory.SHARD_RECIPE_COUNTS[name])
                           for name in ('staging', 'proofs', 'policy')]
-                if runtime_images is not None: shards.append(('runtime', 23))
+                if runtime_images is not None: shards.append(('runtime', 24))
                 requests = []
                 for shard, recipe_count in shards:
                     assets = staging_assets

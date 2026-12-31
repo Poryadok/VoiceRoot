@@ -89,7 +89,7 @@ class StagingIntegrationTests(unittest.TestCase):
             receipts = [dict(common, shard='staging', recipes=34, hosted_go_tests=1, hosted_policy_tests=0),
                         dict(common, shard='proofs', recipes=15, hosted_go_tests=0, hosted_policy_tests=0),
                         dict(common, shard='policy', recipes=80, hosted_go_tests=0, hosted_policy_tests=1),
-                        dict(common, shard='runtime', recipes=23, hosted_go_tests=0, hosted_policy_tests=0)]
+                        dict(common, shard='runtime', recipes=24, hosted_go_tests=0, hosted_policy_tests=0)]
             images = {key: {'archive': str(Path(directory) / key), 'sha256': 'd' * 64,
                             'image_id': 'sha256:' + 'e' * 64} for key in ('postgres', 'docker_cli', 'python')}
             images['postgres']['image_id'] = 'sha256:75f5a96988cdf694a215073c3e9c001b706b371e2f94df3967f2efdec2787f6b'
