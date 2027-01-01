@@ -1,8 +1,8 @@
 {
  "version": "F13-SWEEP-ANCHOR-v1",
  "status": "SOURCE_CONSUMPTION_CONTRACT_CLEAR",
- "foundation": "54fa93f4bab54196f123061c43f73e8e43048445",
- "foundation_tree": "9cf2ae7f97705680fb64362af1e1f9c30d5c0673",
+ "foundation": "abad0e3a1c43b8940d354835b436dcb507ad1bd4",
+ "foundation_tree": "ac78670f31c094631bfc08134f05a984eb838569",
  "guarded_paths": [
   {
    "path": "protos/buf.yaml",
@@ -876,8 +876,8 @@
   },
   {
    "path": "src/backend/role/internal/grpcsvc/roles.go",
-   "blob": "7787eb3b9dbb4088e2631212600b45bf5563665b",
-   "sha256": "bbe0a7e40909bb5d610c9211dbd17dcc7ebe47a2b939cb247a2a78604d8cc86c"
+   "blob": "c567d0a7cb11a669f7d7dcecab8a48a3feb8acfd",
+   "sha256": "6a3dca70817a98dd42674c4e6318f18306d89da0e6410ad9da2d6140400f9975"
   },
   {
    "path": "src/backend/role/internal/grpcsvc/roles_cleanup.go",
@@ -1440,6 +1440,11 @@
    "sha256": "b00fe0a797ed94c784c2793eb446539b1cc590263994a0fd14a422f56b44b2f7"
   },
   {
+   "path": "src/backend/role/internal/store/member_role_operation.go",
+   "blob": "5d31b9bfe51a581a0e75e33c9f6911bb310193ff",
+   "sha256": "75d32c5b2087ed3e68963c5a257dcebdd7fd82b0b4b44fd315855feb393eb2b0"
+  },
+  {
    "path": "src/backend/role/internal/store/member_role_source.go",
    "blob": "0a51e19cb7d1308f3239f995a4ddab209871a94c",
    "sha256": "52c13c48bc22d5fcc84b3e41bce24e298cc10ad4d0c874837b4e99792b43153a"
@@ -1636,8 +1641,8 @@
   },
   {
    "path": "src/backend/role/native_space_integration_test.go",
-   "blob": "de68a84e589586ec518f7d503cb94ef421365864",
-   "sha256": "be795856b74fbe0a20779a658385bc91a6f94f501e7e699b1c935e14fb3f1a4a"
+   "blob": "09ebe6fcf9bd2fc95c93ad65ea499aa971e36ed6",
+   "sha256": "9ec4ce1bf32ebf2fe4aeb7eb1305587b571e7b3b72f392e18f269245c09f8974"
   },
   {
    "path": "src/backend/role/override_target_runtime.go",
@@ -2961,8 +2966,8 @@
   },
   {
    "path": "src/backend/space/internal/nativeinstaller/source_manifest.go",
-   "blob": "aea9bbc8b83a1365d8a648ada12e0ad107599366",
-   "sha256": "5e4196c3433519fa2901c9e6bdcef1a0e989bc9eaebb7c0ba8bc4701a4ef2dc0"
+   "blob": "c7dbd3478958b33ed4890d3ad48db2bd0d0d09a0",
+   "sha256": "67ae75493951a5a1ba071bbffd1ffd0df7dda0a1ba284745ef56d57d58a176b4"
   },
   {
    "path": "src/backend/space/internal/nativeinstaller/testdata/evidencefailure/main.go",
@@ -3401,8 +3406,8 @@
   },
   {
    "path": "src/backend/space/internal/store/effective_member_mutation.go",
-   "blob": "f59e4c1e194e954dd432c5cdab55ae22d9da928a",
-   "sha256": "6b538dea2f5fa84e7dc36f29efa7cf19ea70ef851313803db457099e1ac34124"
+   "blob": "28c79500a1812b7d4afd423978d5ec9d0233f482",
+   "sha256": "a7d8d2715302174c8a3c41342ce2a027008e264134ea28021ba9f0329ad06e54"
   },
   {
    "path": "src/backend/space/internal/store/entitlement.go",
@@ -3806,8 +3811,8 @@
   },
   {
    "path": "src/backend/space/internal/store/native_catalog50_concurrency_integration_test.go",
-   "blob": "039168850c73301547a7ff1088cd12d87343efa3",
-   "sha256": "7f0576e3b868de11b39c4b7560f0ab8223fd7f3376f848d2d2de249774f62998"
+   "blob": "b3fea4847730f84ee8cedf34beecd805c9e3482d",
+   "sha256": "c5f7a62754818e225011ee1250d750eee7fc0cee3f83843480e6466870c5f0c8"
   },
   {
    "path": "src/backend/space/internal/store/native_catalog50_definition.go",
@@ -3831,8 +3836,8 @@
   },
   {
    "path": "src/backend/space/internal/store/native_catalog51_full_profile_integration_test.go",
-   "blob": "a742193676413b9b38aa7d15face2b6fde17e783",
-   "sha256": "ca797912bb611a80a8978851ce1102548a153c8283d74b90245f6c221d55687b"
+   "blob": "1a8cd59e440bbdc564444e24c816b7beab7f9763",
+   "sha256": "795bdf40d5da9eadb9286144f0d5a97aa3941b282180704eb7946cfa4aa8ab75"
   },
   {
    "path": "src/backend/space/internal/store/native_catalog_rowjson_concurrency_integration_test.go",
@@ -3911,8 +3916,8 @@
   },
   {
    "path": "src/backend/space/internal/store/native_membership_readiness.go",
-   "blob": "a66ceec2191ce1628f9a9d8b74bc0fca48727af1",
-   "sha256": "bbd3c4181a713e9e7a709eb84dcfe1ed871d3f7d5aa92a66d275e269c0059ad6"
+   "blob": "020a11ffebd41edef9878af9b7cf1ed4ee228d57",
+   "sha256": "48fd036c9290320b6e7326e40da5751b99fac0c2ba1a2096e6e72749f737f273"
   },
   {
    "path": "src/backend/space/internal/store/native_observer50.go",
@@ -3946,8 +3951,8 @@
   },
   {
    "path": "src/backend/space/internal/store/native_readiness_function_pins.go",
-   "blob": "1f737d3601e83783ed3491da07114b0aadab73fa",
-   "sha256": "da9d87805a83ce1ef5fcb44a10701d302bf419e806b8952bfd0fc0664c2812f9"
+   "blob": "c8a4de9f7aa1cb533cabee6948c35f56263a89b2",
+   "sha256": "6e766e682bda7977f0d2a4689c5eb1dcf39020bd18b4fc20364483bc4cfaaff4"
   },
   {
    "path": "src/backend/space/internal/store/native_readiness_postgres18.go",
@@ -4121,8 +4126,8 @@
   },
   {
    "path": "src/backend/space/internal/store/realtime_participant_integration_test.go",
-   "blob": "6a74d3b81c668057bd27cb133efb81abe80bfb4d",
-   "sha256": "b20773e3a4cd718b1c9aac7b574d0f6c76606b26d432a901ceb7da024de0b157"
+   "blob": "88bad1231c583f07344f4fa9a0ca7a9da1ac4b95",
+   "sha256": "30b9007a78f38a256fab71510e96cd1c4837c9152a1e2061a4928db9f18e2763"
   },
   {
    "path": "src/backend/space/internal/store/role_override_target.go",
@@ -6036,8 +6041,8 @@
   },
   {
    "path": "src/backend/voice/jwks_recovery_test.go",
-   "blob": "40eddc5f7b9f5091fb56173d0a37078b3cdb1548",
-   "sha256": "c89f736dfbc91479512f4ac24fa76f38f6cc691b1c7aa85f6f31b6e86c0797e8"
+   "blob": "202cff6b28a7d28aaed93e90b719056576cf67bc",
+   "sha256": "e0e334ac9d43e21e3c5ef0dbd7a20a92cad5d67a0481cc0f4408dabda80fe911"
   },
   {
    "path": "src/backend/voice/jwks_startup_order_test.go",
@@ -7463,7 +7468,7 @@
  },
  "executed_carrier": {
   "path": "scripts/ci/f13_sweep_anchor.py",
-  "sha256": "bd6203b09c99defd4c5c66159b3e0a10e5b7a6e984070bfb180c60e6ab3f8865"
+  "sha256": "7bcf0c3d5e051131ee188b2021fb8f3ece7b7efd72a23f59318d8ceabf1f68fd"
  },
  "owner_map": {
   "protos/buf.yaml": "f12fb1c82c0e9d0fecbfb5dcfd1bff47ddf00615",
@@ -7640,7 +7645,7 @@
   "src/backend/role/internal/grpcsvc/ownership_v2_failure_test.go": "dc73c204f5c5e8365b2d229b832e4cc31f02d03b",
   "src/backend/role/internal/grpcsvc/ownership_v2_listener_integration_test.go": "81d48f6b04d356e7c1ac67161883e5313fcefd76",
   "src/backend/role/internal/grpcsvc/ownership_v2_test.go": "8ff7084f4083c2bdb8c94c2526894876d4336012",
-  "src/backend/role/internal/grpcsvc/roles.go": "3f2357de7fe6791bcbc20d09a9ea856f69bd7d07",
+  "src/backend/role/internal/grpcsvc/roles.go": "cfd92ad93ca1c23f808d77a654e480d04cb00ff5",
   "src/backend/role/internal/grpcsvc/roles_cleanup.go": "46203e14750ddf53a8cf969ba7d1967c0a7bb1bb",
   "src/backend/role/internal/grpcsvc/roles_created_at_test.go": "16ea89c150f653574e162a83e3c210a5ff0ea604",
   "src/backend/role/internal/grpcsvc/roles_custom_integration_test.go": "7238641e23e2e8056d95a9177e1ab918158f0c98",
@@ -7753,6 +7758,7 @@
   "src/backend/role/internal/store/member_qualified_test.go": "3f2357de7fe6791bcbc20d09a9ea856f69bd7d07",
   "src/backend/role/internal/store/member_role25_test.go": "3f2357de7fe6791bcbc20d09a9ea856f69bd7d07",
   "src/backend/role/internal/store/member_role_catalog.go": "3f2357de7fe6791bcbc20d09a9ea856f69bd7d07",
+  "src/backend/role/internal/store/member_role_operation.go": "cfd92ad93ca1c23f808d77a654e480d04cb00ff5",
   "src/backend/role/internal/store/member_role_source.go": "3f2357de7fe6791bcbc20d09a9ea856f69bd7d07",
   "src/backend/role/internal/store/member_role_source_test.go": "3f2357de7fe6791bcbc20d09a9ea856f69bd7d07",
   "src/backend/role/internal/store/member_role_state.go": "3f2357de7fe6791bcbc20d09a9ea856f69bd7d07",
@@ -7792,7 +7798,7 @@
   "src/backend/role/member_admission_listener_test.go": "3f2357de7fe6791bcbc20d09a9ea856f69bd7d07",
   "src/backend/role/member_authority_runtime.go": "3f2357de7fe6791bcbc20d09a9ea856f69bd7d07",
   "src/backend/role/metrics_test.go": "e702a6b93a476d6d5bdd3ba124711ace2c0e3531",
-  "src/backend/role/native_space_integration_test.go": "318ccb82e4ef0df2136eca7fd99bdf061ab0c1f2",
+  "src/backend/role/native_space_integration_test.go": "70e0a1a70afac28ba1ca3d7ca8268034d9f8c437",
   "src/backend/role/override_target_runtime.go": "7238641e23e2e8056d95a9177e1ab918158f0c98",
   "src/backend/role/pb/voice/role/go.mod": "4ba062d87ae351dbe9a6fcd4a9870f4121c18615",
   "src/backend/role/pb/voice/role/v1/member_admission.pb.go": "6f2502632307bf0f812e85fbf36d38472e195484",
@@ -8057,7 +8063,7 @@
   "src/backend/space/internal/nativeinstaller/runner.go": "db88322a00747fce1756b792fa227989ca1463c2",
   "src/backend/space/internal/nativeinstaller/runner_integration_test.go": "9f194411957e83831559e520a330a43da8e1339f",
   "src/backend/space/internal/nativeinstaller/runner_test.go": "ca7b5e81d128992c26736e6fcf709c8762ff4896",
-  "src/backend/space/internal/nativeinstaller/source_manifest.go": "983d3f8a6ca872598eabd31cdeb045f938c7b32f",
+  "src/backend/space/internal/nativeinstaller/source_manifest.go": "89aa46b1579494c126cf453623a34fdeaa5bf1f2",
   "src/backend/space/internal/nativeinstaller/testdata/evidencefailure/main.go": "9f194411957e83831559e520a330a43da8e1339f",
   "src/backend/space/internal/nativeinstaller/testdata/evidencefailure/main_test.go": "9f194411957e83831559e520a330a43da8e1339f",
   "src/backend/space/internal/nativeinstaller/window_integration_test.go": "e083160557cb26e95524aa84f7007a995cdfdef4",
@@ -8145,7 +8151,7 @@
   "src/backend/space/internal/store/creator_replay.go": "e97c69944cf3f343f7d3530911c6622e837730f4",
   "src/backend/space/internal/store/effective_episode.go": "0f79ac4ec3380d3b486a7c2ddc3af46c7665a713",
   "src/backend/space/internal/store/effective_episode_persistence.go": "54472888d088c85ef031b83a637b0762a21b0b16",
-  "src/backend/space/internal/store/effective_member_mutation.go": "13e290dae4d2d21bf728f7b71a0568dacf4f11f1",
+  "src/backend/space/internal/store/effective_member_mutation.go": "457ebc3633c9e0f3525ccb17109445fa4294a049",
   "src/backend/space/internal/store/entitlement.go": "436d8b7fdb77ad48879b9c93b5f0d9e44330759c",
   "src/backend/space/internal/store/entry_policy.go": "a4eccc548854b74ec8a81e5c01b08fa0cce674dc",
   "src/backend/space/internal/store/entry_policy_projection_test.go": "a4eccc548854b74ec8a81e5c01b08fa0cce674dc",
@@ -8226,12 +8232,12 @@
   "src/backend/space/internal/store/native_bot_publication.go": "e97c69944cf3f343f7d3530911c6622e837730f4",
   "src/backend/space/internal/store/native_catalog45_projection.go": "e97c69944cf3f343f7d3530911c6622e837730f4",
   "src/backend/space/internal/store/native_catalog45_transition.go": "e97c69944cf3f343f7d3530911c6622e837730f4",
-  "src/backend/space/internal/store/native_catalog50_concurrency_integration_test.go": "799473728b82cb356d17f5799ed7892c389fae22",
+  "src/backend/space/internal/store/native_catalog50_concurrency_integration_test.go": "ae86d33d7d479d331f2a78faa2e709c5c2f06a90",
   "src/backend/space/internal/store/native_catalog50_definition.go": "799473728b82cb356d17f5799ed7892c389fae22",
   "src/backend/space/internal/store/native_catalog50_definition_test.go": "799473728b82cb356d17f5799ed7892c389fae22",
   "src/backend/space/internal/store/native_catalog50_integration_test.go": "799473728b82cb356d17f5799ed7892c389fae22",
   "src/backend/space/internal/store/native_catalog50_transition.go": "799473728b82cb356d17f5799ed7892c389fae22",
-  "src/backend/space/internal/store/native_catalog51_full_profile_integration_test.go": "7bd9d871511f8c51c2a83955cb9dd9d34f8d7cf0",
+  "src/backend/space/internal/store/native_catalog51_full_profile_integration_test.go": "f3e45dfecaca3394504a9762330a7306bdcd58f2",
   "src/backend/space/internal/store/native_catalog_rowjson_concurrency_integration_test.go": "77f1384648f862e81ce837da2ccaa15998ceb596",
   "src/backend/space/internal/store/native_catalog_rowjson_definition.go": "983d3f8a6ca872598eabd31cdeb045f938c7b32f",
   "src/backend/space/internal/store/native_catalog_rowjson_definition_test.go": "983d3f8a6ca872598eabd31cdeb045f938c7b32f",
@@ -8247,14 +8253,14 @@
   "src/backend/space/internal/store/native_installer_source_test.go": "77f1384648f862e81ce837da2ccaa15998ceb596",
   "src/backend/space/internal/store/native_member_publication.go": "0f79ac4ec3380d3b486a7c2ddc3af46c7665a713",
   "src/backend/space/internal/store/native_membership_initialization.go": "e97c69944cf3f343f7d3530911c6622e837730f4",
-  "src/backend/space/internal/store/native_membership_readiness.go": "e97c69944cf3f343f7d3530911c6622e837730f4",
+  "src/backend/space/internal/store/native_membership_readiness.go": "457ebc3633c9e0f3525ccb17109445fa4294a049",
   "src/backend/space/internal/store/native_observer50.go": "799473728b82cb356d17f5799ed7892c389fae22",
   "src/backend/space/internal/store/native_observer50_integration_test.go": "799473728b82cb356d17f5799ed7892c389fae22",
   "src/backend/space/internal/store/native_observer50_noop_integration_test.go": "799473728b82cb356d17f5799ed7892c389fae22",
   "src/backend/space/internal/store/native_observer50_test.go": "799473728b82cb356d17f5799ed7892c389fae22",
   "src/backend/space/internal/store/native_readiness_catalog.go": "77f1384648f862e81ce837da2ccaa15998ceb596",
   "src/backend/space/internal/store/native_readiness_catalog45.go": "e97c69944cf3f343f7d3530911c6622e837730f4",
-  "src/backend/space/internal/store/native_readiness_function_pins.go": "e97c69944cf3f343f7d3530911c6622e837730f4",
+  "src/backend/space/internal/store/native_readiness_function_pins.go": "89aa46b1579494c126cf453623a34fdeaa5bf1f2",
   "src/backend/space/internal/store/native_readiness_postgres18.go": "e97c69944cf3f343f7d3530911c6622e837730f4",
   "src/backend/space/internal/store/nativecatalog/.gitattributes": "799473728b82cb356d17f5799ed7892c389fae22",
   "src/backend/space/internal/store/nativecatalog/catalog-rowjson-expression.sql": "77f1384648f862e81ce837da2ccaa15998ceb596",
@@ -8289,7 +8295,7 @@
   "src/backend/space/internal/store/ownership_outbox_test.go": "436d8b7fdb77ad48879b9c93b5f0d9e44330759c",
   "src/backend/space/internal/store/ownership_scope.go": "19dd11b0f04e1fff4b2a92d8ca9291bbc323bcc2",
   "src/backend/space/internal/store/ownership_scope_test.go": "644869349df0fafac908df42dbda04495d6b7174",
-  "src/backend/space/internal/store/realtime_participant_integration_test.go": "2c133336d8745d44ea382932463c8707ae8dfed0",
+  "src/backend/space/internal/store/realtime_participant_integration_test.go": "beb9bda2e683d6f3efa8eac1449b94d461f71f30",
   "src/backend/space/internal/store/role_override_target.go": "7238641e23e2e8056d95a9177e1ab918158f0c98",
   "src/backend/space/internal/store/role_override_target_test.go": "7238641e23e2e8056d95a9177e1ab918158f0c98",
   "src/backend/space/internal/store/space.go": "e97c69944cf3f343f7d3530911c6622e837730f4",
@@ -8672,7 +8678,7 @@
   "src/backend/voice/internal/voiceuserprincipalruntime/interceptor_test.go": "58d843d108df4ead7ef82d8dbf54cc034e527726",
   "src/backend/voice/internal/voiceuserprincipalruntime/runtime.go": "f7474ca02aa52541310616cdea8fdb2506b6f0ce",
   "src/backend/voice/internal/voiceuserprincipalruntime/runtime_test.go": "1ed3c8745a3e1b009263598ea1b8efbea6f0bb6f",
-  "src/backend/voice/jwks_recovery_test.go": "f2fa9d02c79983ca76d3b3a84088f66b265f027f",
+  "src/backend/voice/jwks_recovery_test.go": "298ebeb7b721d78f7ce5e0abfb610919a382f29c",
   "src/backend/voice/jwks_startup_order_test.go": "26a11e4429ecc25f355633245db19a1167ecf08f",
   "src/backend/voice/logger.go": "23d56b393b698e7db0ac79102a02b6f5c4f230de",
   "src/backend/voice/logger_test.go": "23d56b393b698e7db0ac79102a02b6f5c4f230de",
@@ -8775,14 +8781,17 @@
  },
  "reviewed_catalog": {
   "path": "docs/testing/f13-sweep-anchor-v1/reviewed-catalog.json",
-  "sha256": "dc374534ae37094a3cbd5d1d5f5675bfaf76aff0a37b68385722413bc365662c"
+  "sha256": "df0a94fa05549c11c4d50a6f57ae87f12c7bf4f5e48048a3a1b8fc3a96a02477"
  },
  "predecessor": {
-  "genesis": true
+  "record": "2c2faeb306c96a55d579cc7c928b3047e7404867",
+  "path": "docs/testing/f13-sweep-anchor-v1.json",
+  "sha256": "a6cab67a5d2c65e081a0b5e5278153d6d2a0ee677b1aa4a679a98681629479ca",
+  "carrier": "ce8cd9003614cdec3ec70ad07d57c7fd34b3309e"
  },
  "source_review": {
   "path": "docs/testing/f13-sweep-anchor-v1/source-review.json",
-  "sha256": "633261598acb3871cdfc34f5613cbef95db599bf2a1ae8ae6a42f3d89d0ff407"
+  "sha256": "bca6cf9bdd974ccbfaa9a25ab360d3d5d1ef6d52c26bb753baedbda2b728ec28"
  },
  "runtime_pass": false,
  "activation_authority": false,
