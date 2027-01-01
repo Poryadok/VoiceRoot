@@ -317,7 +317,7 @@ def main():
             raise RuntimeError('client package output exceeded limit')
         import importlib.util
         dispatch_path = Path(__file__).with_name('local_ci_staging_dispatch.py')
-        dispatch_sha = '965c494d8ea498796dc40dd13a1307c825af35317b92e201d32eaf0888ae48b6'
+        dispatch_sha = '616cab2b89cd30a950b6c3142a29545ccec546ca7c67742caba29266d81069ce'
         chat._verify_file(dispatch_path, dispatch_sha)
         spec = importlib.util.spec_from_file_location('staging_dispatch', dispatch_path)
         dispatch = importlib.util.module_from_spec(spec); spec.loader.exec_module(dispatch)

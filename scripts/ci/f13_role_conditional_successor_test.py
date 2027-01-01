@@ -326,6 +326,22 @@ class RoleSuccessorTest(unittest.TestCase):
                 and subprocess.run(['git','-C',str(ROOT),'merge-base','--is-ancestor',
                                     space_commit,head],capture_output=True).returncode==0):
             expected.add(space_path)
+        # The reviewed Role interactive qualified-operation cutover ("feat(role):
+        # wire interactive AssignRole/RevokeRole into the qualified operation
+        # core", commit 70e0a1a70afa, gofmt'd by cfd92ad93ca1; delivered via
+        # merge a8164fb21c82 and PR #1281) drifted this record context path at
+        # current heads. Admit only this exact drifted blob with the reviewed
+        # ancestry; the fixture still restores the pinned historical blob below,
+        # confined to the private test target, and admits no later content.
+        roles_commit='cfd92ad93ca1c23f808d77a654e480d04cb00ff5'
+        roles_path='src/backend/role/internal/grpcsvc/roles.go'
+        roles_entry={'mode':'100644','type':'blob',
+                     'oid':'c567d0a7cb11a669f7d7dcecab8a48a3feb8acfd'}
+        if (legacy.entry(ROOT,roles_commit,roles_path)==roles_entry
+                and legacy.entry(ROOT,head,roles_path)==roles_entry
+                and subprocess.run(['git','-C',str(ROOT),'merge-base','--is-ancestor',
+                                    roles_commit,head],capture_output=True).returncode==0):
+            expected.add(roles_path)
         self.assertEqual({row['path'] for row in self.restored_context},expected)
         # These are the exact reviewed A2 changes to the real tree. Restoring
         # historical blobs below is confined to the private test target and
@@ -364,7 +380,7 @@ class RoleSuccessorTest(unittest.TestCase):
         self.assertEqual(legacy.entry(ROOT,self.actual_head,story_file_grpc),reviewed_entry)
         self.assertEqual(subprocess.run(['git','-C',str(ROOT),'merge-base','--is-ancestor',
                                         reviewed_story_source,self.actual_head]).returncode,0)
-        self.assertEqual(set(self.removed_package_paths),{
+        removed_expected={
             'src/backend/chat/pb/voice/chat/v1/catalog_assets.pb.go',
             'src/backend/chat/pb/voice/chat/v1/catalog_assets_grpc.pb.go',
             'src/backend/file/pb/voice/file/v1/catalog_assets.pb.go',
@@ -373,7 +389,21 @@ class RoleSuccessorTest(unittest.TestCase):
             'src/backend/pkg/authoritysource/gis_state_test.go',
             'src/backend/user/pb/voice/common/v1/reference_inventory.pb.go',
             'src/backend/voice/pb/voice/story/v1/reference_inventory.pb.go',
-            'src/backend/voice/pb/voice/story/v1/reference_inventory_grpc.pb.go'})
+            'src/backend/voice/pb/voice/story/v1/reference_inventory_grpc.pb.go'}
+        # The same reviewed Role interactive cutover (PR #1281) added this new
+        # file under a closure-tracked package directory that the pinned record
+        # manifest does not list, so the fixture removes it to reconstruct the
+        # historical closure. Admit only this exact blob with the reviewed
+        # ancestry; later content or further additions still fail closed.
+        roles_new_path='src/backend/role/internal/store/member_role_operation.go'
+        roles_new_entry={'mode':'100644','type':'blob',
+                         'oid':'5d31b9bfe51a581a0e75e33c9f6911bb310193ff'}
+        if (legacy.entry(ROOT,roles_commit,roles_new_path)==roles_new_entry
+                and legacy.entry(ROOT,head,roles_new_path)==roles_new_entry
+                and subprocess.run(['git','-C',str(ROOT),'merge-base','--is-ancestor',
+                                    roles_commit,head],capture_output=True).returncode==0):
+            removed_expected.add(roles_new_path)
+        self.assertEqual(set(self.removed_package_paths),removed_expected)
         inventory_source = '0a65f54010e834fcdea5ee0d0d64844c1889f158'
         inventory_entries = {
             'src/backend/user/pb/voice/common/v1/reference_inventory.pb.go': '9311529c5aaf5b56e31102c4a0fb7b7c3e47ade0',

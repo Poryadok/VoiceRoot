@@ -88,7 +88,7 @@ def inventory(rows, *, shard='staging'):
         if '..' in path.split('/') or not re.fullmatch(r'[A-Za-z0-9_./-]+', path):
             raise ValueError('unsafe recipe path')
         result.append(('bash' if kind == '$(BASH)' else 'python', path))
-    if (len(result) != {'staging': 34, 'proofs': 15, 'runtime': 23, 'policy': 80}[shard] or len(set(result)) != len(result) or
+    if (len(result) != {'staging': 34, 'proofs': 15, 'runtime': 24, 'policy': 80}[shard] or len(set(result)) != len(result) or
             result.count(('bash', PRESERVATION)) != (1 if shard == 'staging' else 0)):
         raise ValueError('shard recipe inventory differs')
     return result
@@ -103,7 +103,7 @@ def command(recipe):
     return [('/run/user/1000/adapter-root/bash-guard' if kind == 'bash' else 'python3'), ROOT + path]
 
 def wrappers(recipes, *, shard='staging'):
-    if shard not in ('staging', 'proofs', 'runtime', 'policy') or len(recipes) != {'staging': 34, 'proofs': 15, 'runtime': 23, 'policy': 80}[shard]:
+    if shard not in ('staging', 'proofs', 'runtime', 'policy') or len(recipes) != {'staging': 34, 'proofs': 15, 'runtime': 24, 'policy': 80}[shard]:
         raise ValueError('shard recipe count differs')
     result = {}
     for kind in ('bash','python'):
@@ -193,6 +193,7 @@ RUNTIME_MARKERS = (
     'Voice DB F05-F12 current provisioning/docs contract: PASS', 'apply-migrate-jobs contract tests passed.',
     'A4 disposable recovery harness contract: PASS', None, None, None, None, None, None, None,
     None, None, None, None, None, None, None, None,
+    'ALL OK (6 tests)',
     'Production ClickHouse init: 7 cases passed (isolated kubectl fixture).',
     'Production smoke offline contract: 9 cases passed.',
     'Production User/Space rollout: 7 cases passed (isolated shell fixture).',
@@ -321,7 +322,7 @@ def validate_recipe(index, data, *, shard='staging'):
     marker = markers[index]
     if marker is not None:
         if data.splitlines().count(marker.encode()) != 1: raise ValueError('recipe marker missing or duplicated')
-        if shard != 'runtime' or index != 22: return
+        if shard != 'runtime' or index != 23: return
     summaries = re.findall(rb'^Ran ([0-9]+) tests? in [^\r\n]+\r?$', data, flags=re.MULTILINE)
     oks = re.findall(rb'^OK\r?$', data, flags=re.MULTILINE)
     expected = 3 if shard == 'staging' and index == 20 else 1

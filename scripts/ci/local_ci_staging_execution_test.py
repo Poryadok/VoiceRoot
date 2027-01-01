@@ -55,7 +55,7 @@ class ExecutionTests(unittest.TestCase):
         journal.write_text(json.dumps({'version': 1, 'run_id': run, 'daemon': 'daemon-1', 'resources': resources}))
         (directory / 'identity.json').write_text(json.dumps({'source': 'a' * 40, 'daemon': 'daemon-1', 'journal': str(journal), 'slot': 0}))
         (directory / 'suite-counts.json').write_text(json.dumps({'shard': self.request['shard'],
-            'recipes': {'staging': 34, 'proofs': 15, 'runtime': 23, 'policy': 80}[self.request['shard']],
+            'recipes': {'staging': 34, 'proofs': 15, 'runtime': 24, 'policy': 80}[self.request['shard']],
             'hosted_go_tests': 1 if self.request['shard'] == 'staging' else 0,
             'hosted_policy_tests': 1 if self.request['shard'] == 'policy' else 0}))
         return SimpleNamespace(returncode=rc, stdout=output, stderr=b'')
@@ -105,7 +105,7 @@ class ExecutionTests(unittest.TestCase):
         with patch.object(staging.supervision, 'run_diagnostic', side_effect=wrong), self.assertRaises(staging.ExecutionError):
             staging.run(self.request)
 
-    def test_runtime_receipt_binds_all_23_recipes(self):
+    def test_runtime_receipt_binds_all_24_recipes(self):
         self.request['shard'] = 'runtime'
         self.request['assets'].update({name: str(Path(self.request['output']).parent / name)
                                        for name in ('phase0_jdk', 'phase0_compose')})
@@ -116,7 +116,7 @@ class ExecutionTests(unittest.TestCase):
         self.request['runtime_images'] = images
         with patch.object(staging.supervision, 'run_diagnostic', side_effect=lambda *a, **k: self.completed()):
             report = staging.run(self.request)
-        self.assertEqual((report['shard'], report['recipes'], report['hosted_go_tests']), ('runtime', 23, 0))
+        self.assertEqual((report['shard'], report['recipes'], report['hosted_go_tests']), ('runtime', 24, 0))
 
     def test_runtime_journal_rejects_missing_extra_wrong_kind_or_phase0_drift(self):
         self.request['shard'] = 'runtime'
