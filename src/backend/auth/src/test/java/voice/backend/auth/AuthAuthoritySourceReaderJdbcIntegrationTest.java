@@ -57,7 +57,13 @@ class AuthAuthoritySourceReaderJdbcIntegrationTest {
         var snapshot=reader.snapshot(List.of(a.toString(),sdk.toString(),missing.toString()));
         byte[] golden=java.nio.file.Files.readAllBytes(java.nio.file.Path.of("../pkg/authoritysource/testdata/auth-state-v1.json"));
         assertThat(snapshot.canonicalState()).as("owning JDBC projection matches the shared publisher codec contract").isEqualTo(golden);
-        assertThat(snapshot.validUntilUnixMillis()).isEqualTo(1798761600000L);
+        // The reader samples the source clock and reports the earliest still-valid raw
+        // boundary. This golden frame is historical (not_before 2026-01-01, every expiry
+        // 2027-01-01), so the only clock-independent outputs are the 2026 cut, the 2027
+        // cut, or zero once every boundary is in the past. The exact both-branch contract
+        // is asserted deterministically in AuthSourceStateParityTest (mirroring the Go
+        // golden test), so this integration check no longer depends on the wall clock.
+        assertThat(snapshot.validUntilUnixMillis()).isIn(0L,1767225600000L,1798761600000L);
         jdbc.update("UPDATE sdk_game_message_grants SET status='revoking',authority_revision=authority_revision+1 WHERE grant_id=?",grant);
         var revoked=reader.snapshot(List.of(a.toString(),sdk.toString(),missing.toString()));
         assertThat(revoked.revision()).isGreaterThan(snapshot.revision());
