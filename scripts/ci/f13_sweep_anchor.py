@@ -66,8 +66,8 @@ RECORD_KEYS = frozenset((
     'owner_map', 'reviewed_catalog', 'predecessor', 'source_review',
     *current.FALSE_FLAGS))
 FALSE_FLAGS = current.FALSE_FLAGS
-SWEEP_RECORD_COMMIT = '2c2faeb306c96a55d579cc7c928b3047e7404867'
-SWEEP_RECORD_SHA256 = 'a6cab67a5d2c65e081a0b5e5278153d6d2a0ee677b1aa4a679a98681629479ca'
+SWEEP_RECORD_COMMIT = 'a2e1780b5d22378b59285d83acc64f7d685ad8b4'
+SWEEP_RECORD_SHA256 = 'f2d0f2fc1dba1458e1b798d4187285eec825c7605a3a4b600d769f6ccdb4eea6'
 ROOT = Path(__file__).resolve().parents[2]
 
 Rejected = legacy.Rejected
