@@ -1,4 +1,70 @@
 {
  "version": "F13-SWEEP-ANCHOR-CATALOG-v1",
- "entries": []
+ "entries": [
+  {
+   "commit": "abad0e3a1c43b8940d354835b436dcb507ad1bd4",
+   "paths": [
+    {
+     "path": "src/backend/role/internal/grpcsvc/roles.go",
+     "blob": "c567d0a7cb11a669f7d7dcecab8a48a3feb8acfd",
+     "sha256": "6a3dca70817a98dd42674c4e6318f18306d89da0e6410ad9da2d6140400f9975",
+     "owner": "cfd92ad93ca1c23f808d77a654e480d04cb00ff5"
+    },
+    {
+     "path": "src/backend/role/native_space_integration_test.go",
+     "blob": "09ebe6fcf9bd2fc95c93ad65ea499aa971e36ed6",
+     "sha256": "9ec4ce1bf32ebf2fe4aeb7eb1305587b571e7b3b72f392e18f269245c09f8974",
+     "owner": "70e0a1a70afac28ba1ca3d7ca8268034d9f8c437"
+    },
+    {
+     "path": "src/backend/space/internal/nativeinstaller/source_manifest.go",
+     "blob": "c7dbd3478958b33ed4890d3ad48db2bd0d0d09a0",
+     "sha256": "67ae75493951a5a1ba071bbffd1ffd0df7dda0a1ba284745ef56d57d58a176b4",
+     "owner": "89aa46b1579494c126cf453623a34fdeaa5bf1f2"
+    },
+    {
+     "path": "src/backend/space/internal/store/effective_member_mutation.go",
+     "blob": "28c79500a1812b7d4afd423978d5ec9d0233f482",
+     "sha256": "a7d8d2715302174c8a3c41342ce2a027008e264134ea28021ba9f0329ad06e54",
+     "owner": "457ebc3633c9e0f3525ccb17109445fa4294a049"
+    },
+    {
+     "path": "src/backend/space/internal/store/native_catalog50_concurrency_integration_test.go",
+     "blob": "b3fea4847730f84ee8cedf34beecd805c9e3482d",
+     "sha256": "c5f7a62754818e225011ee1250d750eee7fc0cee3f83843480e6466870c5f0c8",
+     "owner": "ae86d33d7d479d331f2a78faa2e709c5c2f06a90"
+    },
+    {
+     "path": "src/backend/space/internal/store/native_catalog51_full_profile_integration_test.go",
+     "blob": "1a8cd59e440bbdc564444e24c816b7beab7f9763",
+     "sha256": "795bdf40d5da9eadb9286144f0d5a97aa3941b282180704eb7946cfa4aa8ab75",
+     "owner": "f3e45dfecaca3394504a9762330a7306bdcd58f2"
+    },
+    {
+     "path": "src/backend/space/internal/store/native_membership_readiness.go",
+     "blob": "020a11ffebd41edef9878af9b7cf1ed4ee228d57",
+     "sha256": "48fd036c9290320b6e7326e40da5751b99fac0c2ba1a2096e6e72749f737f273",
+     "owner": "457ebc3633c9e0f3525ccb17109445fa4294a049"
+    },
+    {
+     "path": "src/backend/space/internal/store/native_readiness_function_pins.go",
+     "blob": "c8a4de9f7aa1cb533cabee6948c35f56263a89b2",
+     "sha256": "6e766e682bda7977f0d2a4689c5eb1dcf39020bd18b4fc20364483bc4cfaaff4",
+     "owner": "89aa46b1579494c126cf453623a34fdeaa5bf1f2"
+    },
+    {
+     "path": "src/backend/space/internal/store/realtime_participant_integration_test.go",
+     "blob": "88bad1231c583f07344f4fa9a0ca7a9da1ac4b95",
+     "sha256": "30b9007a78f38a256fab71510e96cd1c4837c9152a1e2061a4928db9f18e2763",
+     "owner": "beb9bda2e683d6f3efa8eac1449b94d461f71f30"
+    },
+    {
+     "path": "src/backend/voice/jwks_recovery_test.go",
+     "blob": "202cff6b28a7d28aaed93e90b719056576cf67bc",
+     "sha256": "e0e334ac9d43e21e3c5ef0dbd7a20a92cad5d67a0481cc0f4408dabda80fe911",
+     "owner": "298ebeb7b721d78f7ce5e0abfb610919a382f29c"
+    }
+   ]
+  }
+ ]
 }
